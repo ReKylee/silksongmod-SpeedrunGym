@@ -4,6 +4,20 @@ using Xunit;
 namespace SpeedrunGym.Tests;
 
 public sealed class SawtoothTests {
+    [Theory]
+    [InlineData(0, false, false, false, "sawtooth-float")]
+    [InlineData(1, false, false, false, "sawtooth-double-jump")]
+    [InlineData(1, true, false, false, "sawtooth-pogo")]
+    [InlineData(0, false, true, false, "sawtooth-turnaround")]
+    [InlineData(0, false, false, true, "sawtooth-retrigger")]
+    public void EachCircletVariantKeepsItsOwnPracticeHistory(int trigger,
+        bool pogo, bool turned, bool retriggered, string expectedId) {
+        var outcome = SawtoothEvaluation.Evaluate(new((CircletTrigger)trigger, pogo, true, true, true,
+            false, turned, true, true, false, retriggered));
+
+        Assert.Equal(expectedId, outcome.TechniqueId);
+    }
+
     [Fact]
     public void DoubleJumpAndPogoWithoutDamageCannotSucceed() {
         var outcome = Evaluate(new SawtoothHits(), pogo: true);

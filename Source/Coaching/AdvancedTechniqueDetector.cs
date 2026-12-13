@@ -12,10 +12,13 @@ namespace SpeedrunGym.Coaching;
 internal static class AdvancedTechniqueDetector {
     internal static ConfigEntry<bool> DashBinds = null!;
     internal static ConfigEntry<bool> DownDashGlides = null!;
-    internal static ConfigEntry<bool> ClawlineChains = null!;
+    internal static bool ClawlineChains => TechniqueCatalog.IsEnabled("clawline-dash") || TechniqueCatalog.IsEnabled("clawline-combo");
     internal static ConfigEntry<bool> ToolTransitions = null!;
-    internal static ConfigEntry<bool> SpearCancels = null!;
-    internal static ConfigEntry<bool> PogoDashSlashes = null!;
+    internal static bool SpearCancels => TechniqueCatalog.IsEnabled("landing-spear") || TechniqueCatalog.IsEnabled("turnaround-spear")
+        || TechniqueCatalog.IsEnabled("wall-spear") || TechniqueCatalog.IsEnabled("pogo-spear")
+        || TechniqueCatalog.IsEnabled("dash-attack-spear") || TechniqueCatalog.IsEnabled("spear-cancel")
+        || TechniqueCatalog.IsEnabled("spear-direction");
+    internal static bool PogoDashSlashes => TechniqueCatalog.IsEnabled("pogo-dash-through") || TechniqueCatalog.IsEnabled("pogo-dash-slash");
     internal static ConfigEntry<bool> DashAttackChains = null!;
 
     // These limits associate nearby actions. They are not optimal input windows.
@@ -34,12 +37,17 @@ internal static class AdvancedTechniqueDetector {
     private static CoachTime? lastTurn;
     private static CoachTime? brewStart;
     private static CoachTime? directionalSkillInput;
-    private static ActionWindow pogoDashWindow;
     private static ActionWindow clawlineDashWindow;
     private static ActionWindow clawlineAttackWindow;
     private static ActionWindow pogoSlashWindow;
     private static ActionWindow dashAttackDashWindow;
+    private static CoachInterval? acceptedClawlineDashDelay;
+    private static CoachInterval? acceptedDashAttackDelay;
+    private static CoachInterval? acceptedClawlineAttackDelay;
+    private static CoachInterval? acceptedPogoSlashDelay;
+    private static bool attackFacingRight;
     private static bool clawlineHit;
+    private static bool pogoHadProtection;
     private static bool pogoDashFacingRight;
     private static bool wasGrounded;
     private static bool wasBinding;
@@ -55,20 +63,10 @@ internal static class AdvancedTechniqueDetector {
     private enum SpearContext { None, Landing, Turn, Pogo, DashAttack }
 
     internal static void BindConfig(ConfigFile config) {
-        DashBinds = config.Bind("Coaching - Movement", "Dash bind", false,
-            "Coach an executed bind after a horizontal dash. Reports observed bind timing and movement.");
-        DownDashGlides = config.Bind("Coaching - Movement", "Down dash glide", false,
-            "Recognize a confirmed pogo hit followed by a downward dash. Glide distance is not graded.");
-        ClawlineChains = config.Bind("Coaching - Movement", "Clawline chains", false,
-            "Coach Clawline into dash, and Clawline into down dash and needle attack.");
-        ToolTransitions = config.Bind("Coaching - Movement", "Brew movement", false,
-            "Recognize Flea Brew used in the air. Room transition savings are not graded.");
-        SpearCancels = config.Bind("Coaching - Combat", "Spear cancels", false,
-            "Coach pogo and dash attack follow-ups, landing and turnaround casts, and confirmed wall cancels.");
-        PogoDashSlashes = config.Bind("Coaching - Combat", "Pogo dash follow-ups", false,
-            "Coach dashing during a pogo's protection and turning back into a needle attack.");
-        DashAttackChains = config.Bind("Coaching - Combat", "Dash attack dashing", false,
-            "Coach the next executed dash after a dash attack without penalizing accepted buffered inputs.");
+        DashBinds = TechniqueCatalog.Get("dash-bind").Enabled;
+        DownDashGlides = TechniqueCatalog.Get("down-dash-glide").Enabled;
+        ToolTransitions = TechniqueCatalog.Get("brew-movement").Enabled;
+        DashAttackChains = TechniqueCatalog.Get("dash-attack-dash").Enabled;
         SawtoothDetector.BindConfig(config);
     }
 
@@ -77,8 +75,6 @@ internal static class AdvancedTechniqueDetector {
         var now = CoachTime.Now;
         ExpireChains(now);
 
-        if (pogoContact.HasValue)
-            pogoDashWindow.Observe(now, hero.CanDash(), hero.dashQueuing);
         if (clawlineStart.HasValue)
             clawlineDashWindow.Observe(now, hero.CanDash(), hero.dashQueuing);
         if (clawlineDownDash.HasValue)
@@ -101,7 +97,7 @@ internal static class AdvancedTechniqueDetector {
             // Binding relinquishes input deliberately. Its actual state change is the
             // outcome; a held Cast button alone does not establish a bind.
             CoachFeedback.Report("dash-bind", "Dash bind", CoachVerdict.Observed,
-                "Bind followed the air dash. Keep the forward drift.",
+                "Air bind confirmed",
                 $"Bind began {CoachFeedback.FormatInterval(now - horizontalDash.Value)} after the dash");
             horizontalDash = null;
         }
@@ -109,7 +105,7 @@ internal static class AdvancedTechniqueDetector {
 
         if (directionalSkillInput is { } directional && now.Frame > directional.Frame) {
             CoachFeedback.Report("spear-direction", "Spear input", CoachVerdict.Observed,
-                "Up or Down selected a tool input. Release it before using Silkspear.");
+                "Release Up and Down before spearing.");
             directionalSkillInput = null;
         }
 
@@ -122,33 +118,43 @@ internal static class AdvancedTechniqueDetector {
         SawtoothDetector.LateUpdate(hero);
     }
 
+    internal static void BeforeDash(HeroController hero, CoachTime now) {
+        PrepareHero(hero);
+        acceptedClawlineDashDelay = clawlineStart.HasValue ? clawlineDashWindow.Complete(now) : null;
+        acceptedDashAttackDelay = dashAttack.HasValue ? dashAttackDashWindow.Complete(now) : null;
+    }
+
     internal static void OnDash(HeroController hero) {
         if (!TechniqueCoach.CanObserve(hero)) return;
         PrepareHero(hero);
         var now = CoachTime.Now;
 
-        if (ClawlineChains.Value && IsRecent(clawlineStart, now)) {
-            CoachFeedback.ReportDelay("clawline-dash", "Clawline dash", clawlineDashWindow.Complete(now),
+        if (ClawlineChains && IsRecent(clawlineStart, now)) {
+            CoachFeedback.ReportDelay("clawline-dash", "Clawline dash", acceptedClawlineDashDelay ?? clawlineDashWindow.Complete(now),
                 clawlineHit && hero.cState.downspikeInvulnerabilitySteps > 0
-                    ? "Dash began during the protection from the Clawline hit."
-                    : "Dash followed Clawline.",
-                "Buffer the dash while Clawline is finishing.");
+                    ? "Protected Clawline dash"
+                    : "Clawline dash confirmed",
+                "Dash sooner after Clawline.");
             if (hero.dashingDown) {
                 clawlineDownDash = now;
                 clawlineAttackWindow.Begin(now, hero.CanAttack());
+            } else {
+                CoachFeedback.Report("clawline-combo", "Clawline combo", CoachVerdict.Almost,
+                    "Dash downward after Clawline.");
             }
             clawlineStart = null;
-        } else if (IsRecent(pogoContact, now)) {
+        } else if (pogoContact is { } contact && IsRecent(contact, now)) {
             if (hero.dashingDown && DownDashGlides.Value) {
                 CoachFeedback.Report("down-dash-glide", "Down dash glide", CoachVerdict.Observed,
-                    "The pogo hit led into a down dash. Keep the glide close to the ground.",
-                    pogoDashWindow.Complete(now) is { } delay ? CoachFeedback.FormatDelay("Dash", delay) : null);
-            } else if (!hero.dashingDown && PogoDashSlashes.Value) {
+                    "Down dash after pogo",
+                    $"Dash followed the hit after {CoachFeedback.FormatInterval(now - contact)}");
+            } else if (!hero.dashingDown && PogoDashSlashes) {
                 bool protectedDash = hero.cState.downspikeInvulnerabilitySteps > 0;
                 CoachFeedback.Report("pogo-dash-through", "Pogo dash through",
-                    protectedDash ? CoachVerdict.Good : CoachVerdict.Almost,
-                    protectedDash ? "Dash began during the protection from the pogo hit."
-                        : "Pogo protection ended before the dash. Dash closer to the hit.");
+                    protectedDash ? CoachVerdict.Good : pogoHadProtection ? CoachVerdict.Almost : CoachVerdict.Observed,
+                    protectedDash ? "Protected dash confirmed"
+                        : pogoHadProtection ? "Dash sooner after the hit." : "Dash after pogo",
+                    pogoHadProtection || protectedDash ? null : "No enemy-hit protection was observed");
                 pogoDash = now;
                 pogoDashFacingRight = hero.cState.facingRight;
                 pogoSlashWindow.Begin(now, hero.CanAttack());
@@ -156,35 +162,51 @@ internal static class AdvancedTechniqueDetector {
             pogoContact = null;
         } else if (DashAttackChains.Value && IsRecent(dashAttack, now)) {
             CoachFeedback.ReportDelay("dash-attack-dash", "Dash attack dashing",
-                dashAttackDashWindow.Complete(now), "Dash followed the dash attack.",
-                "Release Sprint after the attack, then begin the next dash sooner.");
+                acceptedDashAttackDelay ?? dashAttackDashWindow.Complete(now), "Dash attack chained",
+                "Release and repress Sprint sooner.");
             dashAttack = null;
         }
 
         if (DashBinds.Value && !hero.cState.onGround && !hero.dashingDown) {
             horizontalDash = now;
         }
+        acceptedClawlineDashDelay = acceptedDashAttackDelay = null;
     }
 
-    internal static void OnAttack(HeroController hero, AttackDirection direction) {
+    internal static void BeforeAttack(HeroController hero, CoachTime now) {
+        PrepareHero(hero);
+        acceptedClawlineAttackDelay = clawlineDownDash.HasValue ? clawlineAttackWindow.Complete(now) : null;
+        acceptedPogoSlashDelay = pogoDash.HasValue ? pogoSlashWindow.Complete(now) : null;
+        attackFacingRight = hero.cState.facingRight;
+    }
+
+    internal static void OnAttack(HeroController hero, AttackDirection direction, CoachTime now) {
         if (!TechniqueCoach.CanObserve(hero)) return;
         PrepareHero(hero);
-        var now = CoachTime.Now;
         bool horizontal = direction is AttackDirection.normal;
-        if (ClawlineChains.Value && horizontal && IsRecent(clawlineDownDash, now)) {
-            CoachFeedback.ReportDelay("clawline-combo", "Clawline combo",
-                clawlineAttackWindow.Complete(now), "Needle followed Clawline and the down dash.",
-                "Buffer the needle attack as the down dash ends.");
+        if (ClawlineChains && IsRecent(clawlineDownDash, now)) {
+            if (horizontal)
+                CoachFeedback.ReportDelay("clawline-combo", "Clawline combo",
+                    acceptedClawlineAttackDelay ?? clawlineAttackWindow.Complete(now), "Clawline combo confirmed",
+                    "Attack sooner after the down dash.");
+            else
+                CoachFeedback.Report("clawline-combo", "Clawline combo", CoachVerdict.Almost,
+                    "Attack horizontally after the down dash.");
             clawlineDownDash = null;
         }
-        if (PogoDashSlashes.Value && horizontal && IsRecent(pogoDash, now)) {
-            if (hero.cState.facingRight != pogoDashFacingRight) {
-                CoachFeedback.ReportDelay("pogo-dash-slash", "Pogo dash slash", pogoSlashWindow.Complete(now),
-                    "Turnaround needle followed the pogo and dash.",
-                    "Turn back and buffer the needle attack as the dash ends.");
+        if (PogoDashSlashes && IsRecent(pogoDash, now)) {
+            if (horizontal && attackFacingRight != pogoDashFacingRight) {
+                CoachFeedback.ReportDelay("pogo-dash-slash", "Pogo dash slash",
+                    acceptedPogoSlashDelay ?? pogoSlashWindow.Complete(now),
+                    "Turnaround slash confirmed",
+                    "Turn back and attack sooner.");
+            } else {
+                CoachFeedback.Report("pogo-dash-slash", "Pogo dash slash", CoachVerdict.Almost,
+                    "Turn back and attack horizontally.");
             }
             pogoDash = null;
         }
+        acceptedClawlineAttackDelay = acceptedPogoSlashDelay = null;
     }
 
     internal static void OnPogoContact(HeroController hero, bool harpoonRecoil) {
@@ -192,15 +214,15 @@ internal static class AdvancedTechniqueDetector {
         PrepareHero(hero);
         var now = CoachTime.Now;
         if (harpoonRecoil) {
-            if (ClawlineChains.Value) {
+            if (ClawlineChains) {
                 clawlineStart = now;
                 clawlineHit = true;
                 clawlineDashWindow.Begin(now, hero.CanDash());
             }
-        } else if (DownDashGlides.Value || SpearCancels.Value || PogoDashSlashes.Value) {
+        } else if (DownDashGlides.Value || SpearCancels || PogoDashSlashes) {
             if (pogoContact?.Frame == now.Frame) return;
             pogoContact = now;
-            pogoDashWindow.Begin(now, hero.CanDash());
+            pogoHadProtection = hero.cState.downspikeInvulnerabilitySteps > 0;
         }
     }
 
@@ -212,16 +234,16 @@ internal static class AdvancedTechniqueDetector {
         var now = CoachTime.Now;
 
         if (fsm == hero.sprintFSM?.Fsm && state.Name == "Start Attack") {
-            if (!DashAttackChains.Value && !SpearCancels.Value) return;
+            if (!DashAttackChains.Value && !SpearCancels) return;
             dashAttack = now;
             dashAttackDashWindow.Begin(now, hero.CanDash());
-        } else if (fsm == hero.harpoonDashFSM?.Fsm && ClawlineChains.Value) {
+        } else if (fsm == hero.harpoonDashFSM?.Fsm && ClawlineChains) {
             if (state.Name == "Dash") {
                 clawlineStart = now;
                 clawlineHit = false;
                 clawlineDashWindow.Begin(now, hero.CanDash());
             } else if (state.Name == "Enemy Bounce") clawlineHit = true;
-        } else if (fsm == hero.silkSpecialFSM?.Fsm && SpearCancels.Value) {
+        } else if (fsm == hero.silkSpecialFSM?.Fsm && SpearCancels) {
             switch (state.Name) {
                 case "N Throw Start":
                     BeginSpear(hero, now);
@@ -244,7 +266,7 @@ internal static class AdvancedTechniqueDetector {
             } else if (state.Name == "Flea Brew Burst" && brewStart.HasValue) {
                 if (brewWasAirborne)
                     CoachFeedback.Report("brew-movement", "Brew movement", CoachVerdict.Observed,
-                        "Brew completed in the air. Repress Sprint when control returns.",
+                        "Airborne brew completed",
                         "Room transition savings are not measured");
                 brewStart = null;
             }
@@ -253,7 +275,7 @@ internal static class AdvancedTechniqueDetector {
 
     internal static void OnSpearWallCancel(Fsm fsm) {
         var hero = owner;
-        if (hero == null || !TechniqueCoach.CanObserve(hero) || !SpearCancels.Value || !spearActive || !spearFired
+        if (hero == null || !TechniqueCoach.CanObserve(hero) || !SpearCancels || !spearActive || !spearFired
             || fsm != hero.silkSpecialFSM?.Fsm) return;
         // This callback is from the executed AnimatorPlay action. Entering the
         // preceding distance check alone would also include uncancelled wall hits.
@@ -261,7 +283,7 @@ internal static class AdvancedTechniqueDetector {
     }
 
     internal static void OnDirectionalToolInput(HeroController hero, bool reportFailure) {
-        if (!TechniqueCoach.CanObserve(hero) || !SpearCancels.Value || !reportFailure) return;
+        if (!TechniqueCoach.CanObserve(hero) || !SpearCancels || !reportFailure) return;
         var input = hero.inputHandler.inputActions;
         if (!input.QuickCast.WasPressed || !input.Up.IsPressed && !input.Down.IsPressed) return;
         var now = CoachTime.Now;
@@ -282,9 +304,11 @@ internal static class AdvancedTechniqueDetector {
         spearDamager = null;
         pogoContact = clawlineStart = clawlineDownDash = pogoDash = dashAttack = horizontalDash = null;
         lastLanding = lastTurn = brewStart = directionalSkillInput = null;
-        pogoDashWindow = clawlineDashWindow = clawlineAttackWindow = default;
+        clawlineDashWindow = clawlineAttackWindow = default;
         pogoSlashWindow = dashAttackDashWindow = default;
-        wasGrounded = wasBinding = brewWasAirborne = clawlineHit = false;
+        acceptedClawlineDashDelay = acceptedDashAttackDelay = null;
+        acceptedClawlineAttackDelay = acceptedPogoSlashDelay = null;
+        wasGrounded = wasBinding = brewWasAirborne = clawlineHit = pogoHadProtection = false;
         ClearSpear();
         SawtoothDetector.Reset();
     }
@@ -295,6 +319,16 @@ internal static class AdvancedTechniqueDetector {
         owner = hero;
         wasGrounded = hero.cState.onGround;
         wasBinding = hero.cState.isBinding;
+    }
+
+    internal static void OnDashEligibility(CoachTime now, bool available) {
+        if (clawlineStart.HasValue) clawlineDashWindow.ObserveAvailability(now, available);
+        if (dashAttack.HasValue) dashAttackDashWindow.ObserveAvailability(now, available);
+    }
+
+    internal static void OnAttackEligibility(CoachTime now, bool available) {
+        if (clawlineDownDash.HasValue) clawlineAttackWindow.ObserveAvailability(now, available);
+        if (pogoDash.HasValue) pogoSlashWindow.ObserveAvailability(now, available);
     }
 
     private static void BeginSpear(HeroController hero, CoachTime now) {
@@ -344,40 +378,56 @@ internal static class AdvancedTechniqueDetector {
     private static void FinishSpear() {
         if (!spearActive) return;
         if (!spearFired) {
-            if (spearContext != SpearContext.None)
-                CoachFeedback.Report("spear-cancel", "Spear cancel", CoachVerdict.Missed,
-                    "The cast ended before the spear was released.");
+            string id = spearContext switch {
+                SpearContext.Pogo => "pogo-spear",
+                SpearContext.DashAttack => "dash-attack-spear",
+                SpearContext.Turn => "turnaround-spear",
+                SpearContext.Landing => "landing-spear",
+                _ => "spear-cancel",
+            };
+            ReportSpear(id, "Silkspear", CoachVerdict.Missed, "Let the spear release before cancelling.");
         } else if (spearWallCancelled) {
-            CoachFeedback.Report("wall-spear", "Wall-cancel spear",
+            ReportSpear("wall-spear", "Wall-cancel spear",
                 spearHitEnemy ? CoachVerdict.Good : CoachVerdict.Almost,
-                spearHitEnemy ? "The spear damaged a target and the wall shortened its return."
-                    : "The wall shortened the return. No target damage was recorded.");
+                spearHitEnemy ? "Wall cancel confirmed" : "Line up a target before the wall.");
         } else {
             switch (spearContext) {
                 case SpearContext.Pogo:
-                    CoachFeedback.Report("pogo-spear", "Pogo spear", CoachVerdict.Observed,
-                        "Spear followed the pogo hit. Release Up and Down before the cast.",
+                    ReportSpear("pogo-spear", "Pogo spear", CoachVerdict.Observed,
+                        "Pogo spear executed",
                         SpearFollowUpDetail("pogo hit"));
                     break;
                 case SpearContext.DashAttack:
-                    CoachFeedback.Report("dash-attack-spear", "Dash attack spear", CoachVerdict.Observed,
-                        "Spear followed the dash attack. Keep Up and Down released for the cast.",
+                    ReportSpear("dash-attack-spear", "Dash attack spear", CoachVerdict.Observed,
+                        "Dash attack spear executed",
                         SpearFollowUpDetail("dash attack"));
                     break;
                 case SpearContext.Turn:
-                    CoachFeedback.Report("turnaround-spear", "Turnaround spear", CoachVerdict.Observed,
-                        "The cast began during the turn. Animation savings are not graded.");
+                    ReportSpear("turnaround-spear", "Turnaround spear", CoachVerdict.Observed,
+                        "Spear cast during the turn", "Animation savings are not measured");
                     break;
                 case SpearContext.Landing:
                     var offset = spearAnchor is { } landing ? spearStarted - landing : default;
                     string timing = offset.Frames == 0 ? "Cast and landing were observed in the same update"
                         : $"Cast began {CoachFeedback.FormatInterval(offset)} {(offset.Milliseconds < 0 ? "before" : "after")} landing";
-                    CoachFeedback.Report("landing-spear", "Landing spear", CoachVerdict.Observed,
-                        "The cast began near landing. Animation savings are not graded.", timing);
+                    ReportSpear("landing-spear", "Landing spear", CoachVerdict.Observed,
+                        "Spear cast near landing", timing);
+                    break;
+                case SpearContext.None:
+                    ReportSpear("spear-cancel", "Silkspear", CoachVerdict.Observed,
+                        "Spear released");
                     break;
             }
         }
         ClearSpear();
+    }
+
+    private static void ReportSpear(string id, string name, CoachVerdict verdict, string correction, string? detail = null) {
+        if (!TechniqueCatalog.IsEnabled(id)) {
+            id = "spear-cancel";
+            name = "Silkspear";
+        }
+        CoachFeedback.Report(id, name, verdict, correction, detail);
     }
 
     private static void ClearSpear() {

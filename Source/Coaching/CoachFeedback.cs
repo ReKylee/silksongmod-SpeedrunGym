@@ -10,7 +10,6 @@ internal static class CoachFeedback {
     internal static ConfigEntry<bool> ShowObserved = null!;
     internal static ConfigEntry<bool> ShowTiming = null!;
     internal static ConfigEntry<bool> ShowFrames = null!;
-    internal static ConfigEntry<float> GoodWindowMs = null!;
 
     internal static void BindConfig(ConfigFile config) {
         Enabled = config.Bind("Coaching", "Enabled", true,
@@ -23,21 +22,26 @@ internal static class CoachFeedback {
             "Include early or late timing below the correction. Uses game time, including practice slowdown.");
         ShowFrames = config.Bind("Feedback", "Include observed frames", false,
             "Include rendered frame counts alongside game-time milliseconds. These are not fixed 60 Hz frames.");
-        GoodWindowMs = config.Bind("Feedback", "Good timing tolerance in ms", 35f,
-            new ConfigDescription("Acceptable delay after an observed action becomes available. This changes coaching strictness, not the game's input buffer.",
-                new AcceptableValueRange<float>(0, 250)));
     }
 
-    internal static CoachVerdict DelayVerdict(CoachInterval delay) =>
-        delay.Milliseconds <= GoodWindowMs.Value ? CoachVerdict.Good : CoachVerdict.Almost;
+    internal static CoachVerdict DelayVerdict(string techniqueId, CoachInterval delay) =>
+        new CoachMeasurement(CoachMetric.FollowUp, delay.Milliseconds).IsWithin(TechniqueCatalog.Get(techniqueId).MarginMs.Value)
+            ? CoachVerdict.Good : CoachVerdict.Almost;
 
     internal static void Report(string techniqueId, string techniqueName, CoachVerdict verdict,
-        string correction, string? timingDetail = null) {
-        if (!Enabled.Value || verdict == CoachVerdict.Good && !ShowGood.Value
+        string correction, string? timingDetail = null, CoachMeasurement? measurement = null,
+        string? compactMessage = null,
+        CoachMeasurement? secondaryMeasurement = null, CoachMeasurement? tertiaryMeasurement = null) {
+        if (!Enabled.Value) return;
+        var technique = TechniqueCatalog.Get(techniqueId);
+        if (!technique.Enabled.Value) return;
+        technique.History.Record(new CoachAttempt(verdict, correction, timingDetail, measurement,
+            secondaryMeasurement, tertiaryMeasurement));
+        if (verdict == CoachVerdict.Good && !ShowGood.Value
             || verdict == CoachVerdict.Observed && !ShowObserved.Value) return;
 
         WorldToastManager.ShowCoach(techniqueId, techniqueName, verdict, correction,
-            ShowTiming.Value ? timingDetail : null);
+            ShowTiming.Value ? timingDetail : null, compactMessage);
     }
 
     internal static string FormatInterval(CoachInterval interval) {
@@ -47,18 +51,18 @@ internal static class CoachFeedback {
 
     internal static string FormatDelay(string action, CoachInterval delay) =>
         delay.Frames == 0 && delay.Milliseconds <= 0
-            ? $"{action} on the first observed opportunity"
-            : $"{action} {FormatInterval(delay)} after it became available";
+            ? $"{action}: first opportunity"
+            : $"{action}: {FormatInterval(delay)} late";
 
     internal static void ReportDelay(string id, string name, CoachInterval? delay,
         string success, string correction) {
         if (delay is not { } measured) {
-            Report(id, name, CoachVerdict.Observed, success, "The earliest opportunity was not observed");
+            Report(id, name, CoachVerdict.Observed, success, "Timing reference unavailable");
             return;
         }
 
-        var verdict = DelayVerdict(measured);
+        var verdict = DelayVerdict(id, measured);
         Report(id, name, verdict, verdict == CoachVerdict.Good ? success : correction,
-            FormatDelay("Follow-up", measured));
+            FormatDelay("Follow-up", measured), new CoachMeasurement(CoachMetric.FollowUp, measured.Milliseconds));
     }
 }

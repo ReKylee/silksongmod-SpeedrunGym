@@ -4,6 +4,30 @@ using Xunit;
 namespace SpeedrunGym.Tests;
 
 public sealed class StepJumpTests {
+    [Theory]
+    [InlineData(1d / 30)]
+    [InlineData(1d / 60)]
+    [InlineData(1d / 144)]
+    public void NextUpdateRepressHasNoAddedDelayAtAnyFrameRate(double updateSeconds) {
+        var inputs = new StepJumpInputs();
+        inputs.Observe(ButtonEdge.Released, true, new(1, 0));
+        inputs.Observe(ButtonEdge.Pressed, true, new(2, updateSeconds));
+
+        Assert.Equal(0, inputs.RepressLateness!.Value.Milliseconds);
+        Assert.Equal(updateSeconds * 1000, inputs.RepressDelay!.Value.Milliseconds, 6);
+    }
+
+    [Fact]
+    public void DelayedRepressExcludesTheFirstRequiredReleaseUpdate() {
+        var inputs = new StepJumpInputs();
+        inputs.Observe(ButtonEdge.Released, true, new(1, 0));
+        inputs.Observe(ButtonEdge.None, true, new(2, 0.02));
+        inputs.Observe(ButtonEdge.Pressed, true, new(3, 0.05));
+
+        Assert.Equal(30, inputs.RepressLateness!.Value.Milliseconds, 6);
+        Assert.Equal(50, inputs.RepressDelay!.Value.Milliseconds, 6);
+    }
+
     [Fact]
     public void ASecondReleaseCannotBeHiddenByPressingAgainAtThePeak() {
         var inputs = new StepJumpInputs();

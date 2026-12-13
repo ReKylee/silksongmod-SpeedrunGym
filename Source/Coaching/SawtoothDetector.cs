@@ -8,7 +8,9 @@ using UnityEngine;
 namespace SpeedrunGym.Coaching;
 
 internal static class SawtoothDetector {
-    internal static ConfigEntry<bool> Enabled = null!;
+    internal static bool Enabled => TechniqueCatalog.IsEnabled("sawtooth-float")
+        || TechniqueCatalog.IsEnabled("sawtooth-double-jump") || TechniqueCatalog.IsEnabled("sawtooth-pogo")
+        || TechniqueCatalog.IsEnabled("sawtooth-turnaround") || TechniqueCatalog.IsEnabled("sawtooth-retrigger");
 
     // A new effect can overlap the previous effect for one update before the
     // native cooldown check rejects it. Keep their evidence separate.
@@ -43,34 +45,33 @@ internal static class SawtoothDetector {
 
         internal bool Owns(GameObject source) => Effect != null && source.transform.IsChildOf(Effect.transform);
 
-        internal SawtoothEvidence Evidence => new(Trigger, PogoStarted.HasValue,
+        internal SawtoothEvidence Evidence => new(Trigger, PogoStarted.HasValue && TechniqueCatalog.IsEnabled("sawtooth-pogo"),
             Hits.CircletDamaged, Hits.PogoDamaged, Hits.BothAttacksSameTarget,
-            Hits.ContactWithoutDamage, Turned, Hits.BothSidesAndNeedleSameTarget,
-            Hits.BothSidesSameTarget, legacyTurnaroundAvailable, Retriggered);
+            Hits.ContactWithoutDamage, Turned && TechniqueCatalog.IsEnabled("sawtooth-turnaround"),
+            Hits.BothSidesAndNeedleSameTarget, Hits.BothSidesSameTarget, legacyTurnaroundAvailable,
+            Retriggered && TechniqueCatalog.IsEnabled("sawtooth-retrigger"));
     }
 
     internal static void BindConfig(ConfigFile config) {
-        Enabled = config.Bind("Coaching - Combat", "Sawtooth Circlet", false,
-            "Coach double jump and float strikes, pogo cancels, retriggers and version-aware turnarounds using confirmed target damage.");
         legacyTurnaroundAvailable = SawtoothEvaluation.LegacyTurnaroundAvailable(Application.version);
     }
 
     internal static void PreHeroUpdate(HeroController hero) {
-        if (!Enabled.Value) return;
+        if (!Enabled) return;
         ObserveFacing(hero);
         FinishInactiveEffect();
         FinishBlockedRetrigger();
     }
 
     internal static void LateUpdate(HeroController hero) {
-        if (!Enabled.Value) return;
+        if (!Enabled) return;
         ObserveFacing(hero);
         FinishInactiveEffect();
         FinishBlockedRetrigger();
     }
 
     internal static void OnDownAttack(HeroController hero) {
-        if (!Enabled.Value || !TechniqueCoach.CanObserve(hero)) return;
+        if (!Enabled || !TechniqueCoach.CanObserve(hero)) return;
         var now = CoachTime.Now;
         lastDownAttack = now;
         MarkPogo(active, now);
@@ -78,7 +79,7 @@ internal static class SawtoothDetector {
     }
 
     internal static void OnEnterState(Fsm fsm, FsmState state) {
-        if (!Enabled.Value || !IsCircletFsm(fsm)) return;
+        if (!Enabled || !IsCircletFsm(fsm)) return;
         var hero = HeroController.UnsafeInstance;
         if (!TechniqueCoach.CanObserve(hero)) return;
         var effect = fsm.GameObject;
@@ -103,16 +104,19 @@ internal static class SawtoothDetector {
             blockingEffect = fsm.Variables.FindFsmGameObject("Slasher")?.Value;
             if (blockingEffect == null) {
                 CoachFeedback.Report("sawtooth-retrigger", "Circlet retrigger", CoachVerdict.Almost,
-                    "The previous slash was still active. Reopen the cloak after it ends.");
+                    "Wait for the previous slash to end.");
                 blockedRetrigger = null;
             }
+            // A one-update effect can hit before the native overlap check rejects it.
+            // Preserve confirmed damage even when the effect did not survive that check.
+            if (pending.Hits.CircletDamaged || pending.Hits.PogoDamaged) ReportAttempt(pending);
             pending.Clear();
             pending = null;
         }
     }
 
     internal static void OnCooldownChecked(Fsm fsm, FsmState state) {
-        if (!Enabled.Value || state.Name != "Check" || !IsCircletFsm(fsm)
+        if (!Enabled || state.Name != "Check" || !IsCircletFsm(fsm)
             || pending?.Effect != fsm.GameObject || fsm.ActiveStateName != "Check"
             || !fsm.GameObject.activeInHierarchy) return;
         if (!TechniqueCoach.CanObserve(HeroController.UnsafeInstance)) return;
@@ -122,7 +126,7 @@ internal static class SawtoothDetector {
     }
 
     internal static void OnDamage(HealthManager target, HitInstance hit, int healthBefore) {
-        if (!Enabled.Value || active == null && pending == null || hit.Source == null) return;
+        if (!Enabled || active == null && pending == null || hit.Source == null) return;
         var hero = HeroController.UnsafeInstance;
         if (!TechniqueCoach.CanObserve(hero)) return;
         int damage = Math.Max(0, healthBefore - target.hp);
@@ -167,6 +171,7 @@ internal static class SawtoothDetector {
     private static void FinishInactiveEffect() {
         if (active != null && (active.Effect == null || !active.Effect.activeInHierarchy)) FinishActive();
         if (pending != null && (pending.Effect == null || !pending.Effect.activeInHierarchy)) {
+            if (pending.Hits.CircletDamaged || pending.Hits.PogoDamaged) ReportAttempt(pending);
             pending.Clear();
             pending = null;
         }
@@ -174,23 +179,27 @@ internal static class SawtoothDetector {
 
     private static void FinishActive() {
         if (active == null) return;
-        var outcome = SawtoothEvaluation.Evaluate(active.Evidence);
-        string detail = active.PogoStarted is { } pogo
-            ? $"Pogo began {CoachFeedback.FormatInterval(pogo - active.Started)} after the cloak opened"
-            : $"{active.Hits.CircletDamage} circlet damage recorded";
-        if (active.PreviousEffectEnded is { } ended)
-            detail = CoachFeedback.FormatDelay("Cloak", (active.Started - ended).NonNegative) + ". " + detail;
-        CoachFeedback.Report("sawtooth", outcome.Name, outcome.Verdict, outcome.Correction, detail);
-        lastEffectEnded = CoachTime.Now;
+        ReportAttempt(active);
+        lastEffectEnded = active.Effect == null || !active.Effect.activeInHierarchy ? CoachTime.Now : null;
         active.Clear();
         active = null;
+    }
+
+    private static void ReportAttempt(Attempt attempt) {
+        var outcome = SawtoothEvaluation.Evaluate(attempt.Evidence);
+        string detail = attempt.PogoStarted is { } pogo
+            ? $"Pogo began {CoachFeedback.FormatInterval(pogo - attempt.Started)} after the cloak opened"
+            : $"{attempt.Hits.CircletDamage} circlet damage recorded";
+        if (attempt.PreviousEffectEnded is { } ended)
+            detail = $"Cloak reopened {CoachFeedback.FormatInterval(attempt.Started - ended)} after the previous slash ended\n{detail}";
+        CoachFeedback.Report(outcome.TechniqueId, outcome.Name, outcome.Verdict, outcome.Correction, detail);
     }
 
     private static void FinishBlockedRetrigger() {
         if (blockedRetrigger is not { } attempted || blockingEffect != null && blockingEffect.activeInHierarchy) return;
         var early = CoachTime.Now - attempted;
         CoachFeedback.Report("sawtooth-retrigger", "Circlet retrigger", CoachVerdict.Almost,
-            "The previous slash was still active. Reopen the cloak after it ends.",
+            "Wait for the previous slash to end.",
             $"Cloak reopened {CoachFeedback.FormatInterval(early)} before the previous slash ended");
         blockedRetrigger = null;
         blockingEffect = null;

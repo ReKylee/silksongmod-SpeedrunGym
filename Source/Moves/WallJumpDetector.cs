@@ -45,8 +45,7 @@ internal static class WallJumpDetector {
     internal static bool ClaimedPress { get; private set; }
 
     internal static void BindConfig(ConfigFile config) {
-        enabled = config.Bind("Coaching - Movement", "Queued walljumps", false,
-            "Coach walljump reach, direction and accepted queue timing. Time spent waiting in the queue is not a timing mistake.");
+        enabled = TechniqueCatalog.Get("walljump").Enabled;
     }
 
     internal static void PreHeroUpdate(HeroController hero) {
@@ -103,26 +102,28 @@ internal static class WallJumpDetector {
         var now = CoachTime.Now;
 
         if (inTryDoWallJumpFromMove && queued is var (queuedAt, late)) {
-            var verdict = late is { } measured ? CoachFeedback.DelayVerdict(measured) : CoachVerdict.Observed;
-            string detail = late is { } delay ? $"Jump queued {delay} after the wall came within reach"
+            var verdict = late is { } measured ? CoachFeedback.DelayVerdict("walljump", measured) : CoachVerdict.Observed;
+            string detail = late is { } delay ? $"Jump queued {CoachFeedback.FormatInterval(delay)} after the wall came within reach"
                 : "The first walljump opportunity was not observed";
             var waited = now - queuedAt;
-            if (waited.Frames > 0) detail += $"\nGame queue waited {waited}";
+            if (waited.Frames > 0) detail += $"\nGame queue waited {CoachFeedback.FormatInterval(waited)}";
             string correction = verdict switch {
-                CoachVerdict.Good => "Jump queued on time and the walljump executed.",
+                CoachVerdict.Good => "Queued walljump confirmed",
                 CoachVerdict.Almost => "Press Jump sooner as the wall enters reach.",
-                _ => "Queued walljump executed.",
+                _ => "Queued walljump confirmed",
             };
-            Report(verdict, correction, detail);
+            Report(verdict, correction, detail,
+                late is { } offset ? new CoachMeasurement(CoachMetric.Jump, offset.Milliseconds) : null);
         } else {
             var sincePossible = possibleSince is { } since ? now - since : (CoachInterval?)null;
             var sinceContact = contactSince is { } contact ? now - contact : (CoachInterval?)null;
             if (sincePossible is { } lateness && lateness.Milliseconds < WallJumpMaxLatenessMs) {
-                Report(CoachVerdict.Almost, "Contact walljump worked. Queue Jump before touching the wall.",
-                    $"Jump {lateness} after the wall came within reach");
+                Report(CoachVerdict.Almost, "Queue Jump before touching the wall.",
+                    $"Jump {CoachFeedback.FormatInterval(lateness)} after the wall came within reach",
+                    new CoachMeasurement(CoachMetric.Jump, lateness.Milliseconds));
             } else if (sinceContact is { } contactDelay && contactDelay.Milliseconds < WallJumpMaxLatenessMs) {
-                Report(CoachVerdict.Observed, "Contact walljump executed.",
-                    $"Jump {contactDelay} after wall contact; an earlier queue opportunity was not observed");
+                Report(CoachVerdict.Observed, "Contact walljump confirmed",
+                    $"Jump {CoachFeedback.FormatInterval(contactDelay)} after wall contact; an earlier queue opportunity was not observed");
             }
         }
 
@@ -158,7 +159,8 @@ internal static class WallJumpDetector {
             } else if (possibleSince is { } opened && elapsed.Milliseconds <= EarlyWindowMs) {
                 // Give the native input buffer its update before treating an early press as a miss.
                 Report(CoachVerdict.Missed, "Press Jump later, once the wall is in reach.",
-                    $"Jump pressed {opened - pressedAt} before the observed opportunity");
+                    $"Jump pressed {CoachFeedback.FormatInterval(opened - pressedAt)} before the observed opportunity",
+                    new CoachMeasurement(CoachMetric.Jump, (pressedAt - opened).Milliseconds));
                 earlyPress = null;
             } else if (elapsed.Milliseconds > EarlyWindowMs) {
                 if (tooFar is { } distance)
@@ -178,12 +180,12 @@ internal static class WallJumpDetector {
             earlyPress = null;
             bool frozenInput = Mathf.Abs(hero.move_input) <= Mathf.Epsilon
                 && Mathf.Abs(HeldDirection(input)) > Mathf.Epsilon;
-            Report(CoachVerdict.Observed, "Jump did not enter the walljump queue.",
+            Report(CoachVerdict.Observed, "Jump did not queue",
                 frozenInput ? "Movement was held, but the game had not accepted it yet" : "The input was used by another action");
         }
         else if (block == QwjBlock.NoDirection) {
             earlyPress = null;
-            Report(CoachVerdict.Missed, "Hold a direction when you press Jump near the wall.");
+            Report(CoachVerdict.Missed, "Hold a direction when pressing Jump.");
         }
         else if (closedWindow is var (since, last, closed, reason) && (now - closed).Milliseconds <= LateWindowMs) {
             earlyPress = null;
@@ -192,13 +194,14 @@ internal static class WallJumpDetector {
                 ? ""
                 : $", {Describe(reason)}";
             Report(CoachVerdict.Missed, "Press Jump earlier, before leaving walljump reach.",
-                $"Jump {now - last} late, observed window {closed - since}{shownReason}");
+                $"Jump {CoachFeedback.FormatInterval(now - closed)} after the window closed{shownReason}",
+                new CoachMeasurement(CoachMetric.Jump, (now - closed).Milliseconds));
         }
         else if (block is QwjBlock.TouchingNonSlider or QwjBlock.NonSliderWall or QwjBlock.WallTooShort or QwjBlock.DashingDown) {
             earlyPress = null;
             string correction = block == QwjBlock.DashingDown
-                ? "The downward dash is blocking the walljump queue."
-                : "This surface does not currently allow a queued walljump.";
+                ? "Downward dash blocked the queue"
+                : "This surface blocks the walljump queue";
             Report(CoachVerdict.Observed, correction, Describe(block.Value));
         }
         else {
@@ -222,8 +225,8 @@ internal static class WallJumpDetector {
         ClaimedPress = false;
     }
 
-    private static void Report(CoachVerdict verdict, string correction, string? detail = null) =>
-        CoachFeedback.Report("walljump", "Queued walljump", verdict, correction, detail);
+    private static void Report(CoachVerdict verdict, string correction, string? detail = null, CoachMeasurement? measurement = null) =>
+        CoachFeedback.Report("walljump", "Queued walljump", verdict, correction, detail, measurement);
 
     // Why TryQueueWallJumpInterrupt would fail right now, or null if it would queue, following IsFacingNearWall's checks
     // to name the failing one. CanChainWallJumps is evaluated with the held direction: move_input is frozen while the

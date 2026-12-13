@@ -20,14 +20,19 @@ Pogo dash coaching starts enabled. Other drills are opt-in so ordinary movement 
 
 | Tab | Controls |
 | --- | --- |
-| Coaching | Enable coaching, choose movement, combat and input-timing drills, enable or disable all techniques, reset the current attempt |
-| Practice | Spawn or remove training dummies, set contact damage and knockback, choose craw timing, skip waits, edit the unhittable tint |
-| Feedback | Choose which verdicts appear, show timing and frame counts, adjust position, display time and timing tolerance, clear feedback |
+| Movement | Select a movement technique, read its inputs and target, enable coaching and adjust its timing margin |
+| Combat | Select individual needle, spear and Circlet drills |
+| Input timing | Practice releases, represses, sprint height and Silkspear direction |
+| Practice | Use height guides and training dummies, choose craw timing, skip waits and edit enemy tint |
+| Performance | Review recent outcomes, timing trends, the current margin and complete feedback |
+| Settings | Enable coaching, choose visible verdicts, adjust feedback placement and display duration |
 | Controls | Rebind the menu, dummy and wait-skipping shortcuts |
 
-Feedback can appear at the top right or beside Hornet. The card names the technique, displays a verdict and gives one correction. Further attempts at the same technique replace the previous card.
+Select a technique to see its input sequence before its explanation. Inputs use the current keyboard or controller bindings, with native game glyphs when available. They refresh when the menu opens or another technique is selected.
 
-Choose a drill, repeat it against the same obstacle or dummy, and use the correction before adjusting your timing. For Circlet practice, enable **Sawtooth Circlet** in the **Coaching** tab's **Combat** section and equip the tool.
+Feedback beside Hornet shows one compact card with the technique, verdict and a short result or correction. Full feedback remains in the corner view and Performance. Further attempts replace the current card.
+
+Choose a drill, repeat it against the same obstacle or dummy, and use the correction before adjusting your timing. Circlet variants have separate entries in **Combat** and require Sawtooth Circlet to be equipped. Technique toggles are now independent; select the drills you want after upgrading.
 
 ## Reading the feedback
 
@@ -38,11 +43,29 @@ Choose a drill, repeat it against the same obstacle or dummy, and use the correc
 | Missed | An observed attempt failed a requirement the detector can check. |
 | Observed | The game confirmed the sequence, but the detector cannot establish its optimum or whether it saved time. |
 
-Timing grades use a configurable practice tolerance, initially 35 ms after the first observed opportunity. This is coaching strictness, not a claim about the game's exact input window. Accepted input buffers do not count their native queue wait as player delay.
+Each timed technique has its own practice margin. The target follows the community sequence and the game's observed action availability. The starting allowance is 16.7 or 33.3 ms depending on the drill; these allowances are training settings, not published community timing windows. Accepted buffers do not count their native queue wait as player delay. [Targets and source limits](https://github.com/ReKylee/silksongmod-SpeedrunGym/blob/main/docs/coaching-targets.md) explain the distinction.
 
 Milliseconds use game time, including practice slowdown. Optional frame counts describe observed rendered frames, not fixed 60 Hz frames. Timing is omitted or marked as an observation when the first opportunity was not witnessed.
 
 Pending attempts are discarded on scene changes, damage, death, pauses, disabled coaching and relevant configuration changes.
+
+## Performance
+
+Performance keeps the latest 128 attempts per technique for the current session. Hiding good or observed toasts does not stop recording. **Clear drill** removes only the selected technique's history.
+
+The outcome strip shows recent good, almost, missed and observed attempts. The timing graph shows measured offsets from the target, with early inputs below the center and late inputs above it. The shaded band is the selected technique's current practice margin. Choose an input phase to avoid mixing jump timing with attack or direction timing.
+
+Changing the margin updates the timing comparison without rewriting the recorded verdicts. Unknown timing is excluded from the graph and timing score. A confirmed sequence without a reliable optimum remains an observation. Complete feedback for the latest attempt appears below the graphs.
+
+## Jump height guide
+
+Open **Practice**, enable **Show height guide**, and select **Neutral pogo** or **Sprint jump**. The ruler follows Hornet and shows current height, the previous attempt and the measured target band.
+
+For neutral pogos, first make a high jump and let a complete pogo finish above flat stationary ground. The guide measures the native pogo's vertical travel. Later attempts compare their active-pogo start height with that travel and their finish time with landing. Reaching the floor too soon shortens the pogo; finishing high leaves a fall before the next jump.
+
+For sprint jumps, hold Jump through an uninterrupted full jump to record a reference. Later jumps compare their peak with that reference. A release while rising is not automatically called a mistake.
+
+References account for the gap between physics samples. Changing the crest, relevant movement settings, physics settings or scene clears them. Slopes, moving floors and interrupted movements do not create a target. **Clear height references** starts calibration again.
 
 ## Technique coverage
 
@@ -52,7 +75,7 @@ Pending attempts are discarded on scene changes, damage, death, pauses, disabled
 | Jump dashes | Measures jump into air dash, including both actions executing in the same update. |
 | Stepjumps and lazyman jumps | Observes the native sprint-jump anticipation, buffered Jump and release, repress and hold sequence. Reports actual height without inventing a universal height target. |
 | Coyote jumps | Confirms a ground jump after leaving a ledge. Route-dependent jump distance is not graded. |
-| Neutral pogo landings | Checks neutral input at landing and the subsequent direction repress and jump. |
+| Neutral pogo landings | Checks full-pogo landing alignment, neutral input, direction repress and the next jump. |
 | Queued walljumps | Reports timing, direction and wall-range problems around an observed walljump opportunity. |
 | Dash vaults | Checks the native vault lift, ledge clearance and the geometry behind near misses. |
 | Dash-bind stalls | Observes an airborne bind after an air dash and reports the spacing. Preserved speed is not graded. |
@@ -65,7 +88,7 @@ Pending attempts are discarded on scene changes, damage, death, pauses, disabled
 | Spear cancels | Observes landing, turnaround, pogo and dash-attack spear sequences. Confirms shortened wall returns and whether the spear damaged a target. |
 | Sawtooth Circlet | Checks float and double-jump activations, pogo combinations, repeated activations and version-dependent turnaround hits. See below. |
 | Air jump repress | Measures the release and repress used for air movement. |
-| Sprint jump height | Identifies releases while rising or after the observed peak, for full-height practice. |
+| Sprint jump height | Compares the measured peak with a matching uninterrupted full-hold reference. |
 | Silk capacity | Identifies silk that could not be collected because the spool was full. |
 
 Landing and turnaround spears are observations because proximity to a landing or turn does not prove animation time was saved. Pogo and dash-attack spear cards show the actual spacing between actions. Their full skill cooldown and resource checks are not reduced to a guessed timing window. Holding Up or Down during the corresponding quick-cast input produces a tool-input correction.
@@ -111,6 +134,6 @@ dotnet restore Tests/Coaching.Tests/Coaching.Tests.csproj --locked-mode
 dotnet test Tests/Coaching.Tests/Coaching.Tests.csproj --no-restore
 ```
 
-The DLL is written to `bin/Release/netstandard2.1/SpeedrunGym.dll`. The test project covers timing, input sequences and Circlet evidence without a parallel game simulation.
+The DLL is written to `bin/Release/netstandard2.1/SpeedrunGym.dll`. Tests cover timing, input resets, native event ordering, height-reference validity, performance history and Circlet evidence without a parallel game simulation.
 
 Omit `SkipModPackaging` to build the Thunderstore package with the repository's local .NET tools. An optional `SilksongPath.props` can supply local game references and the plugin install directory.

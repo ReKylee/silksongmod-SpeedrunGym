@@ -47,8 +47,7 @@ internal static class VaultDetector {
     private static (Vector2 LedgeFace, float FeetBelowPivot)? pendingVault;
 
     internal static void BindConfig(ConfigFile config) {
-        enabled = config.Bind("Coaching - Movement", "Dash vaults", false,
-            "Explain vault timing and ledge clearance using the native sprint bump check.");
+        enabled = TechniqueCatalog.Get("vault").Enabled;
     }
 
     internal static void Reset() {
@@ -87,12 +86,12 @@ internal static class VaultDetector {
             if (FindLedgeFace(hero) is { } face)
                 pendingVault = (face, hero.transform.position.y - hero.Bounds.min.y);
             else
-                Report(CoachVerdict.Observed, "Vault started, but the ledge clearance could not be measured.");
+                Report(CoachVerdict.Observed, "Vault started", "Ledge clearance could not be measured");
         }
         else if (wasDashing) {
             bool mantled = hero.mantleFSM.ActiveStateName != MantleIdleState;
             if (mantled && lastMiss is { Kind: MissKind.OutOfReach, PreDash: true, Distance: var distance }) {
-                Report(CoachVerdict.Missed, "Start the dash earlier so the vault check reaches the ledge.",
+                Report(CoachVerdict.Missed, "Dash earlier to reach the ledge.",
                     $"The first check fell short by about {distance:0.00} units");
             }
             else if (lastMiss is { Kind: not MissKind.Wall } miss) {
@@ -115,18 +114,19 @@ internal static class VaultDetector {
         if (pendingVault is var (ledgeFace, feetBelowPivot)) {
             pendingVault = null;
             if (hero.sprintFSM.ActiveStateName != VaultState) {
+                Report(CoachVerdict.Observed, "Vault started", "The lift ended before clearance could be measured");
                 return;
             }
 
             // Collider bounds lag behind Vault!'s Translate until the next physics sync
             float feet = hero.transform.position.y - feetBelowPivot;
             if (LedgeTop(ledgeFace, hero.cState.facingRight) is not { } top) {
-                Report(CoachVerdict.Observed, "Vault started, but the ledge top could not be measured.");
+                Report(CoachVerdict.Observed, "Vault started", "The ledge top could not be measured");
                 return;
             }
             float margin = feet - top;
-            if (margin >= 0) Report(CoachVerdict.Good, "The vault lift cleared the ledge.", $"Feet cleared the top by {margin:0.00} units");
-            else Report(CoachVerdict.Almost, "The vault started too low. Approach this ledge from slightly higher.",
+            if (margin >= 0) Report(CoachVerdict.Good, "Ledge cleared", $"Feet cleared the top by {margin:0.00} units");
+            else Report(CoachVerdict.Almost, "Approach the ledge from slightly higher.",
                 $"Feet ended {-margin:0.00} units below the top");
             return;
         }

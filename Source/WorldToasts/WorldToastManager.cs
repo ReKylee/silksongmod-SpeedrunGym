@@ -12,6 +12,7 @@ internal enum ToastPlacement {
 // The plugin owns this canvas and calls Update from LateUpdate.
 internal sealed class WorldToastManager {
     private const int Capacity = 3;
+    private const int CompactMessageLimit = 68;
     private const int DefaultFontSize = 18;
     private const float FadeFraction = 0.2f;
     private const float ScreenMargin = 28f;
@@ -26,7 +27,6 @@ internal sealed class WorldToastManager {
     private readonly RectTransform canvasRect;
     private readonly ToastView[] entries = new ToastView[Capacity];
     private readonly int[] displayOrder = new int[Capacity];
-    private readonly Rect[] placedRects = new Rect[Capacity];
     private Camera? worldCamera;
     private float nextCameraLookup;
     private long sequence;
@@ -78,19 +78,28 @@ internal sealed class WorldToastManager {
         string techniqueName,
         CoachVerdict verdict,
         string correction,
-        string? timingDetail = null
+        string? timingDetail = null,
+        string? compactMessage = null
     ) {
         if (instance == null || instance.destroyed || !instance.canvas) return;
 
         var hero = HeroController.UnsafeInstance;
         var entry = instance.Acquire(techniqueId);
-        entry.SetContent(techniqueName, VerdictLabel(verdict), correction, timingDetail, VerdictColor(verdict));
-        instance.Activate(entry,
-            hero ? hero!.transform.position + Vector3.up * 1.5f : Vector3.zero,
-            hasWorldPosition: hero);
+        bool compact = Placement == ToastPlacement.NearHero;
+        string message = compact ? compactMessage ?? correction : correction;
+        if (compact && message.Length > CompactMessageLimit) message = "";
+        entry.SetContent(techniqueName, VerdictLabel(verdict), message,
+            timingDetail, VerdictColor(verdict), compact);
+        instance.Activate(entry, hero ? hero!.transform : null);
     }
 
     private ToastView Acquire(string key) {
+        if (Placement == ToastPlacement.NearHero) {
+            for (int i = 1; i < entries.Length; i++) entries[i].Hide();
+            entries[0].Key = key;
+            return entries[0];
+        }
+
         ToastView? available = null;
         var oldest = entries[0];
         for (int i = 0; i < entries.Length; i++) {
@@ -106,11 +115,10 @@ internal sealed class WorldToastManager {
         return selected;
     }
 
-    private void Activate(ToastView entry, Vector3 worldPosition, bool hasWorldPosition) {
+    private void Activate(ToastView entry, Transform? anchor) {
         entry.StartedAt = Time.unscaledTime;
         entry.Sequence = ++sequence;
-        entry.WorldPosition = worldPosition;
-        entry.HasWorldPosition = hasWorldPosition;
+        entry.Anchor = anchor;
         entry.Active = true;
         entry.Opacity.alpha = 1f;
         entry.GameObject.SetActive(true);
@@ -160,30 +168,15 @@ internal sealed class WorldToastManager {
             if (Placement == ToastPlacement.NearHero) {
                 if (TryGetAnchor(entry, now, out var anchor))
                     position = ClampPosition(anchor + Vector2.up * (size.y / 2f + StackGap), size, bounds);
-                if (!TryAvoidOverlap(position, size, bounds, i, out position)) {
-                    LayoutCorner(count, bounds);
-                    return;
-                }
             }
             entry.Rect.anchoredPosition = position;
-            placedRects[i] = new Rect(position - size / 2f, size);
             cornerTop -= size.y + StackGap;
-        }
-    }
-
-    private void LayoutCorner(int count, Rect bounds) {
-        float top = bounds.yMax - ScreenMargin;
-        for (int i = 0; i < count; i++) {
-            var entry = entries[displayOrder[i]];
-            var size = entry.Rect.sizeDelta;
-            entry.Rect.anchoredPosition = new Vector2(bounds.xMax - ScreenMargin - size.x / 2f, top - size.y / 2f);
-            top -= size.y + StackGap;
         }
     }
 
     private bool TryGetAnchor(ToastView entry, float now, out Vector2 anchor) {
         anchor = default;
-        if (!entry.HasWorldPosition) return false;
+        if (!entry.Anchor) return false;
 
         if (!worldCamera && now >= nextCameraLookup) {
             worldCamera = Camera.main;
@@ -191,38 +184,13 @@ internal sealed class WorldToastManager {
         }
         if (!worldCamera) return false;
 
-        var position = entry.WorldPosition;
+        var position = entry.Anchor!.position + Vector3.up;
         var screenPoint = worldCamera!.WorldToScreenPoint(position);
         if (screenPoint.z < 0f) {
             screenPoint.x = Screen.width - screenPoint.x;
             screenPoint.y = Screen.height - screenPoint.y;
         }
         return RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screenPoint, null, out anchor);
-    }
-
-    private bool TryAvoidOverlap(Vector2 desired, Vector2 size, Rect bounds, int placedCount, out Vector2 closest) {
-        closest = desired;
-        if (Fits(desired, size, placedCount)) return true;
-
-        float closestDistance = float.PositiveInfinity;
-        for (int i = 0; i < placedCount; i++) {
-            for (int direction = -1; direction <= 1; direction += 2) {
-                float edge = direction < 0 ? placedRects[i].yMin : placedRects[i].yMax;
-                var candidate = ClampPosition(new Vector2(desired.x, edge + direction * (size.y / 2f + StackGap)), size, bounds);
-                float distance = Mathf.Abs(candidate.y - desired.y);
-                if (distance >= closestDistance || !Fits(candidate, size, placedCount)) continue;
-                closest = candidate;
-                closestDistance = distance;
-            }
-        }
-        return !float.IsPositiveInfinity(closestDistance);
-    }
-
-    private bool Fits(Vector2 position, Vector2 size, int placedCount) {
-        var rect = new Rect(position - size / 2f, size);
-        for (int i = 0; i < placedCount; i++)
-            if (rect.Overlaps(placedRects[i])) return false;
-        return true;
     }
 
     private static Vector2 ClampPosition(Vector2 position, Vector2 size, Rect bounds) => new(
@@ -247,8 +215,8 @@ internal sealed class WorldToastManager {
     };
 
     private sealed class ToastView {
-        private const float Width = 360f;
-        private const float Padding = 14f;
+        private const float CornerWidth = 400f;
+        private const float CompactWidth = 320f;
         private const float VerdictWidth = 90f;
         private readonly Image accent;
         private readonly Text title;
@@ -267,8 +235,7 @@ internal sealed class WorldToastManager {
         internal string? Key;
         internal long Sequence;
         internal float StartedAt;
-        internal Vector3 WorldPosition;
-        internal bool HasWorldPosition;
+        internal Transform? Anchor;
 
         internal ToastView(RectTransform parent, Font font) {
             GameObject = new GameObject("PracticeToast", typeof(RectTransform));
@@ -280,7 +247,7 @@ internal sealed class WorldToastManager {
             Opacity.blocksRaycasts = false;
 
             var backdrop = GameObject.AddComponent<Image>();
-            backdrop.color = new Color(0.055f, 0.063f, 0.071f, 0.94f);
+            backdrop.color = new Color(0.055f, 0.067f, 0.071f, 0.94f);
             backdrop.raycastTarget = false;
 
             var accentObject = new GameObject("VerdictAccent", typeof(RectTransform));
@@ -294,12 +261,13 @@ internal sealed class WorldToastManager {
             accent = accentObject.AddComponent<Image>();
             accent.raycastTarget = false;
 
-            title = CreateText("Technique", font, 17, new Color(0.94f, 0.92f, 0.86f), out titleRect);
+            title = CreateText("Technique", font, 18, new Color(0.94f, 0.93f, 0.87f), out titleRect);
             title.fontStyle = FontStyle.Bold;
-            verdict = CreateText("Verdict", font, 14, Color.white, out verdictRect);
+            verdict = CreateText("Verdict", font, 17, Color.white, out verdictRect);
+            verdict.fontStyle = FontStyle.Bold;
             verdict.alignment = TextAnchor.UpperRight;
             correction = CreateText("Correction", font, DefaultFontSize, new Color(0.91f, 0.91f, 0.87f), out correctionRect);
-            detail = CreateText("Timing", font, 14, new Color(0.69f, 0.72f, 0.72f), out detailRect);
+            detail = CreateText("Timing", font, 16, new Color(0.70f, 0.75f, 0.73f), out detailRect);
             GameObject.SetActive(false);
         }
 
@@ -320,41 +288,48 @@ internal sealed class WorldToastManager {
             return text;
         }
 
-        internal void SetContent(string technique, string verdictText, string message, string? timing, Color color) {
+        internal void SetContent(string technique, string verdictText, string message, string? timing, Color color, bool compact) {
             title.text = technique;
             verdict.text = verdictText;
             correction.text = message;
             detail.text = timing ?? "";
             accent.color = verdict.color = color;
 
-            float contentWidth = Width - Padding * 2f;
-            float top = Padding;
+            float width = compact ? CompactWidth : CornerWidth;
+            float padding = compact ? 10f : 14f;
+            float contentWidth = width - padding * 2f;
+            float top = padding;
             bool hasTitle = !string.IsNullOrEmpty(technique);
             bool hasVerdict = !string.IsNullOrEmpty(verdictText);
+            bool hasMessage = !string.IsNullOrWhiteSpace(message);
             title.enabled = hasTitle;
             verdict.enabled = hasVerdict;
+            correction.enabled = hasMessage;
             if (hasTitle || hasVerdict) {
                 float titleWidth = hasVerdict ? contentWidth - VerdictWidth - StackGap : contentWidth;
-                float titleHeight = SetTextRect(title, titleRect, Padding, top, titleWidth, 2);
-                float verdictHeight = SetTextRect(verdict, verdictRect, Width - Padding - VerdictWidth, top + 1f, VerdictWidth, 1);
-                top += Mathf.Max(titleHeight, verdictHeight) + StackGap;
+                float titleHeight = SetTextRect(title, titleRect, padding, top, titleWidth, 2);
+                float verdictHeight = SetTextRect(verdict, verdictRect, width - padding - VerdictWidth, top + 1f, VerdictWidth, 1);
+                top += Mathf.Max(titleHeight, verdictHeight);
+                if (hasMessage) top += compact ? 4f : StackGap;
             }
 
-            top += SetTextRect(correction, correctionRect, Padding, top, contentWidth, 4);
-            bool hasDetail = !string.IsNullOrWhiteSpace(timing);
+            if (hasMessage) top += SetTextRect(correction, correctionRect, padding, top, contentWidth);
+            bool hasDetail = !compact && !string.IsNullOrWhiteSpace(timing);
             detail.enabled = hasDetail;
             if (hasDetail) {
                 top += StackGap;
-                top += SetTextRect(detail, detailRect, Padding, top, contentWidth, 4);
+                top += SetTextRect(detail, detailRect, padding, top, contentWidth);
             }
-            Rect.sizeDelta = new Vector2(Width, top + Padding);
+            Rect.sizeDelta = new Vector2(width, top + padding);
         }
 
-        private static float SetTextRect(Text text, RectTransform rect, float left, float top, float width, int maxLines) {
+        private static float SetTextRect(Text text, RectTransform rect, float left, float top, float width, int maxLines = 0) {
             rect.anchoredPosition = new Vector2(left, -top);
             rect.sizeDelta = new Vector2(width, 200f);
             float lineHeight = text.fontSize * 1.35f;
-            float height = Mathf.Ceil(Mathf.Clamp(text.preferredHeight, lineHeight, lineHeight * maxLines));
+            float height = Mathf.Max(text.preferredHeight, lineHeight);
+            if (maxLines > 0) height = Mathf.Min(height, lineHeight * maxLines);
+            height = Mathf.Ceil(height);
             rect.sizeDelta = new Vector2(width, height);
             return height;
         }
@@ -362,6 +337,7 @@ internal sealed class WorldToastManager {
         internal void Hide() {
             Active = false;
             Key = null;
+            Anchor = null;
             if (GameObject) GameObject.SetActive(false);
         }
     }

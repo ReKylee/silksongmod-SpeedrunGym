@@ -5,6 +5,7 @@ namespace SpeedrunGym.Coaching;
 
 internal enum CircletTrigger { Float, DoubleJump }
 internal enum CircletSide { Unknown, Left, Right }
+internal enum CircletTechnique { Float, DoubleJump, Pogo, Turnaround, Retrigger }
 
 internal sealed class SawtoothHits {
     private readonly HashSet<int> circletTargets = new();
@@ -89,14 +90,28 @@ internal readonly struct SawtoothEvidence {
 }
 
 internal readonly struct SawtoothOutcome {
-    internal SawtoothOutcome(CoachVerdict verdict, string name, string correction) {
+    internal SawtoothOutcome(CoachVerdict verdict, CircletTechnique technique, string correction) {
         Verdict = verdict;
-        Name = name;
+        Technique = technique;
         Correction = correction;
     }
 
     internal CoachVerdict Verdict { get; }
-    internal string Name { get; }
+    internal CircletTechnique Technique { get; }
+    internal string TechniqueId => Technique switch {
+        CircletTechnique.Pogo => "sawtooth-pogo",
+        CircletTechnique.Turnaround => "sawtooth-turnaround",
+        CircletTechnique.Retrigger => "sawtooth-retrigger",
+        CircletTechnique.DoubleJump => "sawtooth-double-jump",
+        _ => "sawtooth-float",
+    };
+    internal string Name => Technique switch {
+        CircletTechnique.Pogo => "Circlet pogo cancel",
+        CircletTechnique.Turnaround => "Circlet turnaround",
+        CircletTechnique.Retrigger => "Circlet retrigger",
+        CircletTechnique.DoubleJump => "Double jump circlet",
+        _ => "Float circlet",
+    };
     internal string Correction { get; }
 }
 
@@ -105,40 +120,38 @@ internal static class SawtoothEvaluation {
         Version.TryParse(version, out var parsed) ? parsed < new Version(1, 0, 28891) : null;
 
     internal static SawtoothOutcome Evaluate(SawtoothEvidence evidence) {
-        string name = evidence.PogoStarted ? "Circlet pogo cancel"
-            : evidence.Turned ? "Circlet turnaround"
-            : evidence.Retriggered ? "Circlet retrigger"
-            : evidence.Trigger == CircletTrigger.DoubleJump ? "Double jump circlet" : "Float circlet";
+        var technique = evidence.PogoStarted ? CircletTechnique.Pogo
+            : evidence.Turned ? CircletTechnique.Turnaround
+            : evidence.Retriggered ? CircletTechnique.Retrigger
+            : evidence.Trigger == CircletTrigger.DoubleJump ? CircletTechnique.DoubleJump : CircletTechnique.Float;
 
         if (evidence.PogoStarted) {
             if (evidence.SameTarget && evidence.CircletDamaged && evidence.PogoDamaged)
-                return new(CoachVerdict.Good, name, "Circlet and pogo both damaged the same target.");
+                return new(CoachVerdict.Good, technique, "Circlet and pogo hit the same target");
             if (evidence.CircletDamaged && evidence.PogoDamaged)
-                return new(CoachVerdict.Almost, name, "Both attacks dealt damage, but to different targets.");
+                return new(CoachVerdict.Almost, technique, "Aim both hits at the same target.");
             if (evidence.CircletDamaged)
-                return new(CoachVerdict.Almost, name, "Circlet connected. Bring the down attack into the same target.");
+                return new(CoachVerdict.Almost, technique, "Bring the down attack into range.");
             if (evidence.PogoDamaged)
-                return new(CoachVerdict.Almost, name, "Pogo connected. Open the cloak closer to the target for Circlet.");
+                return new(CoachVerdict.Almost, technique, "Open the cloak closer to the target.");
         } else if (evidence.Turned && evidence.CircletDamaged) {
             if (evidence.LegacyTurnaroundAvailable != true)
-                return new(CoachVerdict.Observed, name, evidence.LegacyTurnaroundAvailable == false
-                    ? "Circlet connected. The extra turnaround hit was patched in 1.0.28891."
-                    : "Circlet connected. This game version's extra turnaround hit is not verified.");
+                return new(CoachVerdict.Observed, technique, evidence.LegacyTurnaroundAvailable == false
+                    ? "Extra turnaround hit patched in 1.0.28891"
+                    : "Turnaround behavior unverified on this version");
             if (evidence.BothSidesSameTarget && evidence.BothSidesAndNeedleSameTarget)
-                return new(CoachVerdict.Good, name, "Both circlet sides and the needle damaged the same target.");
+                return new(CoachVerdict.Good, technique, "Both sides and needle connected");
             if (evidence.BothSidesSameTarget)
-                return new(CoachVerdict.Almost, name, "Both circlet sides hit. Add the needle follow-up.");
-            return new(CoachVerdict.Almost, name, "Only one circlet side hit. Turn while the slash is active.");
+                return new(CoachVerdict.Almost, technique, "Add the needle follow-up.");
+            return new(CoachVerdict.Almost, technique, "Turn while the slash is active.");
         } else if (evidence.CircletDamaged) {
-            return new(CoachVerdict.Good, name, evidence.Retriggered
-                ? "The next circlet slash activated and dealt damage."
-                : "Circlet activated and dealt damage.");
+            return new(CoachVerdict.Good, technique, evidence.Retriggered ? "Retrigger connected" : "Circlet connected");
         }
 
         return evidence.ContactWithoutDamage
-            ? new(CoachVerdict.Observed, name, "Contact was recorded without health damage. Check the target's vulnerable phase.")
-            : new(CoachVerdict.Missed, name, evidence.PogoStarted
-                ? "Neither attack dealt damage. Bring the cloak and down attack into range."
-                : "Circlet activated without a damaging hit. Open the cloak closer to the target.");
+            ? new(CoachVerdict.Observed, technique, "Target took no health damage")
+            : new(CoachVerdict.Missed, technique, evidence.PogoStarted
+                ? "Move both attacks into range."
+                : "Open the cloak closer to the target.");
     }
 }

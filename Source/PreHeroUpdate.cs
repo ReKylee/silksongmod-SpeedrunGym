@@ -15,6 +15,7 @@ internal class PreHeroUpdate : MonoBehaviour {
             if (!SpeedrunGymPlugin.Instance || !SpeedrunGymPlugin.Instance.PrepareCoaching(hero)) return;
 
             TechniqueCoach.PreHeroUpdate(hero);
+            JumpHeightGuide.PreHeroUpdate(hero);
             PogoEndlagDetector.PreHeroUpdate(hero);
             JumpTimingDetector.PreHeroUpdate(hero);
             WallJumpDetector.PreHeroUpdate(hero);
