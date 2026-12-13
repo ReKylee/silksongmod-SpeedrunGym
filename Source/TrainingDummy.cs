@@ -81,6 +81,8 @@ public sealed class TrainingDummy : IDisposable {
     internal static ConfigEntry<bool> TakeKnockback = null!;
     private ConfigEntry<KeyboardShortcut> spawnDummyShortcut = null!;
     private ConfigEntry<KeyboardShortcut> despawnDummiesShortcut = null!;
+    internal ConfigEntry<KeyboardShortcut> SpawnShortcut => spawnDummyShortcut;
+    internal ConfigEntry<KeyboardShortcut> ClearShortcut => despawnDummiesShortcut;
 
     private readonly List<TrainingDummyBehaviour> spawnedDummies = [];
     private readonly ManagedAsset<GameObject> trainingDummyAsset = ManagedAsset<GameObject>.FromSceneAsset(

@@ -1,0 +1,466 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using BepInEx.Configuration;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace SpeedrunGym.Source.Menu;
+
+internal sealed partial class PracticeMenu : IDisposable {
+    private static readonly Color PanelColor = new(0.055f, 0.067f, 0.071f, 0.99f);
+    private static readonly Color ControlColor = new(0.12f, 0.16f, 0.16f, 1f);
+    private static readonly Color TextColor = new(0.94f, 0.93f, 0.87f, 1f);
+    private static readonly Color MutedColor = new(0.70f, 0.75f, 0.73f, 1f);
+    private static readonly Color AccentColor = new(0.48f, 0.69f, 0.62f, 1f);
+    private static readonly KeyCode[] CaptureKeys = (KeyCode[])Enum.GetValues(typeof(KeyCode));
+    private static readonly KeyCode[] ModifierKeys = [
+        KeyCode.LeftControl, KeyCode.RightControl, KeyCode.LeftShift, KeyCode.RightShift,
+        KeyCode.LeftAlt, KeyCode.RightAlt, KeyCode.LeftCommand, KeyCode.RightCommand,
+    ];
+
+    private readonly GameObject canvasObject;
+    private readonly RectTransform canvasRect;
+    private readonly GameObject overlay;
+    private readonly RectTransform window;
+    private readonly RectTransform sidebar;
+    private readonly RectTransform navigation;
+    private readonly RectTransform scrollArea;
+    private readonly ScrollRect scroll;
+    private readonly Text footer;
+    private readonly Button closeButton;
+    private readonly Button launcher;
+    private readonly Font font;
+    private readonly ConfigEntry<KeyboardShortcut> shortcut;
+    private readonly Action<bool> visibilityChanged;
+    private readonly List<Tab> tabs = [];
+    private readonly List<Selectable> controls = [];
+    private readonly List<Selectable> pageControls = [];
+    private readonly List<Selectable> focusOrder = [];
+    private readonly List<Action> unsubscribe = [];
+    private readonly List<KeyCode> captureModifiers = new(4);
+    private KeyCode toggleKey;
+    private KeyCode[] toggleModifiers = [];
+    private ConfigEntry<KeyboardShortcut>? capturedEntry;
+    private Text? captureLabel;
+    private int captureStartedFrame;
+    private Tab? selectedTab;
+    private GameObject? lastSelection;
+    private int screenWidth;
+    private int screenHeight;
+    private bool launcherVisible;
+    private bool disposed;
+
+    internal bool IsOpen { get; private set; }
+    internal bool IsCapturingShortcut => capturedEntry != null;
+    internal int LastCapturedFrame { get; private set; } = -1;
+    internal GameObject? InitialSelection => lastSelection && lastSelection!.activeInHierarchy
+        ? lastSelection : selectedTab?.Button.gameObject;
+
+    private sealed class Tab {
+        internal readonly RectTransform Content;
+        internal readonly Button Button;
+        internal readonly Text Label;
+        internal float ScrollPosition = 1f;
+
+        internal Tab(RectTransform content, Button button, Text label) {
+            Content = content;
+            Button = button;
+            Label = label;
+        }
+    }
+
+    internal static PracticeMenu Create(ConfigEntry<KeyboardShortcut> shortcut, Action<bool> visibilityChanged) =>
+        new(shortcut, visibilityChanged);
+
+    private PracticeMenu(ConfigEntry<KeyboardShortcut> shortcut, Action<bool> visibilityChanged) {
+        this.shortcut = shortcut;
+        this.visibilityChanged = visibilityChanged;
+        font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        canvasRect = CreateRect("SpeedrunGymMenu", null);
+        canvasObject = canvasRect.gameObject;
+        var canvas = canvasObject.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 30000;
+        var scaler = canvasObject.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 1f;
+        canvasObject.AddComponent<GraphicRaycaster>();
+        Object.DontDestroyOnLoad(canvasObject);
+
+        var overlayRect = CreateRect("PracticeOverlay", canvasRect);
+        Stretch(overlayRect);
+        overlay = overlayRect.gameObject;
+        AddImage(overlayRect, new Color(0.015f, 0.022f, 0.024f, 0.78f), true);
+        window = CreateRect("PracticeWindow", overlayRect);
+        window.anchorMin = window.anchorMax = window.pivot = new Vector2(0.5f, 0.5f);
+        AddImage(window, PanelColor, true);
+
+        var title = CreateText("Title", window, "Speedrun Gym", 30, TextColor);
+        title.fontStyle = FontStyle.Bold;
+        SetHeaderRect(title.rectTransform, 22f, 40f, 160f);
+        var subtitle = CreateText("Subtitle", window, "Practice and coaching", 18, MutedColor);
+        SetHeaderRect(subtitle.rectTransform, 62f, 28f, 28f);
+        closeButton = CreateButton(window, "Close", out _);
+        var closeRect = (RectTransform)closeButton.transform;
+        closeRect.anchorMin = closeRect.anchorMax = closeRect.pivot = Vector2.one;
+        closeRect.anchoredPosition = new Vector2(-24f, -24f);
+        closeRect.sizeDelta = new Vector2(112f, 44f);
+        closeButton.onClick.AddListener(Close);
+        controls.Add(closeButton);
+
+        sidebar = CreateRect("Sections", window);
+        sidebar.anchorMin = new Vector2(0f, 0f);
+        sidebar.anchorMax = new Vector2(0f, 1f);
+        sidebar.pivot = Vector2.zero;
+        sidebar.offsetMin = new Vector2(16f, 64f);
+        sidebar.offsetMax = new Vector2(236f, -110f);
+        navigation = CreateRect("Navigation", sidebar);
+        Stretch(navigation);
+        var navLayout = navigation.gameObject.AddComponent<VerticalLayoutGroup>();
+        navLayout.spacing = 6f;
+        navLayout.childControlWidth = true;
+        navLayout.childControlHeight = true;
+        navLayout.childForceExpandWidth = true;
+        navLayout.childForceExpandHeight = false;
+
+        scrollArea = CreateRect("Settings", window);
+        scrollArea.anchorMin = Vector2.zero;
+        scrollArea.anchorMax = Vector2.one;
+        scrollArea.offsetMin = new Vector2(260f, 70f);
+        scrollArea.offsetMax = new Vector2(-24f, -110f);
+        scroll = scrollArea.gameObject.AddComponent<ScrollRect>();
+        scroll.horizontal = false;
+        scroll.vertical = true;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.inertia = false;
+        scroll.scrollSensitivity = 42f;
+        var viewport = CreateRect("Viewport", scrollArea);
+        Stretch(viewport, 0f, 0f, 20f, 0f);
+        AddImage(viewport, Color.clear, true);
+        viewport.gameObject.AddComponent<RectMask2D>();
+        scroll.viewport = viewport;
+        CreateScrollbar();
+
+        footer = CreateText("Help", window, "", 18, MutedColor);
+        footer.rectTransform.anchorMin = Vector2.zero;
+        footer.rectTransform.anchorMax = Vector2.right;
+        footer.rectTransform.pivot = Vector2.zero;
+        footer.rectTransform.offsetMin = new Vector2(28f, 16f);
+        footer.rectTransform.offsetMax = new Vector2(-28f, 64f);
+
+        launcher = CreateButton(canvasRect, "Speedrun Gym", out _);
+        var launcherRect = (RectTransform)launcher.transform;
+        launcherRect.anchorMin = launcherRect.anchorMax = launcherRect.pivot = Vector2.right;
+        launcherRect.anchoredPosition = new Vector2(-28f, 28f);
+        launcherRect.sizeDelta = new Vector2(186f, 48f);
+        launcher.navigation = new Navigation { mode = Navigation.Mode.None };
+        launcher.onClick.AddListener(Toggle);
+        launcher.gameObject.SetActive(false);
+        overlay.SetActive(false);
+        shortcut.SettingChanged += OnMenuShortcutChanged;
+        UpdateMenuShortcut();
+        Resize();
+    }
+
+    internal void Update() {
+        if (disposed || !canvasObject) return;
+        if (screenWidth != Screen.width || screenHeight != Screen.height) Resize();
+        var hero = HeroController.UnsafeInstance;
+        bool showLauncher = IsOpen || !hero || hero!.cState is { isPaused: true };
+        if (showLauncher != launcherVisible) {
+            launcherVisible = showLauncher;
+            launcher.gameObject.SetActive(showLauncher);
+        }
+
+        if (IsCapturingShortcut) {
+            CaptureShortcut();
+            return;
+        }
+        if (ShortcutPressed()) {
+            Toggle();
+            return;
+        }
+        if (!IsOpen) return;
+        if (Input.GetKeyDown(KeyCode.Escape)) Close();
+        else if (Input.GetKeyDown(KeyCode.Tab)) MoveFocus(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
+    }
+
+    internal void Toggle() {
+        if (disposed || !overlay) return;
+        if (IsOpen) {
+            Close();
+            return;
+        }
+        IsOpen = true;
+        overlay.SetActive(true);
+        try {
+            visibilityChanged(true);
+        } catch {
+            IsOpen = false;
+            overlay.SetActive(false);
+            throw;
+        }
+        Canvas.ForceUpdateCanvases();
+        if (selectedTab != null) LayoutRebuilder.ForceRebuildLayoutImmediate(selectedTab.Content);
+        RebuildNavigation();
+        if (EventSystem.current && InitialSelection) EventSystem.current.SetSelectedGameObject(InitialSelection);
+    }
+
+    internal void Close() {
+        if (!IsOpen) return;
+        CancelCapture();
+        var selected = EventSystem.current ? EventSystem.current.currentSelectedGameObject : null;
+        if (window && selected && selected.transform.IsChildOf(window)) lastSelection = selected;
+        IsOpen = false;
+        if (overlay) overlay.SetActive(false);
+        visibilityChanged(false);
+    }
+
+    internal RectTransform AddTab(string title, string description) {
+        var content = CreateRect(title, scroll.viewport);
+        content.anchorMin = new Vector2(0f, 1f);
+        content.anchorMax = Vector2.one;
+        content.pivot = Vector2.up;
+        content.offsetMin = content.offsetMax = Vector2.zero;
+        var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
+        layout.spacing = 20f;
+        layout.padding = new RectOffset(6, 12, 0, 24);
+        layout.childControlWidth = true;
+        layout.childControlHeight = true;
+        layout.childForceExpandWidth = true;
+        layout.childForceExpandHeight = false;
+        content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        var heading = CreateLabelGroup(content, title, description, 26);
+        heading.gameObject.AddComponent<LayoutElement>().minHeight = 72f;
+        var button = CreateButton(navigation, title, out var label);
+        button.gameObject.AddComponent<LayoutElement>().preferredHeight = 54f;
+        label.alignment = TextAnchor.MiddleLeft;
+        label.rectTransform.offsetMin = new Vector2(18f, 0f);
+        var tab = new Tab(content, button, label);
+        tabs.Add(tab);
+        controls.Add(button);
+        button.onClick.AddListener(() => SelectTab(tab));
+        content.gameObject.SetActive(false);
+        if (selectedTab == null) SelectTab(tab);
+        return content;
+    }
+
+    private void SelectTab(Tab tab) {
+        CancelCapture();
+        if (selectedTab == tab) return;
+        if (selectedTab != null) {
+            selectedTab.ScrollPosition = scroll.verticalNormalizedPosition;
+            selectedTab.Content.gameObject.SetActive(false);
+            selectedTab.Button.colors = ButtonColors();
+            selectedTab.Label.fontStyle = FontStyle.Normal;
+        }
+        selectedTab = tab;
+        tab.Button.colors = ButtonColors(new Color(0.16f, 0.27f, 0.24f, 1f));
+        tab.Label.fontStyle = FontStyle.Bold;
+        tab.Content.gameObject.SetActive(true);
+        scroll.content = tab.Content;
+        scroll.StopMovement();
+        LayoutRebuilder.ForceRebuildLayoutImmediate(tab.Content);
+        scroll.verticalNormalizedPosition = tab.ScrollPosition;
+        lastSelection = tab.Button.gameObject;
+        if (IsOpen) RebuildNavigation();
+    }
+
+    private void RebuildNavigation() {
+        if (selectedTab == null) return;
+        pageControls.Clear();
+        focusOrder.Clear();
+        focusOrder.Add(closeButton);
+        for (int i = 0; i < tabs.Count; i++) focusOrder.Add(tabs[i].Button);
+        for (int i = 0; i < controls.Count; i++) {
+            var control = controls[i];
+            if (!control || !control.IsActive() || !control.IsInteractable()
+                || !control.transform.IsChildOf(selectedTab.Content)) continue;
+            pageControls.Add(control);
+            focusOrder.Add(control);
+        }
+
+        Selectable? firstControl = pageControls.Count > 0 ? pageControls[0] : null;
+        closeButton.navigation = new Navigation {
+            mode = Navigation.Mode.Explicit,
+            selectOnLeft = selectedTab.Button,
+            selectOnDown = firstControl ?? selectedTab.Button,
+        };
+        for (int i = 0; i < tabs.Count; i++) {
+            tabs[i].Button.navigation = new Navigation {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = i > 0 ? tabs[i - 1].Button : closeButton,
+                selectOnDown = i + 1 < tabs.Count ? tabs[i + 1].Button : null,
+                selectOnRight = firstControl,
+            };
+        }
+        for (int i = 0; i < pageControls.Count; i++) {
+            var control = pageControls[i];
+            control.navigation = new Navigation {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = i > 0 ? pageControls[i - 1] : closeButton,
+                selectOnDown = i + 1 < pageControls.Count ? pageControls[i + 1] : null,
+                // A slider uses horizontal keys to adjust its value when no horizontal link exists.
+                selectOnLeft = control is Slider ? null : selectedTab.Button,
+            };
+        }
+    }
+
+    private void MoveFocus(bool backwards) {
+        var events = EventSystem.current;
+        if (!events || focusOrder.Count == 0) return;
+        int current = -1;
+        for (int i = 0; i < focusOrder.Count; i++) {
+            if (focusOrder[i].gameObject != events.currentSelectedGameObject) continue;
+            current = i;
+            break;
+        }
+        if (current < 0 && backwards) current = 0;
+        int direction = backwards ? -1 : 1;
+        for (int offset = 1; offset <= focusOrder.Count; offset++) {
+            int index = (current + direction * offset + focusOrder.Count * 2) % focusOrder.Count;
+            var candidate = focusOrder[index];
+            if (!candidate || !candidate.IsActive() || !candidate.IsInteractable()) continue;
+            events.SetSelectedGameObject(candidate.gameObject);
+            return;
+        }
+    }
+
+    private void Resize() {
+        screenWidth = Screen.width;
+        screenHeight = Screen.height;
+        // The height-matched scaler makes the available reference height constant, including before its first update.
+        var available = new Vector2(1080f * screenWidth / Mathf.Max(1, screenHeight), 1080f);
+        float width = Mathf.Min(1140f, Mathf.Max(1f, available.x - 64f));
+        float height = Mathf.Min(880f, Mathf.Max(1f, available.y - 64f));
+        window.sizeDelta = new Vector2(width, height);
+        float navWidth = Mathf.Min(224f, width * 0.22f);
+        sidebar.offsetMax = new Vector2(navWidth + 16f, -110f);
+        scrollArea.offsetMin = new Vector2(navWidth + 40f, 70f);
+    }
+
+    private void CreateScrollbar() {
+        var track = CreateRect("Scrollbar", scrollArea);
+        track.anchorMin = Vector2.right;
+        track.anchorMax = Vector2.one;
+        track.offsetMin = new Vector2(-8f, 0f);
+        track.offsetMax = Vector2.zero;
+        AddImage(track, new Color(0.10f, 0.13f, 0.13f), false);
+        var handle = CreateRect("Handle", track);
+        Stretch(handle);
+        var graphic = AddImage(handle, AccentColor, true);
+        var bar = track.gameObject.AddComponent<Scrollbar>();
+        bar.direction = Scrollbar.Direction.BottomToTop;
+        bar.handleRect = handle;
+        bar.targetGraphic = graphic;
+        bar.navigation = new Navigation { mode = Navigation.Mode.None };
+        scroll.verticalScrollbar = bar;
+        scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+    }
+
+    private void OnMenuShortcutChanged(object sender, EventArgs args) => UpdateMenuShortcut();
+
+    private void UpdateMenuShortcut() {
+        toggleKey = shortcut.Value.MainKey;
+        var modifiers = new List<KeyCode>();
+        foreach (var modifier in shortcut.Value.Modifiers) modifiers.Add(modifier);
+        toggleModifiers = modifiers.ToArray();
+        UpdateFooter();
+    }
+
+    private bool ShortcutPressed() {
+        if (toggleKey == KeyCode.None || !Input.GetKeyDown(toggleKey)) return false;
+        for (int i = 0; i < toggleModifiers.Length; i++)
+            if (!Input.GetKey(toggleModifiers[i])) return false;
+        return true;
+    }
+
+    private void BeginCapture(ConfigEntry<KeyboardShortcut> entry, Text label) {
+        CancelCapture();
+        capturedEntry = entry;
+        captureLabel = label;
+        captureStartedFrame = Time.frameCount;
+        label.text = "Press a shortcut";
+        UpdateFooter();
+    }
+
+    private void CaptureShortcut() {
+        if (Time.frameCount == captureStartedFrame) return;
+        if (Input.GetKeyDown(KeyCode.Escape)) {
+            CancelCapture();
+            return;
+        }
+        if (!Input.anyKeyDown) return;
+        for (int i = 0; i < CaptureKeys.Length; i++) {
+            var key = CaptureKeys[i];
+            if (key == KeyCode.None || key >= KeyCode.Mouse0 || IsModifier(key) || !Input.GetKeyDown(key)) continue;
+            captureModifiers.Clear();
+            foreach (var modifier in ModifierKeys)
+                if (Input.GetKey(modifier)) captureModifiers.Add(modifier);
+            capturedEntry!.Value = new KeyboardShortcut(key, captureModifiers.ToArray());
+            CancelCapture();
+            return;
+        }
+    }
+
+    private void CancelCapture() {
+        if (capturedEntry == null) return;
+        if (captureLabel) captureLabel!.text = FormatShortcut(capturedEntry.Value);
+        capturedEntry = null;
+        captureLabel = null;
+        LastCapturedFrame = Time.frameCount;
+        UpdateFooter();
+    }
+
+    private void UpdateFooter() {
+        if (!footer) return;
+        footer.text = IsCapturingShortcut
+            ? "Press a key with any modifiers. Escape cancels."
+            : shortcut.Value.MainKey == KeyCode.None
+                ? "Use the Speedrun Gym button to open this menu. Tab moves focus. Escape closes."
+                : $"{FormatShortcut(shortcut.Value)} opens this menu. Tab moves focus. Escape closes.";
+    }
+
+    private static bool IsModifier(KeyCode key) {
+        for (int i = 0; i < ModifierKeys.Length; i++)
+            if (ModifierKeys[i] == key) return true;
+        return false;
+    }
+
+    private static string FormatShortcut(KeyboardShortcut value) {
+        if (value.MainKey == KeyCode.None) return "Unbound";
+        var text = new StringBuilder();
+        foreach (var modifier in value.Modifiers) text.Append(KeyName(modifier)).Append(" + ");
+        return text.Append(KeyName(value.MainKey)).ToString();
+    }
+
+    private static string KeyName(KeyCode key) => key switch {
+        KeyCode.LeftControl => "Left Ctrl", KeyCode.RightControl => "Right Ctrl",
+        KeyCode.LeftShift => "Left Shift", KeyCode.RightShift => "Right Shift",
+        KeyCode.LeftAlt => "Left Alt", KeyCode.RightAlt => "Right Alt",
+        KeyCode.LeftCommand => "Left Cmd", KeyCode.RightCommand => "Right Cmd",
+        KeyCode.Return => "Enter", KeyCode.BackQuote => "Backtick",
+        KeyCode.UpArrow => "Up", KeyCode.DownArrow => "Down",
+        KeyCode.LeftArrow => "Left", KeyCode.RightArrow => "Right",
+        >= KeyCode.Alpha0 and <= KeyCode.Alpha9 => ((int)key - (int)KeyCode.Alpha0).ToString(CultureInfo.InvariantCulture),
+        _ => key.ToString(),
+    };
+
+    public void Dispose() {
+        if (disposed) return;
+        try {
+            Close();
+        } finally {
+            disposed = true;
+            shortcut.SettingChanged -= OnMenuShortcutChanged;
+            foreach (var removeHandler in unsubscribe) removeHandler();
+            unsubscribe.Clear();
+            if (canvasObject) Object.Destroy(canvasObject);
+        }
+    }
+}

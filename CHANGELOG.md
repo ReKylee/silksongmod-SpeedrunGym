@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Add a built-in practice menu with coaching, dummy controls, feedback settings and shortcut editing.
+- Remove the DebugMod dependency and command-palette integration.
+- Pause through the game's time controls while the menu is open.
+
 ## 0.7.1
 
 - Fix game startup when DebugMod is not installed.

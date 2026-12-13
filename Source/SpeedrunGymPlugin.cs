@@ -5,6 +5,7 @@ using BepInEx.Configuration;
 using HarmonyLib;
 using HutongGames.PlayMaker;
 using SpeedrunGym.Coaching;
+using SpeedrunGym.Source.Menu;
 using SpeedrunGym.Source.Moves;
 using SpeedrunGym.Source.WorldToasts;
 using UnityEngine;
@@ -14,19 +15,27 @@ namespace SpeedrunGym.Source;
 
 [BepInAutoPlugin("io.github.jakobhellermann.speedrungym")]
 [BepInDependency("org.silksong-modding.assethelper")]
-[BepInDependency(DebugModInterop.PluginId, BepInDependency.DependencyFlags.SoftDependency)]
 public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     internal static SpeedrunGymPlugin Instance = null!;
 
     private readonly TrainingDummy trainingDummy = new();
     private Harmony? harmony;
-    private IDisposable? debugModMenu;
+    private readonly MenuSession menuSession = new();
+    private PracticeMenu practiceMenu = null!;
+    private ConfigEntry<KeyboardShortcut> menuShortcut = null!;
     private PreHeroUpdate preHeroUpdate = null!;
     private WorldToastManager worldToasts = null!;
     private ConfigEntry<float> toastDuration = null!;
     private ConfigEntry<ToastPlacement> toastPlacement = null!;
     private HeroController? observedHero;
     private bool initialized;
+    private bool restoreAutomaticSave;
+    private bool pendingConfigSave;
+    private int lastMenuUpdateFrame = -1;
+
+    internal bool MenuCapturesInput => menuSession.BlocksGameInput;
+    internal bool MenuCapturesShortcut => practiceMenu is not null
+        && (practiceMenu.IsCapturingShortcut || practiceMenu.LastCapturedFrame == Time.frameCount);
 
     private void Awake() {
         Instance = this;
@@ -43,6 +52,10 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         UnhittableTint.BindConfig(Config);
         trainingDummy.BindConfig(Config);
         SkipWait.SkipWaitFeature.BindConfig(Config);
+
+        menuShortcut = Config.Bind("Menu", "Open menu shortcut",
+            new KeyboardShortcut(KeyCode.G, KeyCode.LeftControl),
+            "Open or close the Speedrun Gym menu. Escape closes the menu or cancels shortcut recording.");
 
         toastDuration = Config.Bind("Feedback", "Display time in seconds", 3f,
             new ConfigDescription("How long each feedback card remains visible, including its fade.",
@@ -69,15 +82,51 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     }
 
     private void Start() {
-        if (!initialized || !DebugModInterop.Installed) return;
+        if (!initialized) return;
         try {
-            RegisterInDebugMod();
+            practiceMenu = PracticeMenu.Create(menuShortcut, OnMenuVisibilityChanged);
+            BuildPracticeMenuContent();
         } catch (Exception e) {
-            Log.Error("Could not register the Speedrun Gym menu", e);
+            DisablePracticeMenu(e);
         }
     }
 
+    internal void UpdatePracticeMenuOnce() {
+        if (!initialized || lastMenuUpdateFrame == Time.frameCount) return;
+        lastMenuUpdateFrame = Time.frameCount;
+        try {
+            menuSession.AdvanceFrame();
+            practiceMenu?.Update();
+        } catch (Exception e) {
+            DisablePracticeMenu(e);
+        }
+    }
+
+    private void DisablePracticeMenu(Exception exception) {
+        Cleanup(() => practiceMenu?.Dispose());
+        Cleanup(menuSession.Close);
+        practiceMenu = null!;
+        Log.Error("Could not use the Speedrun Gym menu", exception);
+    }
+
+    private void OnMenuVisibilityChanged(bool open) {
+        ResetCoaching();
+        if (open) {
+            menuSession.Open();
+            restoreAutomaticSave = Config.SaveOnConfigSet;
+            Config.SaveOnConfigSet = false;
+            return;
+        }
+
+        menuSession.Close();
+        Config.SaveOnConfigSet = restoreAutomaticSave;
+        if (!pendingConfigSave) return;
+        pendingConfigSave = false;
+        Config.Save();
+    }
+
     private void OnSettingChanged(object sender, SettingChangedEventArgs args) {
+        pendingConfigSave |= menuSession.IsOpen;
         var entry = args.ChangedSetting;
         if (ReferenceEquals(entry, toastDuration)) ApplyToastSettings();
         else if (ReferenceEquals(entry, toastPlacement)) {
@@ -96,7 +145,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     }
 
     internal bool PrepareCoaching(HeroController? hero) {
-        if (!initialized || hero is null || !hero || !TechniqueCoach.CanObserve(hero)) {
+        if (!initialized || MenuCapturesInput || hero is null || !hero || !TechniqueCoach.CanObserve(hero)) {
             if (!ReferenceEquals(observedHero, null)) ResetCoaching();
             return false;
         }
@@ -121,6 +170,9 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     private void Update() {
         if (!initialized) return;
         try {
+            bool wasCapturingInput = MenuCapturesInput;
+            UpdatePracticeMenuOnce();
+            if (wasCapturingInput || MenuCapturesInput) return;
             SkipWait.SkipWaitFeature.Update();
         } catch (Exception e) {
             Log.Error("Error while updating practice shortcuts", e);
@@ -138,7 +190,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
                 JumpTimingDetector.LateUpdate();
                 VaultDetector.LateUpdate();
             }
-            trainingDummy.LateUpdate();
+            if (!MenuCapturesInput) trainingDummy.LateUpdate();
             UnhittableTint.LateUpdate();
         } catch (Exception e) {
             ResetCoaching();
@@ -154,8 +206,8 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         Config.SettingChanged -= OnSettingChanged;
         SceneManager.sceneLoaded -= OnSceneLoaded;
         Destroy(preHeroUpdate);
-        Cleanup(() => debugModMenu?.Dispose());
-        debugModMenu = null;
+        Cleanup(() => practiceMenu?.Dispose());
+        Cleanup(menuSession.Dispose);
         Cleanup(() => harmony?.UnpatchSelf());
         Cleanup(ResetCoaching);
         Cleanup(ForceCrawPogo.Cleanup);
@@ -177,6 +229,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode loadMode) {
         try {
+            if (Instance) Instance.practiceMenu?.Close();
             ResetCoaching();
             ForceCrawPogo.OnSceneLoaded();
             if (Instance) Instance.trainingDummy.OnSceneLoaded();
@@ -186,12 +239,10 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         }
     }
 
-    private void OnSaveStateChanged() {
-        ResetCoaching();
-        ForceCrawPogo.OnSceneLoaded();
-        SkipWait.SkipWaitFeature.CancelContinuation();
-        trainingDummy.CancelPendingSpawns();
-        UnhittableTint.OnSceneLoaded();
+    internal void PrepareSceneTransition() {
+        Cleanup(() => practiceMenu?.Close());
+        Cleanup(ResetCoaching);
+        Cleanup(trainingDummy.CancelPendingSpawns);
     }
 
     internal static new void StartCoroutine(IEnumerator coroutine) {
@@ -211,5 +262,13 @@ internal static class FsmStatePatches {
         } catch (Exception e) {
             Log.Error(e);
         }
+    }
+}
+
+[HarmonyPatch(typeof(GameManager), nameof(GameManager.BeginSceneTransition))]
+internal static class PracticeScenePatches {
+    [HarmonyPrefix]
+    private static void BeforeTransition() {
+        if (SpeedrunGymPlugin.Instance) SpeedrunGymPlugin.Instance.PrepareSceneTransition();
     }
 }
