@@ -1,224 +1,161 @@
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
-using DebugMod.SaveStates;
 using SpeedrunGym.Coaching;
 using SpeedrunGym.Source.Moves;
 using SpeedrunGym.Source.WorldToasts;
-using CommandPaletteItem = DebugMod.UI.CommandPalette.CommandPaletteItem;
 
 namespace SpeedrunGym.Source;
 
 public partial class SpeedrunGymPlugin {
-    // Resolve optional method bodies only after DebugMod is present.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private void RegisterInDebugMod() => debugModMenu = new DebugModMenu(this);
+    private void BuildPracticeMenuContent() {
+        BuildCoachingTab();
+        BuildPracticeTab();
+        BuildFeedbackTab();
+        BuildControlsTab();
+    }
 
-    private sealed class DebugModMenu : IDisposable {
-        // Unity scans every loaded type, including nested types. Keep field layouts independent
-        // of DebugMod while retaining the cached items its palette history identifies by reference.
-        private IList? gymMenuItems;
-        private IList? coachingMenuItems;
-        private IList? movementMenuItems;
-        private IList? combatMenuItems;
-        private IList? inputMenuItems;
-        private IList? practiceMenuItems;
-        private IList? dummyMenuItems;
-        private IList? crawMenuItems;
-        private IList? feedbackMenuItems;
-        private IList? placementMenuItems;
-        private IList? durationMenuItems;
-        private IList? toleranceMenuItems;
+    private void BuildCoachingTab() {
+        var tab = practiceMenu.AddTab("Coaching",
+            "Choose the techniques you want feedback on. Pogo dashes are enabled by default.");
+        practiceMenu.AddToggle(tab, "Enable coaching",
+            "Pause technique feedback without changing which drills are selected.", CoachFeedback.Enabled);
+        practiceMenu.AddButton(tab, "Enable all techniques", () => SetAllTechniques(true));
+        practiceMenu.AddButton(tab, "Disable all techniques", () => SetAllTechniques(false));
+        practiceMenu.AddButton(tab, "Reset current attempt", ResetCoaching);
 
-        private readonly SpeedrunGymPlugin plugin;
-        private readonly IList unavailableItems;
-        private bool disposed;
-        private bool IsLive => !disposed && plugin;
-        private readonly Delegate saveStateChanged;
+        practiceMenu.AddSection(tab, "Movement", "Timing, wall approaches and movement transitions.");
+        practiceMenu.AddToggle(tab, "Pogo dashes",
+            "Check sprint jump, Sprint release, down attack and Sprint restart.", TechniqueCoach.PogoDashes);
+        practiceMenu.AddToggle(tab, "Jump dashes",
+            "Time an air dash after a jump, including both actions in the same update.", TechniqueCoach.JumpDashes);
+        practiceMenu.AddToggle(tab, "Stepjumps and lazyman jumps",
+            "Check the buffered Jump, release and repress sequence, then report the resulting height.", TechniqueCoach.StepJumps);
+        practiceMenu.AddToggle(tab, "Coyote jumps",
+            "Confirm ground jumps that execute after leaving a ledge.", TechniqueCoach.CoyoteJumps);
+        practiceMenu.AddToggle(tab, "Neutral pogo landings",
+            "Check neutral input at landing, direction repress and the follow-up jump.", PogoEndlagDetector.enabled);
+        practiceMenu.AddToggle(tab, "Queued walljumps",
+            "Check wall reach, direction and the accepted jump queue.", WallJumpDetector.enabled);
+        practiceMenu.AddToggle(tab, "Dash vaults",
+            "Check vault lift, ledge clearance and missed approaches.", VaultDetector.enabled);
+        practiceMenu.AddToggle(tab, "Dash-bind stalls",
+            "Observe an airborne bind after an air dash and the time between them.", AdvancedTechniqueDetector.DashBinds);
+        practiceMenu.AddToggle(tab, "Down-dash glides",
+            "Confirm a pogo hit followed by an actual downward dash.", AdvancedTechniqueDetector.DownDashGlides);
+        practiceMenu.AddToggle(tab, "Clawline chains",
+            "Follow Clawline into a dash or a down-dash needle attack.", AdvancedTechniqueDetector.ClawlineChains);
+        practiceMenu.AddToggle(tab, "Brew movement",
+            "Recognize Flea Brew completed in the air.", AdvancedTechniqueDetector.ToolTransitions);
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        internal DebugModMenu(SpeedrunGymPlugin plugin) {
-            this.plugin = plugin;
-            unavailableItems = new List<CommandPaletteItem>();
-            Action<SaveState> handler = OnSaveStateChanged;
-            saveStateChanged = handler;
-            DebugModInterop.RegisterSubmenu(() => "Speedrun Gym", GetGymMenu);
-            SaveState.BeforeLoad += handler;
-            SaveState.AfterLoad += handler;
-        }
+        practiceMenu.AddSection(tab, "Combat", "Damage confirms hits. Ungraded sequences appear as Observed.");
+        practiceMenu.AddToggle(tab, "Needle dash resets",
+            "Time the next needle attack after the game's dash cooldown reset.", TechniqueCoach.NeedleDashResets);
+        practiceMenu.AddToggle(tab, "Spear cancels",
+            "Observe landing and turnaround spears, shortened returns and target damage.", AdvancedTechniqueDetector.SpearCancels);
+        practiceMenu.AddToggle(tab, "Pogo dash follow-ups",
+            "Check pogo protection and a turnaround needle attack after the dash.", AdvancedTechniqueDetector.PogoDashSlashes);
+        practiceMenu.AddToggle(tab, "Dash attack dashing",
+            "Time the next dash after a dash attack.", AdvancedTechniqueDetector.DashAttackChains);
+        practiceMenu.AddToggle(tab, "Sawtooth Circlet",
+            "Check float and double-jump activations, pogo combinations and repeated hits.", SawtoothDetector.Enabled);
+        practiceMenu.AddToggle(tab, "Silk capacity",
+            "Show when a full spool prevents silk collection.", SilkWasteDetector.enabled);
 
-        private void OnSaveStateChanged(SaveState _) {
-            if (!IsLive) return;
-            try {
-                plugin.OnSaveStateChanged();
-            } catch (Exception e) {
-                Log.Error("Could not reset practice state for the savestate", e);
-            }
-        }
+        practiceMenu.AddSection(tab, "Input timing");
+        practiceMenu.AddToggle(tab, "Air jump repress",
+            "Measure the release and repress used for air movement.", JumpTimingDetector.repress);
+        practiceMenu.AddToggle(tab, "Sprint jump height",
+            "Compare Jump release with the observed peak for full-height practice.", JumpTimingDetector.sprintjumpRelease);
+    }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        public void Dispose() {
-            disposed = true;
-            var handler = (Action<SaveState>)saveStateChanged;
-            SaveState.BeforeLoad -= handler;
-            SaveState.AfterLoad -= handler;
-            GC.SuppressFinalize(this);
-        }
+    private void BuildPracticeTab() {
+        var tab = practiceMenu.AddTab("Practice", "Set up repeatable attempts in a loaded save.");
+        practiceMenu.AddSection(tab, "Training dummy", "Spawn a neutralized Grand Reed beside Hornet.");
+        practiceMenu.AddButton(tab, "Spawn training dummy", trainingDummy.Spawn, closeOnClick: true);
+        practiceMenu.AddButton(tab, "Remove training dummies", trainingDummy.DespawnAll);
+        practiceMenu.AddChoice(tab, "Contact damage", "Hit effects keeps the hit reaction without health loss.",
+            TrainingDummy.ContactDamage,
+            ["Off", "Hit effects", "Normal damage"],
+            [DummyContactDamage.Off, DummyContactDamage.EffectOnly, DummyContactDamage.Damage]);
+        practiceMenu.AddToggle(tab, "Dummy knockback", "Let attacks push the dummy.", TrainingDummy.TakeKnockback);
 
-        private List<CommandPaletteItem> GetGymMenu() => !IsLive
-            ? (List<CommandPaletteItem>)unavailableItems
-            : (List<CommandPaletteItem>)(gymMenuItems ??= new List<CommandPaletteItem> {
-                DebugModInterop.CreateSubmenu("Coaching", GetCoachingMenu),
-                DebugModInterop.CreateSubmenu("Practice", GetPracticeMenu),
-                DebugModInterop.CreateSubmenu("Feedback", GetFeedbackMenu),
-            });
+        practiceMenu.AddSection(tab, "Craw timing", "Make the first Greymoor craw's dive timing repeatable.");
+        practiceMenu.AddChoice(tab, "Dive timing", "Choose when the craw dives during its flap cycle.",
+            ForceCrawPogo.ModeSetting,
+            ["Normal", "First flap", "One extra flap", "Two extra flaps"],
+            [ForceCrawPogo.Mode.Normal, ForceCrawPogo.Mode.Early, ForceCrawPogo.Mode.Late1, ForceCrawPogo.Mode.Late2]);
 
-        private List<CommandPaletteItem> GetCoachingMenu() =>
-            (List<CommandPaletteItem>)(coachingMenuItems ??= new List<CommandPaletteItem> {
-                CreateConfigToggle("Enable coaching", CoachFeedback.Enabled),
-                DebugModInterop.CreateSubmenu("Movement", GetMovementMenu),
-                DebugModInterop.CreateSubmenu("Combat", GetCombatMenu),
-                DebugModInterop.CreateSubmenu("Input timing", GetInputMenu),
-                CreateAction("Enable all techniques", () => SetAllTechniques(true)),
-                CreateAction("Disable all techniques", () => SetAllTechniques(false)),
-                CreateAction("Reset current attempt", ResetCoaching),
-            });
+        practiceMenu.AddSection(tab, "Waiting", "Advance supported cutscenes, dialogue and waits.");
+        practiceMenu.AddButton(tab, "Skip current wait", SkipWait.SkipWaitFeature.RequestSkip, closeOnClick: true);
 
-        private List<CommandPaletteItem> GetMovementMenu() =>
-            (List<CommandPaletteItem>)(movementMenuItems ??= new List<CommandPaletteItem> {
-                CreateConfigToggle("Pogo dashes", TechniqueCoach.PogoDashes),
-                CreateConfigToggle("Jump dashes", TechniqueCoach.JumpDashes),
-                CreateConfigToggle("Stepjumps and lazyman jumps", TechniqueCoach.StepJumps),
-                CreateConfigToggle("Coyote jumps", TechniqueCoach.CoyoteJumps),
-                CreateConfigToggle("Neutral pogo landings", PogoEndlagDetector.enabled),
-                CreateConfigToggle("Queued walljumps", WallJumpDetector.enabled),
-                CreateConfigToggle("Dash vaults", VaultDetector.enabled),
-                CreateConfigToggle("Dash-bind stalls", AdvancedTechniqueDetector.DashBinds),
-                CreateConfigToggle("Down-dash glides", AdvancedTechniqueDetector.DownDashGlides),
-                CreateConfigToggle("Clawline chains", AdvancedTechniqueDetector.ClawlineChains),
-                CreateConfigToggle("Brew movement", AdvancedTechniqueDetector.ToolTransitions),
-            });
+        practiceMenu.AddSection(tab, "Enemy visibility");
+        practiceMenu.AddToggle(tab, "Tint unhittable enemies",
+            "Mark enemies while their current state prevents a hit.", UnhittableTint.Enabled);
+        practiceMenu.AddColor(tab, "Unhittable tint", "Choose the tint color and its strength.", UnhittableTint.TintColor);
+    }
 
-        private List<CommandPaletteItem> GetCombatMenu() =>
-            (List<CommandPaletteItem>)(combatMenuItems ??= new List<CommandPaletteItem> {
-                CreateConfigToggle("Needle dash resets", TechniqueCoach.NeedleDashResets),
-                CreateConfigToggle("Spear cancels", AdvancedTechniqueDetector.SpearCancels),
-                CreateConfigToggle("Pogo dash follow-ups", AdvancedTechniqueDetector.PogoDashSlashes),
-                CreateConfigToggle("Dash attack dashing", AdvancedTechniqueDetector.DashAttackChains),
-                CreateConfigToggle("Sawtooth Circlet", SawtoothDetector.Enabled),
-                CreateConfigToggle("Silk capacity", SilkWasteDetector.enabled),
-            });
+    private void BuildFeedbackTab() {
+        var tab = practiceMenu.AddTab("Feedback", "Control which cards appear and how timing is graded.");
+        practiceMenu.AddSection(tab, "Verdicts");
+        practiceMenu.AddToggle(tab, "Show good attempts",
+            "Include attempts that meet the measured timing or outcome.", CoachFeedback.ShowGood);
+        practiceMenu.AddToggle(tab, "Show observed sequences",
+            "Include useful results whose optimum cannot be established.", CoachFeedback.ShowObserved);
 
-        private List<CommandPaletteItem> GetInputMenu() =>
-            (List<CommandPaletteItem>)(inputMenuItems ??= new List<CommandPaletteItem> {
-                CreateConfigToggle("Air jump repress", JumpTimingDetector.repress),
-                CreateConfigToggle("Sprint jump height", JumpTimingDetector.sprintjumpRelease),
-            });
+        practiceMenu.AddSection(tab, "Timing");
+        var toleranceRange = (AcceptableValueRange<float>)CoachFeedback.GoodWindowMs.Description.AcceptableValues;
+        practiceMenu.AddSlider(tab, "Good timing tolerance",
+            "Maximum delay after the first observed opportunity for a Good grade. This does not change game input.",
+            CoachFeedback.GoodWindowMs, toleranceRange.MinValue, toleranceRange.MaxValue, "ms");
+        practiceMenu.AddToggle(tab, "Show timing details", "Include early or late timing below the correction.", CoachFeedback.ShowTiming);
+        practiceMenu.AddToggle(tab, "Show frame counts", "Include observed rendered frames alongside milliseconds.", CoachFeedback.ShowFrames);
 
-        private List<CommandPaletteItem> GetPracticeMenu() =>
-            (List<CommandPaletteItem>)(practiceMenuItems ??= new List<CommandPaletteItem> {
-                DebugModInterop.CreateSubmenu("Training dummy", GetDummyMenu),
-                DebugModInterop.CreateSubmenu("Craw timing", GetCrawMenu),
-                CreateAction("Skip current wait", SkipWait.SkipWaitFeature.RequestSkip),
-                CreateConfigToggle("Tint unhittable enemies", UnhittableTint.Enabled),
-            });
+        practiceMenu.AddSection(tab, "Feedback cards");
+        practiceMenu.AddChoice(tab, "Position", "Keep feedback in a corner or place it beside Hornet.",
+            toastPlacement, ["Top right", "Beside Hornet"], [ToastPlacement.TopRight, ToastPlacement.NearHero]);
+        var durationRange = (AcceptableValueRange<float>)toastDuration.Description.AcceptableValues;
+        practiceMenu.AddSlider(tab, "Display time", "How long a card remains visible, including its fade.",
+            toastDuration, durationRange.MinValue, durationRange.MaxValue, "s");
+        practiceMenu.AddButton(tab, "Clear feedback", WorldToastManager.ClearAll);
+    }
 
-        private List<CommandPaletteItem> GetDummyMenu() =>
-            (List<CommandPaletteItem>)(dummyMenuItems ??= new List<CommandPaletteItem> {
-                CreateAction("Spawn training dummy", plugin.trainingDummy.Spawn),
-                CreateAction("Remove training dummies", plugin.trainingDummy.DespawnAll),
-                CreateConfigToggle("Take knockback", TrainingDummy.TakeKnockback),
-                CreateConfigChoice("No contact damage", TrainingDummy.ContactDamage, DummyContactDamage.Off),
-                CreateConfigChoice("Contact effects without health loss", TrainingDummy.ContactDamage, DummyContactDamage.EffectOnly),
-                CreateConfigChoice("Normal contact damage", TrainingDummy.ContactDamage, DummyContactDamage.Damage),
-            });
+    private void BuildControlsTab() {
+        var tab = practiceMenu.AddTab("Controls", "Set shortcuts for the menu and practice actions.");
+        practiceMenu.AddSection(tab, "Menu");
+        practiceMenu.AddShortcut(tab, "Open Speedrun Gym", "Open or close this menu. Default: Left Ctrl + G.", menuShortcut, allowClear: false);
 
-        private List<CommandPaletteItem> GetCrawMenu() =>
-            (List<CommandPaletteItem>)(crawMenuItems ??= new List<CommandPaletteItem> {
-                CreateConfigChoice("Normal timing", ForceCrawPogo.ModeSetting, ForceCrawPogo.Mode.Normal),
-                CreateConfigChoice("Dive on the first flap", ForceCrawPogo.ModeSetting, ForceCrawPogo.Mode.Early),
-                CreateConfigChoice("Dive after one extra flap", ForceCrawPogo.ModeSetting, ForceCrawPogo.Mode.Late1),
-                CreateConfigChoice("Dive after two extra flaps", ForceCrawPogo.ModeSetting, ForceCrawPogo.Mode.Late2),
-            });
+        practiceMenu.AddSection(tab, "Practice shortcuts", "Unbound shortcuts stay inactive until you assign them.");
+        practiceMenu.AddShortcut(tab, "Spawn training dummy", "Spawn a dummy beside Hornet.", trainingDummy.SpawnShortcut);
+        practiceMenu.AddShortcut(tab, "Remove training dummies", "Remove all spawned training dummies.", trainingDummy.ClearShortcut);
+        practiceMenu.AddShortcut(tab, "Skip current wait", "Hold to continue skipping. A roar needs a fresh press.", SkipWait.SkipWaitFeature.Shortcut);
+    }
 
-        private List<CommandPaletteItem> GetFeedbackMenu() =>
-            (List<CommandPaletteItem>)(feedbackMenuItems ??= new List<CommandPaletteItem> {
-                CreateConfigToggle("Show good attempts", CoachFeedback.ShowGood),
-                CreateConfigToggle("Show observed sequences", CoachFeedback.ShowObserved),
-                CreateConfigToggle("Show timing details", CoachFeedback.ShowTiming),
-                CreateConfigToggle("Show frame counts", CoachFeedback.ShowFrames),
-                DebugModInterop.CreateSubmenu("Position", GetPlacementMenu),
-                DebugModInterop.CreateSubmenu("Display time", GetDurationMenu),
-                DebugModInterop.CreateSubmenu("Timing tolerance", GetToleranceMenu),
-                CreateAction("Clear feedback", WorldToastManager.ClearAll),
-            });
-
-        private List<CommandPaletteItem> GetPlacementMenu() =>
-            (List<CommandPaletteItem>)(placementMenuItems ??= new List<CommandPaletteItem> {
-                CreateConfigChoice("Top right", plugin.toastPlacement, ToastPlacement.TopRight),
-                CreateConfigChoice("Beside Hornet", plugin.toastPlacement, ToastPlacement.NearHero),
-            });
-
-        private List<CommandPaletteItem> GetDurationMenu() =>
-            (List<CommandPaletteItem>)(durationMenuItems ??= new List<CommandPaletteItem> {
-                CreateConfigChoice("2 seconds", plugin.toastDuration, 2f),
-                CreateConfigChoice("3 seconds", plugin.toastDuration, 3f),
-                CreateConfigChoice("5 seconds", plugin.toastDuration, 5f),
-                CreateConfigChoice("8 seconds", plugin.toastDuration, 8f),
-            });
-
-        private List<CommandPaletteItem> GetToleranceMenu() =>
-            (List<CommandPaletteItem>)(toleranceMenuItems ??= new List<CommandPaletteItem> {
-                CreateConfigChoice("0 ms after the first observed opportunity", CoachFeedback.GoodWindowMs, 0f),
-                CreateConfigChoice("35 ms after the first observed opportunity", CoachFeedback.GoodWindowMs, 35f),
-                CreateConfigChoice("70 ms after the first observed opportunity", CoachFeedback.GoodWindowMs, 70f),
-            });
-
-        private CommandPaletteItem CreateAction(string title, Action action) =>
-            DebugModInterop.CreateAction(title, () => {
-                if (IsLive) action();
-            });
-
-        private CommandPaletteItem CreateConfigToggle(string title, ConfigEntry<bool> entry) =>
-            DebugModInterop.CreateToggle(title, () => IsLive && entry.Value, () => {
-                if (IsLive) entry.Value = !entry.Value;
-            });
-
-        private CommandPaletteItem CreateConfigChoice<T>(string title, ConfigEntry<T> entry, T value) =>
-            DebugModInterop.CreateToggle(title, () => IsLive && EqualityComparer<T>.Default.Equals(entry.Value, value), () => {
-                if (IsLive) entry.Value = value;
-            });
-
-        private void SetAllTechniques(bool enabled) {
-            bool saveOnSet = plugin.Config.SaveOnConfigSet;
-            plugin.Config.SaveOnConfigSet = false;
-            try {
-                if (enabled) CoachFeedback.Enabled.Value = enabled;
-                TechniqueCoach.PogoDashes.Value = enabled;
-                TechniqueCoach.JumpDashes.Value = enabled;
-                TechniqueCoach.NeedleDashResets.Value = enabled;
-                TechniqueCoach.StepJumps.Value = enabled;
-                TechniqueCoach.CoyoteJumps.Value = enabled;
-                PogoEndlagDetector.enabled.Value = enabled;
-                WallJumpDetector.enabled.Value = enabled;
-                VaultDetector.enabled.Value = enabled;
-                AdvancedTechniqueDetector.DashBinds.Value = enabled;
-                AdvancedTechniqueDetector.DownDashGlides.Value = enabled;
-                AdvancedTechniqueDetector.ClawlineChains.Value = enabled;
-                AdvancedTechniqueDetector.ToolTransitions.Value = enabled;
-                AdvancedTechniqueDetector.SpearCancels.Value = enabled;
-                AdvancedTechniqueDetector.PogoDashSlashes.Value = enabled;
-                AdvancedTechniqueDetector.DashAttackChains.Value = enabled;
-                SawtoothDetector.Enabled.Value = enabled;
-                SilkWasteDetector.enabled.Value = enabled;
-                JumpTimingDetector.repress.Value = enabled;
-                JumpTimingDetector.sprintjumpRelease.Value = enabled;
-            } finally {
-                plugin.Config.SaveOnConfigSet = saveOnSet;
-                if (saveOnSet) plugin.Config.Save();
-            }
+    private void SetAllTechniques(bool enabled) {
+        bool saveOnSet = Config.SaveOnConfigSet;
+        Config.SaveOnConfigSet = false;
+        try {
+            if (enabled) CoachFeedback.Enabled.Value = true;
+            TechniqueCoach.PogoDashes.Value = enabled;
+            TechniqueCoach.JumpDashes.Value = enabled;
+            TechniqueCoach.NeedleDashResets.Value = enabled;
+            TechniqueCoach.StepJumps.Value = enabled;
+            TechniqueCoach.CoyoteJumps.Value = enabled;
+            PogoEndlagDetector.enabled.Value = enabled;
+            WallJumpDetector.enabled.Value = enabled;
+            VaultDetector.enabled.Value = enabled;
+            AdvancedTechniqueDetector.DashBinds.Value = enabled;
+            AdvancedTechniqueDetector.DownDashGlides.Value = enabled;
+            AdvancedTechniqueDetector.ClawlineChains.Value = enabled;
+            AdvancedTechniqueDetector.ToolTransitions.Value = enabled;
+            AdvancedTechniqueDetector.SpearCancels.Value = enabled;
+            AdvancedTechniqueDetector.PogoDashSlashes.Value = enabled;
+            AdvancedTechniqueDetector.DashAttackChains.Value = enabled;
+            SawtoothDetector.Enabled.Value = enabled;
+            SilkWasteDetector.enabled.Value = enabled;
+            JumpTimingDetector.repress.Value = enabled;
+            JumpTimingDetector.sprintjumpRelease.Value = enabled;
+        } finally {
+            Config.SaveOnConfigSet = saveOnSet;
+            if (saveOnSet) Config.Save();
         }
     }
 }

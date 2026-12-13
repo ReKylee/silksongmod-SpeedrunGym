@@ -10,25 +10,24 @@ Install [BepInEx for Silksong](https://thunderstore.io/c/hollow-knight-silksong/
 
 Replace an existing SpeedrunGym DLL when upgrading. Keep only one copy installed: the fork retains the original plugin ID.
 
-[DebugMod](https://thunderstore.io/c/hollow-knight-silksong/p/hk_speedrunning/DebugMod/) is optional. Its command palette provides the grouped **Speedrun Gym** menu. Without DebugMod, use the BepInEx configuration file or [ConfigurationManager](https://thunderstore.io/c/hollow-knight-silksong/p/jakobhellermann/BepInExConfigurationManager/).
+Speedrun Gym includes its own menu. Press **Left Ctrl + G** or choose **Speedrun Gym** on the main menu or pause screen. Change the menu shortcut in the **Controls** tab.
 
-To summon a dummy without DebugMod, open **Practice - Dummy** in ConfigurationManager and assign **Spawn dummy shortcut**. **Clear dummies shortcut** removes spawned dummies. Both shortcuts start unbound.
-
-Settings have moved into coaching, practice and feedback sections. After upgrading, select the drills you want in the new sections.
+To summon a dummy, load a save, open **Practice** and choose **Spawn training dummy**. The menu closes and the dummy appears beside Hornet. **Remove training dummies** clears them. You can assign shortcuts for these actions in **Controls**; both start unbound.
 
 ## Practice setup
 
 Pogo dash coaching starts enabled. Other drills are opt-in so ordinary movement does not fill the screen with unrelated feedback.
 
-| Menu | Controls |
+| Tab | Controls |
 | --- | --- |
-| Coaching | Enable coaching, select Movement, Combat or Input timing drills, enable or disable all techniques, reset the current attempt |
-| Practice | Spawn or remove training dummies, set Craw timing, skip the current wait, tint unhittable enemies |
-| Feedback | Show successful or observed attempts, show timing and frame counts, choose position, display time and timing tolerance, clear feedback |
+| Coaching | Enable coaching, choose movement, combat and input-timing drills, enable or disable all techniques, reset the current attempt |
+| Practice | Spawn or remove training dummies, set contact damage and knockback, choose craw timing, skip waits, edit the unhittable tint |
+| Feedback | Choose which verdicts appear, show timing and frame counts, adjust position, display time and timing tolerance, clear feedback |
+| Controls | Rebind the menu, dummy and wait-skipping shortcuts |
 
 Feedback can appear at the top right or beside Hornet. The card names the technique, displays a verdict and gives one correction. Further attempts at the same technique replace the previous card.
 
-Choose a drill, repeat it against the same obstacle or dummy, and use the correction before adjusting your timing. For Circlet practice, enable **Coaching > Combat > Sawtooth Circlet** and equip the tool.
+Choose a drill, repeat it against the same obstacle or dummy, and use the correction before adjusting your timing. For Circlet practice, enable **Sawtooth Circlet** in the **Coaching** tab's **Combat** section and equip the tool.
 
 ## Reading the feedback
 
@@ -43,9 +42,7 @@ Timing grades use a configurable practice tolerance, initially 35 ms after the f
 
 Milliseconds use game time, including practice slowdown. Optional frame counts describe observed rendered frames, not fixed 60 Hz frames. Timing is omitted or marked as an observation when the first opportunity was not witnessed.
 
-Pending attempts are discarded on scene changes, damage, death, pauses, disabled coaching and relevant configuration changes. Loading a DebugMod savestate also resets practice state.
-
-Restart the game after hot-reloading either mod. DebugMod does not remove old command-palette registrations; retired entries are disabled.
+Pending attempts are discarded on scene changes, damage, death, pauses, disabled coaching and relevant configuration changes.
 
 ## Technique coverage
 
@@ -91,7 +88,7 @@ These checks follow damage and native actions across crests. They do not assume 
 
 Training dummies use a neutralized Grand Reed. Configure contact damage as off, contact effects without health loss, or normal damage. Knockback is optional. Spawn and removal actions are available in the menu and as configurable shortcuts.
 
-Craw timing can remain normal, force the first possible dive, or delay it by one or two flap cycles. Unhittable tint provides a configurable enemy color. The skip shortcut advances supported cutscenes, dialogue and waits; holding it continues skipping, while a roar requires a fresh press.
+Craw timing can remain normal, force the first possible dive, or delay it by one or two flap cycles. Unhittable tint has separate red, green, blue and strength controls with a color preview. The skip shortcut advances supported cutscenes, dialogue and waits; holding it continues skipping, while a roar requires a fresh press.
 
 ## Compatibility and limits
 

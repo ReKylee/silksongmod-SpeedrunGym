@@ -18,5 +18,6 @@
         <Compile Include="../../Source/Coaching/CoachTiming.cs" Link="CoachTiming.cs"/>
         <Compile Include="../../Source/Coaching/StepJumpInputs.cs" Link="StepJumpInputs.cs"/>
         <Compile Include="../../Source/Coaching/SawtoothEvaluation.cs" Link="SawtoothEvaluation.cs"/>
+        <Compile Include="../../Source/Menu/MenuInputState.cs" Link="MenuInputState.cs"/>
     </ItemGroup>
 </Project>

@@ -13,6 +13,7 @@ internal static class SkipWaitFeature {
     private const float HoldRepeatAfter = 0.1f;
 
     private static ConfigEntry<KeyboardShortcut> shortcut = null!;
+    internal static ConfigEntry<KeyboardShortcut> Shortcut => shortcut;
     private static KeyCode mainKey;
     private static KeyCode[] modifierKeys = [];
 
@@ -131,7 +132,6 @@ internal static class SkipWaitFeature {
     private static void Report(string outcome) {
         if (outcome == lastOutcome) return;
         lastOutcome = outcome;
-        if (DebugModInterop.Installed) DebugModInterop.LogConsole(outcome);
         WorldToastManager.ShowCoach("skip-wait", "Skip wait", CoachVerdict.Observed,
             outcome == "Nothing to skip" ? "There is no active wait to skip." : "Skipped the current wait.");
     }

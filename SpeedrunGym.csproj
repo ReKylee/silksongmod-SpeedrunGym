@@ -33,8 +33,6 @@
         <PackageReference Include="Hamunii.BepInEx.AutoPlugin" Version="2.1.0" PrivateAssets="all"/>
         <PackageReference Include="Microsoft.Unity.Analyzers" Version="1.26.0" PrivateAssets="all"/>
         <PackageReference Include="Silksong.AssetHelper" Version="1.3.2"/>
-        <!-- DebugMod API reference only; the assembly comes from the DebugMod install at runtime (soft dependency) -->
-        <PackageReference Include="Silksong.DebugMod" Version="1.2.1" PrivateAssets="all" ExcludeAssets="runtime"/>
         <PackageReference
                 Include="UnityEngine.Modules"
                 Version="6000.0.50"
