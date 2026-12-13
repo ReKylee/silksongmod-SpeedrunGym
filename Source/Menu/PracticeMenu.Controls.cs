@@ -270,10 +270,10 @@ internal sealed partial class PracticeMenu {
         return button;
     }
 
-    private void RegisterControl(Selectable control, RectTransform row) {
+    internal void RegisterControl(Selectable control, RectTransform row) {
         controls.Add(control);
         var visibility = control.gameObject.AddComponent<PracticeMenuFocus>();
-        visibility.Initialize(scroll, row);
+        visibility.Initialize(row.GetComponentInParent<ScrollRect>(true) ?? scroll, row);
     }
 
     private Text CreateText(string name, RectTransform parent, string value, int size, Color color) {
@@ -318,7 +318,7 @@ internal sealed partial class PracticeMenu {
         rect.offsetMax = new Vector2(-right, -top);
     }
 
-    private static ColorBlock ButtonColors(Color? normal = null) => new() {
+    internal static ColorBlock ButtonColors(Color? normal = null) => new() {
         normalColor = normal ?? ControlColor,
         highlightedColor = new Color(0.23f, 0.34f, 0.30f, 1f),
         pressedColor = new Color(0.30f, 0.43f, 0.38f, 1f),
@@ -332,6 +332,7 @@ internal sealed partial class PracticeMenu {
 internal sealed class PracticeMenuFocus : MonoBehaviour, ISelectHandler {
     private ScrollRect scroll = null!;
     private RectTransform row = null!;
+    private readonly Vector3[] corners = new Vector3[4];
 
     internal void Initialize(ScrollRect scroll, RectTransform row) {
         this.scroll = scroll;
@@ -340,12 +341,25 @@ internal sealed class PracticeMenuFocus : MonoBehaviour, ISelectHandler {
 
     public void OnSelect(BaseEventData eventData) {
         if (eventData is PointerEventData) return;
+        Reveal();
+    }
+
+    internal void Reveal() {
         if (!scroll || !scroll.content || !scroll.viewport || !row) return;
         Canvas.ForceUpdateCanvases();
-        var bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(scroll.viewport, row);
+        // A dropdown can still own its fading popup when focus returns to the caption.
+        // Only the control row belongs in this viewport's focus calculation.
+        row.GetWorldCorners(corners);
+        float bottom = float.PositiveInfinity;
+        float top = float.NegativeInfinity;
+        for (int i = 0; i < corners.Length; i++) {
+            float y = scroll.viewport.InverseTransformPoint(corners[i]).y;
+            bottom = Mathf.Min(bottom, y);
+            top = Mathf.Max(top, y);
+        }
         var viewport = scroll.viewport.rect;
-        float adjustment = bounds.max.y > viewport.yMax ? viewport.yMax - bounds.max.y
-            : bounds.min.y < viewport.yMin ? viewport.yMin - bounds.min.y : 0f;
+        float adjustment = top > viewport.yMax ? viewport.yMax - top
+            : bottom < viewport.yMin ? viewport.yMin - bottom : 0f;
         if (Mathf.Approximately(adjustment, 0f)) return;
         scroll.StopMovement();
         var position = scroll.content.anchoredPosition;

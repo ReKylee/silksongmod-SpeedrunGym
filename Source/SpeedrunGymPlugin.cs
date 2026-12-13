@@ -41,7 +41,9 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         Instance = this;
         Log.Init(Logger);
 
+        TechniqueCatalog.BindConfig(Config);
         CoachFeedback.BindConfig(Config);
+        JumpHeightGuide.BindConfig(Config);
         TechniqueCoach.BindConfig(Config);
         ForceCrawPogo.BindConfig(Config);
         PogoEndlagDetector.BindConfig(Config);
@@ -136,7 +138,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
 
         if (entry.Definition.Section.StartsWith("Coaching - ", StringComparison.Ordinal)
             || ReferenceEquals(entry, CoachFeedback.Enabled)
-            || ReferenceEquals(entry, CoachFeedback.GoodWindowMs)) ResetCoaching();
+            || entry.Definition.Section.StartsWith("Technique - ", StringComparison.Ordinal)) ResetCoaching();
     }
 
     private void ApplyToastSettings() {
@@ -163,6 +165,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         JumpTimingDetector.Reset();
         WallJumpDetector.Reset();
         VaultDetector.Reset();
+        JumpHeightGuide.Reset();
         WorldToastManager.ClearAll();
         if (Instance) Instance.observedHero = null;
     }
@@ -184,6 +187,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         try {
             if (PrepareCoaching(HeroController.UnsafeInstance)) {
                 TechniqueCoach.LateUpdate();
+                JumpHeightGuide.LateUpdate();
                 PogoEndlagDetector.LateUpdate();
                 WallJumpDetector.LateUpdate();
                 // Walljump feedback claims its jump input before the general repress detector.
@@ -214,6 +218,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         Cleanup(SkipWait.SkipWaitFeature.Cleanup);
         Cleanup(trainingDummy.Dispose);
         Cleanup(UnhittableTint.Dispose);
+        Cleanup(JumpHeightGuide.Dispose);
         Cleanup(() => worldToasts?.Destroy());
         if (ReferenceEquals(Instance, this)) Instance = null!;
         Log.Info($"Plugin {Name} ({Id}) unloaded");
@@ -231,6 +236,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         try {
             if (Instance) Instance.practiceMenu?.Close();
             ResetCoaching();
+            JumpHeightGuide.OnSceneLoaded();
             ForceCrawPogo.OnSceneLoaded();
             if (Instance) Instance.trainingDummy.OnSceneLoaded();
             UnhittableTint.OnSceneLoaded();
@@ -258,6 +264,7 @@ internal static class FsmStatePatches {
         try {
             ForceCrawPogo.OnEnterState(__instance, state);
             VaultDetector.OnEnterState(__instance, state);
+            JumpHeightGuide.OnEnterState(__instance, state);
             TechniqueCoach.OnEnterState(__instance, state);
         } catch (Exception e) {
             Log.Error(e);

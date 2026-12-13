@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+- Separate movement, combat and input-timing drills into technique menus with current bindings and game button glyphs.
+- Replace the shared timing cutoff with independent practice margins and sourced targets.
+- Add recent-attempt and timing graphs, with separate measurements for each input phase.
+- Add measured neutral-pogo and sprint-jump height guides for flat stationary ground.
+- Keep feedback beside Hornet compact and retain complete results in Performance.
+- Recognize buffered sprint coyote jumps and needle cooldown resets across native callback order.
+- Keep physical button releases separate from consumed game input.
+
 ## 0.8.0
 
 - Add a built-in practice menu with coaching, dummy controls, feedback settings and shortcut editing.

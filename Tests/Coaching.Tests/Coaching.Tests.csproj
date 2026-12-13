@@ -16,7 +16,12 @@
         <None Include="../../bin/$(Configuration)/netstandard2.1/SpeedrunGym.dll"
               Link="Compatibility/SpeedrunGym.dll" CopyToOutputDirectory="PreserveNewest"/>
         <Compile Include="../../Source/Coaching/CoachTiming.cs" Link="CoachTiming.cs"/>
+        <Compile Include="../../Source/Coaching/AttemptHistory.cs" Link="AttemptHistory.cs"/>
+        <Compile Include="../../Source/Coaching/HeightReference.cs" Link="HeightReference.cs"/>
+        <Compile Include="../../Source/Coaching/NeutralPogoInputs.cs" Link="NeutralPogoInputs.cs"/>
         <Compile Include="../../Source/Coaching/StepJumpInputs.cs" Link="StepJumpInputs.cs"/>
+        <Compile Include="../../Source/Coaching/CoyoteJumpAttempt.cs" Link="CoyoteJumpAttempt.cs"/>
+        <Compile Include="../../Source/Coaching/NeedleResetAttempt.cs" Link="NeedleResetAttempt.cs"/>
         <Compile Include="../../Source/Coaching/SawtoothEvaluation.cs" Link="SawtoothEvaluation.cs"/>
         <Compile Include="../../Source/Menu/MenuInputState.cs" Link="MenuInputState.cs"/>
     </ItemGroup>

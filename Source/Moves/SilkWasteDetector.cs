@@ -9,10 +9,7 @@ internal static class SilkWasteDetector {
     internal static ConfigEntry<bool> enabled = null!;
 
     internal static void BindConfig(ConfigFile config) {
-        enabled = config.Bind("Coaching - Combat",
-            "Silk capacity",
-            false,
-            "Show a popup when a hit would generate silk while the silk spool is already full.");
+        enabled = TechniqueCatalog.Get("silk-capacity").Enabled;
     }
 
     internal static void OnSilkGain(HeroController hero, HitInstance hitInstance) {
@@ -27,8 +24,7 @@ internal static class SilkWasteDetector {
         if (!generates || pd.silk < pd.CurrentSilkMax) return;
 
         CoachFeedback.Report("silk-capacity", "Silk capacity", CoachVerdict.Observed,
-            "The spool is full. Spend silk before more hits if the fight allows it.",
-            "This hit could not add silk");
+            "Spend silk before the next hit.", "Silk is already full");
     }
 }
 
