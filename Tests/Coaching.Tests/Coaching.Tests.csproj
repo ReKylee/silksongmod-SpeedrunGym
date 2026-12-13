@@ -11,6 +11,10 @@
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
         <PackageReference Include="xunit" Version="2.9.3"/>
         <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" PrivateAssets="all"/>
+        <ProjectReference Include="../../SpeedrunGym.csproj" ReferenceOutputAssembly="false"
+                          AdditionalProperties="SkipModPackaging=true"/>
+        <None Include="../../bin/$(Configuration)/netstandard2.1/SpeedrunGym.dll"
+              Link="Compatibility/SpeedrunGym.dll" CopyToOutputDirectory="PreserveNewest"/>
         <Compile Include="../../Source/Coaching/CoachTiming.cs" Link="CoachTiming.cs"/>
         <Compile Include="../../Source/Coaching/StepJumpInputs.cs" Link="StepJumpInputs.cs"/>
         <Compile Include="../../Source/Coaching/SawtoothEvaluation.cs" Link="SawtoothEvaluation.cs"/>

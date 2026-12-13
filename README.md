@@ -12,6 +12,8 @@ Replace an existing SpeedrunGym DLL when upgrading. Keep only one copy installed
 
 [DebugMod](https://thunderstore.io/c/hollow-knight-silksong/p/hk_speedrunning/DebugMod/) is optional. Its command palette provides the grouped **Speedrun Gym** menu. Without DebugMod, use the BepInEx configuration file or [ConfigurationManager](https://thunderstore.io/c/hollow-knight-silksong/p/jakobhellermann/BepInExConfigurationManager/).
 
+To summon a dummy without DebugMod, open **Practice - Dummy** in ConfigurationManager and assign **Spawn dummy shortcut**. **Clear dummies shortcut** removes spawned dummies. Both shortcuts start unbound.
+
 Settings have moved into coaching, practice and feedback sections. After upgrading, select the drills you want in the new sections.
 
 ## Practice setup
