@@ -1,11 +1,10 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
 using HutongGames.PlayMaker;
+using SpeedrunGym.Coaching;
 using SpeedrunGym.Source.Moves;
 using SpeedrunGym.Source.WorldToasts;
 using UnityEngine;
@@ -18,16 +17,23 @@ namespace SpeedrunGym.Source;
 [BepInDependency(DebugModInterop.PluginId, BepInDependency.DependencyFlags.SoftDependency)]
 public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     internal static SpeedrunGymPlugin Instance = null!;
-    internal Harmony Harmony = null!;
-    private PreHeroUpdate preHeroUpdate = null!;
+
     private readonly TrainingDummy trainingDummy = new();
+    private Harmony? harmony;
+    private IDisposable? debugModMenu;
+    private PreHeroUpdate preHeroUpdate = null!;
     private WorldToastManager worldToasts = null!;
+    private ConfigEntry<float> toastDuration = null!;
+    private ConfigEntry<ToastPlacement> toastPlacement = null!;
+    private HeroController? observedHero;
+    private bool initialized;
 
     private void Awake() {
         Instance = this;
         Log.Init(Logger);
-        Log.Info($"Plugin {Name} ({Id}) has loaded!");
 
+        CoachFeedback.BindConfig(Config);
+        TechniqueCoach.BindConfig(Config);
         ForceCrawPogo.BindConfig(Config);
         PogoEndlagDetector.BindConfig(Config);
         JumpTimingDetector.BindConfig(Config);
@@ -38,118 +44,158 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         trainingDummy.BindConfig(Config);
         SkipWait.SkipWaitFeature.BindConfig(Config);
 
-        WorldToastManager.MaxAge = Config.Bind("Toasts",
-            "Lifetime seconds",
-            3f,
-            "How long feedback popups stay on screen before fading out.").Value;
+        toastDuration = Config.Bind("Feedback", "Display time in seconds", 3f,
+            new ConfigDescription("How long each feedback card remains visible, including its fade.",
+                new AcceptableValueRange<float>(1f, 10f)));
+        toastPlacement = Config.Bind("Feedback", "Position", ToastPlacement.TopRight,
+            "TopRight keeps feedback in a fixed corner. NearHero places it beside Hornet.");
+        ApplyToastSettings();
+        Config.SettingChanged += OnSettingChanged;
 
         worldToasts = WorldToastManager.Create();
         preHeroUpdate = gameObject.AddComponent<PreHeroUpdate>();
         SceneManager.sceneLoaded += OnSceneLoaded;
 
+        // Keep the Harmony instance even if a patch fails, so partial installation can be undone.
+        harmony = new Harmony(Id);
         try {
-            Harmony = Harmony.CreateAndPatchAll(GetType().Assembly);
+            harmony.PatchAll(GetType().Assembly);
+            initialized = true;
+            Log.Info($"Plugin {Name} ({Id}) loaded");
         } catch (Exception e) {
-            Log.Info($"Plugin {Name} ({Id}) failed to initialize: {e}");
+            harmony.UnpatchSelf();
+            Log.Error("Could not install Speedrun Gym patches", e);
         }
     }
 
     private void Start() {
-        // Register after DebugMod Awake
+        if (!initialized || !DebugModInterop.Installed) return;
         try {
             RegisterInDebugMod();
         } catch (Exception e) {
-            Log.Error(e);
+            Log.Error("Could not register the Speedrun Gym menu", e);
         }
     }
 
-    /// DebugMod is a soft dependency: this method's body references its types, so it must only run (and be JITted)
-    /// while DebugMod is loaded. NoInlining keeps it out of Start's body.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private void RegisterInDebugMod() {
-        if (!DebugModInterop.Installed) return;
+    private void OnSettingChanged(object sender, SettingChangedEventArgs args) {
+        var entry = args.ChangedSetting;
+        if (ReferenceEquals(entry, toastDuration)) ApplyToastSettings();
+        else if (ReferenceEquals(entry, toastPlacement)) {
+            WorldToastManager.ClearAll();
+            ApplyToastSettings();
+        }
 
-        DebugModInterop.RegisterSubmenu(() => "Speedrun Gym", GetGymMenu);
+        if (entry.Definition.Section.StartsWith("Coaching - ", StringComparison.Ordinal)
+            || ReferenceEquals(entry, CoachFeedback.Enabled)
+            || ReferenceEquals(entry, CoachFeedback.GoodWindowMs)) ResetCoaching();
     }
 
-    /// created once and reused: DebugMod's palette history dedupes by item reference, so fresh instances per open would
-    /// accumulate duplicate history entries
-    private List<DebugMod.UI.CommandPalette.CommandPaletteItem>? gymMenuItems;
+    private void ApplyToastSettings() {
+        WorldToastManager.MaxAge = toastDuration.Value;
+        WorldToastManager.Placement = toastPlacement.Value;
+    }
 
-    private List<DebugMod.UI.CommandPalette.CommandPaletteItem> GetGymMenu() => gymMenuItems ??= [
-        DebugModInterop.CreateSubmenu("Training Dummy", () => [
-            DebugModInterop.CreateAction("Spawn", trainingDummy.Spawn),
-            DebugModInterop.CreateAction("Despawn all", trainingDummy.DespawnAll),
-        ]),
-        DebugModInterop.CreateSubmenu("Visualization", () => [
-            CreateConfigToggle("Pogo Endlag", PogoEndlagDetector.enabled),
-            CreateConfigToggle("Jump Timing Repress", JumpTimingDetector.repress),
-            CreateConfigToggle("Jump Timing Sprintjump Release", JumpTimingDetector.sprintjumpRelease),
-            CreateConfigToggle("Walljump", WallJumpDetector.enabled),
-            CreateConfigToggle("Vault", VaultDetector.enabled),
-            CreateConfigToggle("Silk Waste", SilkWasteDetector.enabled),
-            CreateConfigToggle("Unhittable Tint", UnhittableTint.Enabled),
-        ]),
-    ];
+    internal bool PrepareCoaching(HeroController? hero) {
+        if (!initialized || hero is null || !hero || !TechniqueCoach.CanObserve(hero)) {
+            if (!ReferenceEquals(observedHero, null)) ResetCoaching();
+            return false;
+        }
 
-    private static DebugMod.UI.CommandPalette.CommandPaletteItem CreateConfigToggle(string title, ConfigEntry<bool> entry)
-        => DebugModInterop.CreateAction(() => $"{title}: {(entry.Value ? "On" : "Off")}", () => entry.Value = !entry.Value);
+        if (!ReferenceEquals(observedHero, hero)) {
+            ResetCoaching();
+            observedHero = hero;
+        }
+        return true;
+    }
+
+    internal static void ResetCoaching() {
+        TechniqueCoach.Reset();
+        PogoEndlagDetector.Reset();
+        JumpTimingDetector.Reset();
+        WallJumpDetector.Reset();
+        VaultDetector.Reset();
+        WorldToastManager.ClearAll();
+        if (Instance) Instance.observedHero = null;
+    }
 
     private void Update() {
+        if (!initialized) return;
         try {
             SkipWait.SkipWaitFeature.Update();
         } catch (Exception e) {
-            Log.Error("Error during Update", e);
+            Log.Error("Error while updating practice shortcuts", e);
         }
     }
 
     private void LateUpdate() {
+        if (!initialized) return;
         try {
-            PogoEndlagDetector.LateUpdate();
-            WallJumpDetector.LateUpdate(); // before JumpTimingDetector, which skips presses it claims
-            JumpTimingDetector.LateUpdate();
-            VaultDetector.LateUpdate();
+            if (PrepareCoaching(HeroController.UnsafeInstance)) {
+                TechniqueCoach.LateUpdate();
+                PogoEndlagDetector.LateUpdate();
+                WallJumpDetector.LateUpdate();
+                // Walljump feedback claims its jump input before the general repress detector.
+                JumpTimingDetector.LateUpdate();
+                VaultDetector.LateUpdate();
+            }
             trainingDummy.LateUpdate();
             UnhittableTint.LateUpdate();
-            worldToasts.Update();
         } catch (Exception e) {
-            Log.Error("Error during LateUpdate", e);
+            ResetCoaching();
+            Log.Error("Error while updating practice feedback", e);
         }
+
+        // Feedback must still expire if a detector fails.
+        worldToasts.Update();
     }
 
     private void OnDestroy() {
-        // Clean up everything, in order to support hot reloading
-
-        try {
-            SceneManager.sceneLoaded -= OnSceneLoaded;
-            Destroy(preHeroUpdate);
-            Harmony.UnpatchSelf();
-            ForceCrawPogo.Cleanup();
-            worldToasts.Destroy();
-            trainingDummy.Dispose();
-            UnhittableTint.Dispose();
-        } catch (Exception e) {
-            Log.Info($"Plugin {Name} ({Id}) failed to clean up: {e}");
-        }
-
-        Log.Info($"Plugin {Name} ({Id}) has been unloaded!");
+        initialized = false;
+        Config.SettingChanged -= OnSettingChanged;
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        Destroy(preHeroUpdate);
+        Cleanup(() => debugModMenu?.Dispose());
+        debugModMenu = null;
+        Cleanup(() => harmony?.UnpatchSelf());
+        Cleanup(ResetCoaching);
+        Cleanup(ForceCrawPogo.Cleanup);
+        Cleanup(SkipWait.SkipWaitFeature.Cleanup);
+        Cleanup(trainingDummy.Dispose);
+        Cleanup(UnhittableTint.Dispose);
+        Cleanup(() => worldToasts?.Destroy());
+        if (ReferenceEquals(Instance, this)) Instance = null!;
+        Log.Info($"Plugin {Name} ({Id}) unloaded");
     }
 
-    /// Single global scene-loaded listener; dispatches to features that need it.
+    private static void Cleanup(Action action) {
+        try {
+            action();
+        } catch (Exception e) {
+            Log.Error("Error while cleaning up Speedrun Gym", e);
+        }
+    }
+
     private static void OnSceneLoaded(Scene scene, LoadSceneMode loadMode) {
         try {
-            WorldToastManager.ClearAll();
+            ResetCoaching();
             ForceCrawPogo.OnSceneLoaded();
-            WallJumpDetector.Reset();
-            VaultDetector.Reset();
+            if (Instance) Instance.trainingDummy.OnSceneLoaded();
             UnhittableTint.OnSceneLoaded();
         } catch (Exception e) {
-            Log.Error("Error during OnSceneLoaded", e);
+            Log.Error("Error while resetting practice state", e);
         }
+    }
+
+    private void OnSaveStateChanged() {
+        ResetCoaching();
+        ForceCrawPogo.OnSceneLoaded();
+        SkipWait.SkipWaitFeature.CancelContinuation();
+        trainingDummy.CancelPendingSpawns();
+        UnhittableTint.OnSceneLoaded();
     }
 
     internal static new void StartCoroutine(IEnumerator coroutine) {
-        ((MonoBehaviour)Instance).StartCoroutine(coroutine);
+        if (Instance) ((MonoBehaviour)Instance).StartCoroutine(coroutine);
     }
 }
 
@@ -161,6 +207,7 @@ internal static class FsmStatePatches {
         try {
             ForceCrawPogo.OnEnterState(__instance, state);
             VaultDetector.OnEnterState(__instance, state);
+            TechniqueCoach.OnEnterState(__instance, state);
         } catch (Exception e) {
             Log.Error(e);
         }

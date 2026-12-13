@@ -25,7 +25,7 @@ internal static class FsmStepper {
             : "nothing to skip";
 
     internal static string Transition(Fsm fsm, FsmState from) =>
-        fsm.ActiveState == from ? "" : $" → {fsm.ActiveStateName}";
+        fsm.ActiveState == from ? "" : $" -> {fsm.ActiveStateName}";
 
     /// keeps skipping until the fsm reaches something that can't be skipped, or until `reached` returns true
     internal static SkipResult Chain(SkipRequest req, Fsm fsm, string header, Func<bool>? reached = null) {
@@ -81,7 +81,7 @@ internal static class FsmStepper {
         }
         waits.AddRange(fsm.DelayedEvents
             .Where(e => !e.Finished)
-            .Select(e => new TimedWait($"delayed {e.FsmEvent?.Name} → {ActionCatalog.DescribeTarget(e)}", e.Timer, dt => e.timer -= dt)));
+            .Select(e => new TimedWait($"delayed {e.FsmEvent?.Name} -> {ActionCatalog.DescribeTarget(e)}", e.Timer, dt => e.timer -= dt)));
         ActionCatalog.AddAnimatorClocks(fsm, entered, waits, sideEffects);
         waits.AddRange(EventDelivery.TransitionWaits(req, fsm, state, name));
 

@@ -22,6 +22,19 @@ internal static class EventDelivery {
     /// the gate lock's play routine, taken over from its coroutine and driven by skips from then on
     private static (BellShrineGateLock gateLock, IEnumerator routine) drivenGateLock;
 
+    internal static void ResumeOwnedRoutine() {
+        var (owner, routine) = drivenGateLock;
+        drivenGateLock = default;
+        if (!owner || !owner.gameObject.activeInHierarchy || routine is null) return;
+        owner.playRoutine = owner.StartCoroutine(ResumeRoutine(routine));
+    }
+
+    private static IEnumerator ResumeRoutine(IEnumerator routine) {
+        // The manual driver stopped at this yield. Preserve its wait when returning control to Unity.
+        yield return routine.Current;
+        while (routine.MoveNext()) yield return routine.Current;
+    }
+
     internal static IEnumerable<EventWait> TransitionWaits(SkipRequest req, Fsm fsm, FsmState state, string stateName) {
         HashSet<string> awaited = state.Transitions.Select(t => t.EventName).ToHashSet();
         foreach (string eventName in awaited.Where(eventSourceFastForwards.ContainsKey)) {

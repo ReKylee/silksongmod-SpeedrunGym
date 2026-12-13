@@ -21,7 +21,7 @@
 
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageIcon>icon.png</PackageIcon>
-        <RepositoryUrl>https://github.com/jakobhellermann/SpeedrunGym</RepositoryUrl>
+        <RepositoryUrl>https://github.com/ReKylee/silksongmod-SpeedrunGym</RepositoryUrl>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
     </PropertyGroup>
 
@@ -43,7 +43,7 @@
         />
         <PackageReference
                 Include="Silksong.GameLibs"
-                Version="*-*"
+                Version="1.2.0-silksong1.1.33339"
                 PrivateAssets="all"
                 ExcludeAssets="$(ExcludeAssetsIfLocalReference)"
         />
@@ -64,12 +64,13 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Remove="Tests/**/*.cs"/>
         <Folder Remove="thunderstore/temp;thunderstore/dist"/>
         <None Include="README.md" Pack="True" PackagePath="README.md"/>
         <None Include="thunderstore/icon.png" Pack="True" PackagePath="icon.png"/>
     </ItemGroup>
 
-    <Target Name="CopyAndPackageMod" AfterTargets="PostBuildEvent">
+    <Target Name="CopyAndPackageMod" AfterTargets="PostBuildEvent" Condition="'$(SkipModPackaging)' != 'true'">
         <ItemGroup>
             <Binaries Include="$(TargetPath)" LocalDir="/" PackDir="/"/>
             <Binaries Include="$(TargetDir)/$(TargetName).pdb" LocalDir="/" PackDir="/"/>

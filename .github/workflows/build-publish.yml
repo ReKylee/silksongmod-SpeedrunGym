@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feat/technique-coach" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -23,6 +23,9 @@ permissions:
   id-token: write
   attestations: write
 
+env:
+  DOTNET_ROLL_FORWARD: LatestMajor
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,7 +33,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       attestation-url: ${{ steps.attest.outputs.attestation-url }}
       # when you are ready to publish your first release, change this to 'true'
-      allow-release: 'true'
+      allow-release: 'false'
       is-new-version: ${{ !fromJSON(steps.needs-release.outputs.exists || 'true') }}
       thunderstore-artifact-id: ${{ steps.thunderstore-artifact.outputs.artifact-id }}
       nuget-artifact-id: ${{ steps.nuget-artifact.outputs.artifact-id }}
@@ -42,9 +45,11 @@ jobs:
       with:
         dotnet-version: 10.x
     - name: Build
-      run: dotnet build -c Release --verbosity normal
+      run: dotnet build SpeedrunGym.csproj -c Release -p:TreatWarningsAsErrors=true --verbosity normal
+    - name: Test coaching rules
+      run: dotnet test Tests/Coaching.Tests/Coaching.Tests.csproj -c Release --verbosity normal
     - name: Pack
-      run: dotnet pack -o nuget/
+      run: dotnet pack SpeedrunGym.csproj -c Release --no-build -o nuget/
     - name: Get Version
       id: version
       run: |-

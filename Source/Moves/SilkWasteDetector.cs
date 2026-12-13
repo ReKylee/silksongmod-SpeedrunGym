@@ -1,25 +1,22 @@
 using System;
 using BepInEx.Configuration;
 using HarmonyLib;
-using SpeedrunGym.Source.WorldToasts;
-using UnityEngine;
+using SpeedrunGym.Coaching;
 
 namespace SpeedrunGym.Source.Moves;
 
 internal static class SilkWasteDetector {
     internal static ConfigEntry<bool> enabled = null!;
 
-    private static readonly Color Color = new(1f, 0.4f, 0.4f);
-
     internal static void BindConfig(ConfigFile config) {
-        enabled = config.Bind("Silk Waste",
-            "Enabled",
+        enabled = config.Bind("Coaching - Combat",
+            "Silk capacity",
             false,
             "Show a popup when a hit would generate silk while the silk spool is already full.");
     }
 
     internal static void OnSilkGain(HeroController hero, HitInstance hitInstance) {
-        if (!enabled.Value) return;
+        if (!enabled.Value || !TechniqueCoach.CanObserve(hero)) return;
 
         bool generates = hitInstance.SilkGeneration switch {
             HitSilkGeneration.Full => true,
@@ -29,10 +26,9 @@ internal static class SilkWasteDetector {
         var pd = PlayerData.instance;
         if (!generates || pd.silk < pd.CurrentSilkMax) return;
 
-        WorldToastManager.Show("silk wasted",
-            hero.transform.position + Vector3.up * 1.2f + Vector3.right * (hero.cState.facingRight ? -1 : 1),
-            Color,
-            moveUp: false);
+        CoachFeedback.Report("silk-capacity", "Silk capacity", CoachVerdict.Observed,
+            "The spool is full. Spend silk before more hits if the fight allows it.",
+            "This hit could not add silk");
     }
 }
 

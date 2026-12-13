@@ -5,81 +5,65 @@ using HutongGames.PlayMaker.Actions;
 
 namespace SpeedrunGym.Source.Moves;
 
-// Forces the Greymoor_15 "crow enemies/Crow (3)" Behaviour FSM to swoop (the craw pogo) on a
-// chosen flap-move decision, for practicing craw pogos.
-//
-// Each "Flap Move" state entry is one decision: SendRandomEventV4 randomly sends SHIFT (flap
-// again) or ATTACK (swoop). We rewrite that action's weights on state entry so the choice is
-// deterministic — SHIFT until the target decision, then ATTACK — and reset the counter after
-// each attack so it repeats at a steady cadence.
-//
-// The EnterState patch and sceneLoaded listener that drive this live in the plugin; it forwards
-// to OnEnterState / OnSceneLoaded here.
+// The first craw in Greymoor can dive on a chosen flap for repeatable practice.
 internal static class ForceCrawPogo {
-    private static ConfigEntry<Mode> mode = null!;
+    internal static ConfigEntry<Mode> ModeSetting = null!;
 
     private static int decisionCount;
-
-    // The action we last rewrote plus its authored values, so we can restore vanilla randomness.
+    private static FsmState? patchedState;
     private static SendRandomEventV4? patchedAction;
-    private static float[] origWeights = [];
-    private static int[] origEventMax = [];
-    private static int[] origMissedMax = [];
+    private static int attackIndex;
+    private static int shiftIndex;
+    private static float[] originalWeights = [];
+    private static int[] originalEventMax = [];
+    private static int[] originalMissedMax = [];
 
     internal static void BindConfig(ConfigFile config) {
-        mode = config.Bind("Normalization",
-            "Force craw pogo",
-            Mode.Normal,
-            "Force how often the craw in Greymoor_15 flaps before diving.");
-        mode.SettingChanged += (_, _) => {
-            decisionCount = 0;
-            Restore();
-        };
+        if (ModeSetting is not null) ModeSetting.SettingChanged -= OnModeChanged;
+        ModeSetting = config.Bind("Practice - Craw", "Dive timing", Mode.Normal,
+            "Control the first craw in Greymoor. Normal keeps its random timing. Early dives on the first flap, Late1 on the second, and Late2 on the third.");
+        ModeSetting.SettingChanged += OnModeChanged;
     }
 
-    // Restore vanilla so disabling/hot-reloading the mod doesn't leave the action rewritten.
+    private static void OnModeChanged(object sender, EventArgs args) => Reset();
+
     internal static void Cleanup() {
-        Restore();
+        if (ModeSetting is not null) ModeSetting.SettingChanged -= OnModeChanged;
+        Reset();
     }
 
-    internal static void OnSceneLoaded() {
-        // Fresh scene → fresh (vanilla) FSM instance; forget the stale action and restart the count.
+    // Additive loads can leave the old craw alive, so restore it before dropping its references.
+    internal static void OnSceneLoaded() => Reset();
+
+    private static void Reset() {
+        Restore();
         decisionCount = 0;
-        patchedAction = null;
     }
 
     private static void Restore() {
-        if (patchedAction is null) return;
-        for (int i = 0; i < origWeights.Length; i++) patchedAction.weights[i].Value = origWeights[i];
-        for (int i = 0; i < origEventMax.Length; i++) patchedAction.eventMax[i].Value = origEventMax[i];
-        for (int i = 0; i < origMissedMax.Length; i++) patchedAction.missedMax[i].Value = origMissedMax[i];
+        if (patchedAction is { } action) {
+            for (int i = 0; i < Math.Min(action.weights.Length, originalWeights.Length); i++)
+                action.weights[i].Value = originalWeights[i];
+            for (int i = 0; i < Math.Min(action.eventMax.Length, originalEventMax.Length); i++)
+                action.eventMax[i].Value = originalEventMax[i];
+            for (int i = 0; i < Math.Min(action.missedMax.Length, originalMissedMax.Length); i++)
+                action.missedMax[i].Value = originalMissedMax[i];
+        }
         patchedAction = null;
+        patchedState = null;
+        originalWeights = [];
+        originalEventMax = [];
+        originalMissedMax = [];
     }
 
     internal static void OnEnterState(Fsm fsm, FsmState state) {
-        if (mode.Value == Mode.Normal) return;
-        if (state.Name != "Flap Move") return;
-        if (fsm.Name != "Behaviour") return;
+        if (ModeSetting.Value == Mode.Normal || state.Name != "Flap Move" || fsm.Name != "Behaviour") return;
+        var owner = fsm.GameObject;
+        if (!owner || owner.scene.name != "Greymoor_15" || owner.name != "Crow (3)") return;
 
-        var go = fsm.GameObject;
-        if (!go || go.name != "Crow (3)") return;
-
-        if (Array.Find(state.Actions, a => a is SendRandomEventV4) is not SendRandomEventV4 action) return;
-
-        int attackIndex = Array.FindIndex(action.events, e => e.Name == "ATTACK");
-        int shiftIndex = Array.FindIndex(action.events, e => e.Name == "SHIFT");
-        if (attackIndex < 0 || shiftIndex < 0) return;
-
-        // Capture the authored values once per action instance (before we clobber them) so
-        // switching back to Normal can restore vanilla randomness.
-        if (!ReferenceEquals(patchedAction, action)) {
-            patchedAction = action;
-            origWeights = Array.ConvertAll(action.weights, w => w.Value);
-            origEventMax = Array.ConvertAll(action.eventMax, m => m.Value);
-            origMissedMax = Array.ConvertAll(action.missedMax, m => m.Value);
-        }
-
-        int target = mode.Value switch {
+        if (!ReferenceEquals(patchedState, state) && !Capture(state)) return;
+        var action = patchedAction!;
+        int target = ModeSetting.Value switch {
             Mode.Early => 1,
             Mode.Late1 => 2,
             Mode.Late2 => 3,
@@ -87,24 +71,45 @@ internal static class ForceCrawPogo {
         };
 
         decisionCount++;
-        bool forceAttack = decisionCount >= target;
-        Log.Info(
-            $"[craw] normalize flap-move decision #{decisionCount} (target {target}) -> {(forceAttack ? "ATTACK" : "SHIFT")}");
-        if (forceAttack) decisionCount = 0;
-
-        // Make the random choice deterministic: only the desired event keeps weight, and the
-        // eventMax / missedMax guards never fire so the weighted pick always wins.
-        int wantIndex = forceAttack ? attackIndex : shiftIndex;
-        for (int i = 0; i < action.weights.Length; i++)
-            action.weights[i].Value = i == wantIndex ? 1f : 0f;
-        foreach (var max in action.eventMax) max.Value = int.MaxValue;
-        foreach (var max in action.missedMax) max.Value = int.MaxValue;
+        bool dive = decisionCount >= target;
+        if (dive) decisionCount = 0;
+        int chosenEvent = dive ? attackIndex : shiftIndex;
+        for (int i = 0; i < action.weights.Length; i++) action.weights[i].Value = i == chosenEvent ? 1f : 0f;
+        foreach (var maximum in action.eventMax) maximum.Value = int.MaxValue;
+        foreach (var maximum in action.missedMax) maximum.Value = int.MaxValue;
     }
 
-    private enum Mode {
+    private static bool Capture(FsmState state) {
+        Reset();
+        SendRandomEventV4? action = null;
+        foreach (var candidate in state.Actions) {
+            if (candidate is not SendRandomEventV4 random) continue;
+            action = random;
+            break;
+        }
+        if (action is null || action.weights.Length != action.events.Length) return false;
+
+        attackIndex = -1;
+        shiftIndex = -1;
+        for (int i = 0; i < action.events.Length; i++) {
+            if (action.events[i].Name == "ATTACK") attackIndex = i;
+            else if (action.events[i].Name == "SHIFT") shiftIndex = i;
+        }
+        if (attackIndex < 0 || shiftIndex < 0) return false;
+
+        // Keep the authored values once per action, before changing any of its choices.
+        originalWeights = Array.ConvertAll(action.weights, value => value.Value);
+        originalEventMax = Array.ConvertAll(action.eventMax, value => value.Value);
+        originalMissedMax = Array.ConvertAll(action.missedMax, value => value.Value);
+        patchedAction = action;
+        patchedState = state;
+        return true;
+    }
+
+    internal enum Mode {
         Normal,
-        Early, // attack on the 1st decision
-        Late1, // attack on the 2nd decision
-        Late2, // attack on the 3rd decision
+        Early,
+        Late1,
+        Late2,
     }
 }

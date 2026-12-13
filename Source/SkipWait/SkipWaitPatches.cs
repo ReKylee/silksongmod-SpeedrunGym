@@ -40,13 +40,27 @@ internal static class SkipWaitPatches {
 
 /// Patches that only matter while a request runs, applied when the first one starts instead of at startup.
 internal static class RequestPatches {
-    private static bool applied;
+    private static Harmony? installed;
 
     public static void Ensure() {
-        if (applied) return;
-        applied = true;
-        Harmony harmony = SpeedrunGymPlugin.Instance.Harmony;
+        if (installed is not null) return;
+        var harmony = new Harmony("io.github.jakobhellermann.speedrungym.waiting");
+        try {
+            Install(harmony);
+            installed = harmony;
+        } catch {
+            harmony.UnpatchSelf();
+            throw;
+        }
+    }
 
+    internal static void Cleanup() {
+        var harmony = installed;
+        installed = null;
+        harmony?.UnpatchSelf();
+    }
+
+    private static void Install(Harmony harmony) {
         // AnimateUp only starts its animation in the next Update, where it would override an AnimateDown from the same frame
         harmony.Patch(Method(typeof(InvAnimateUpAndDown), nameof(InvAnimateUpAndDown.AnimateDown)),
             prefix: new(typeof(RequestPatches), nameof(DropPendingAnimateUp)));

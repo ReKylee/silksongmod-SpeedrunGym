@@ -1,4 +1,5 @@
 using System;
+using SpeedrunGym.Coaching;
 using SpeedrunGym.Source.Moves;
 using UnityEngine;
 
@@ -11,8 +12,11 @@ internal class PreHeroUpdate : MonoBehaviour {
     private void Update() {
         try {
             var hero = HeroController.UnsafeInstance;
-            if (!hero || !hero.isActiveAndEnabled) return;
+            if (!SpeedrunGymPlugin.Instance || !SpeedrunGymPlugin.Instance.PrepareCoaching(hero)) return;
 
+            TechniqueCoach.PreHeroUpdate(hero);
+            PogoEndlagDetector.PreHeroUpdate(hero);
+            JumpTimingDetector.PreHeroUpdate(hero);
             WallJumpDetector.PreHeroUpdate(hero);
         } catch (Exception e) {
             Log.Error(e);

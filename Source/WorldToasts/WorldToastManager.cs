@@ -1,223 +1,364 @@
-using System.Collections.Generic;
-using System.Linq;
+using SpeedrunGym.Coaching;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace SpeedrunGym.Source.WorldToasts;
 
-internal record struct WorldToastEntry(
-    GameObject Go,
-    Text Text,
-    Image Backdrop,
-    float StartTime,
-    Vector3 WorldPos,
-    Color Color,
-    bool Fade,
-    bool MoveUp
-) {
-    public bool Clamped; // was the toast clamped to a screen edge last frame (anchor off-screen)?
+internal enum ToastPlacement {
+    NearHero,
+    TopRight,
 }
 
-// Floating text popups anchored to world positions. Inlined from DevUtils so this mod has no
-// runtime dependency on it. The plugin owns the overlay canvas and pumps Update().
-internal class WorldToastManager {
-    private const float FadeFraction = 1f / 3f; // toast holds full opacity, then fades over this last fraction
-    private const float FloatSpeed = 0.5f;
-    private const float BackdropAlpha = 0.5f;
-    private const int DefaultFontSize = 10;
-    private const float ScreenMargin = 40f; // keep clamped toasts this far inside the canvas edges
-    private const float StackGap = 2f;
-    internal static float MaxAge = 3f; // toast lifetime in seconds; configurable via the plugin
+// The plugin owns this canvas and calls Update from LateUpdate.
+internal sealed class WorldToastManager {
+    private const int Capacity = 3;
+    private const int DefaultFontSize = 18;
+    private const float FadeFraction = 0.2f;
+    private const float ScreenMargin = 28f;
+    private const float StackGap = 8f;
+
+    internal static float MaxAge = 3f;
+    internal static ToastPlacement Placement { get; set; } = ToastPlacement.TopRight;
 
     private static WorldToastManager? instance;
 
     private readonly Canvas canvas;
-    private readonly List<WorldToastEntry> entries = [];
+    private readonly RectTransform canvasRect;
+    private readonly ToastView[] entries = new ToastView[Capacity];
+    private readonly int[] displayOrder = new int[Capacity];
+    private readonly Rect[] placedRects = new Rect[Capacity];
+    private Camera? worldCamera;
+    private float nextCameraLookup;
+    private long sequence;
 
-    private WorldToastManager(Canvas canvas) => this.canvas = canvas;
-
-    // Create the screen-space overlay canvas + manager. Call once from plugin Awake.
-    internal static WorldToastManager Create() {
-        var go = new GameObject("SpeedrunGymToastCanvas");
-        var canvas = go.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        go.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        Object.DontDestroyOnLoad(go);
-        return instance = new(canvas);
+    private WorldToastManager(Canvas canvas, RectTransform canvasRect) {
+        this.canvas = canvas;
+        this.canvasRect = canvasRect;
+        var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        for (int i = 0; i < entries.Length; i++)
+            entries[i] = new ToastView(canvasRect, font);
     }
 
-    // Destroy all live toasts (e.g. on scene change — the canvas is DontDestroyOnLoad, so toasts would
-    // otherwise linger into the next scene, floating at stale world positions).
+    internal static WorldToastManager Create() {
+        if (instance != null) instance.Destroy();
+
+        var go = new GameObject("SpeedrunGymToastCanvas", typeof(RectTransform));
+        var canvas = go.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 100;
+        var scaler = go.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        scaler.matchWidthOrHeight = 1f;
+        Object.DontDestroyOnLoad(go);
+        return instance = new WorldToastManager(canvas, (RectTransform)go.transform);
+    }
+
     internal static void ClearAll() => instance?.ClearAllInner();
 
     private void ClearAllInner() {
-        foreach (var entry in entries)
-            if (entry.Go)
-                Object.Destroy(entry.Go);
-        entries.Clear();
+        for (int i = 0; i < entries.Length; i++)
+            entries[i].Hide();
+        worldCamera = null;
+        nextCameraLookup = 0f;
     }
 
-    // Destroy the canvas and clear the static instance (hot-reload cleanup).
     internal void Destroy() {
         if (canvas) Object.Destroy(canvas.gameObject);
         if (instance == this) instance = null;
     }
 
-    internal static void Show(
-        string message,
-        Vector3 worldPos,
-        Color? color = null,
-        int fontSize = DefaultFontSize,
-        bool fade = true,
-        bool moveUp = true
+    internal static void ShowCoach(
+        string techniqueId,
+        string techniqueName,
+        CoachVerdict verdict,
+        string correction,
+        string? timingDetail = null
     ) {
-        instance?.ShowInner(message, worldPos, color, fontSize, fade, moveUp);
-    }
+        if (instance == null) return;
 
-    internal static void ShowHero(string message, Color color, float? heightOffset = 1.5f) {
         var hero = HeroController.UnsafeInstance;
-        if (!hero) return;
-
-        Show(message,
-            hero!.transform.position + Vector3.up * (heightOffset ?? 1.5f) + Vector3.right * (hero.cState.facingRight ? 1 : -1),
-            color,
-            moveUp: false);
+        var entry = instance.Acquire(techniqueId);
+        entry.SetContent(techniqueName, VerdictLabel(verdict), correction, timingDetail, VerdictColor(verdict));
+        instance.Activate(entry,
+            hero ? hero!.transform.position + Vector3.up * 1.5f : Vector3.zero,
+            hasWorldPosition: hero);
     }
 
-    private void ShowInner(string message, Vector3 worldPos, Color? color, int fontSize, bool fade, bool moveUp) {
-        var resolvedColor = color ?? Color.white;
+    private ToastView Acquire(string key) {
+        ToastView? available = null;
+        var oldest = entries[0];
+        for (int i = 0; i < entries.Length; i++) {
+            var entry = entries[i];
+            if (entry.Active && entry.Key == key)
+                return entry;
+            if (!entry.Active && available == null) available = entry;
+            if (entry.Sequence < oldest.Sequence) oldest = entry;
+        }
 
-        // Root holds a backdrop Image and hugs the text via a layout group + content-size fitter,
-        // so the panel stays readable on any background regardless of message length.
-        var go = new GameObject("WorldToast");
-        go.transform.SetParent(canvas.transform, false);
+        var selected = available ?? oldest;
+        selected.Key = key;
+        return selected;
+    }
 
-        var backdrop = go.AddComponent<Image>();
-        backdrop.color = new(0, 0, 0, BackdropAlpha);
-        backdrop.raycastTarget = false;
-
-        var layout = go.AddComponent<HorizontalLayoutGroup>();
-        layout.padding = new(4, 4, 2, 2);
-        layout.childControlWidth = true;
-        layout.childControlHeight = true;
-
-        var fitter = go.AddComponent<ContentSizeFitter>();
-        fitter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-        var textGo = new GameObject("Text");
-        textGo.transform.SetParent(go.transform, false);
-
-        var text = textGo.AddComponent<Text>();
-        text.text = message;
-        text.fontSize = fontSize;
-        text.color = resolvedColor;
-        text.alignment = TextAnchor.MiddleCenter;
-        text.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-        text.raycastTarget = false;
-        text.horizontalOverflow = HorizontalWrapMode.Overflow;
-
-        entries.Add(new(go, text, backdrop, Time.time, worldPos, resolvedColor, fade, moveUp));
-        UpdatePosition(entries[^1]);
+    private void Activate(ToastView entry, Vector3 worldPosition, bool hasWorldPosition) {
+        entry.StartedAt = Time.unscaledTime;
+        entry.Sequence = ++sequence;
+        entry.WorldPosition = worldPosition;
+        entry.HasWorldPosition = hasWorldPosition;
+        entry.Active = true;
+        entry.Opacity.alpha = 1f;
+        entry.GameObject.SetActive(true);
+        Layout(entry.StartedAt);
     }
 
     internal void Update() {
-        float now = Time.time;
-        for (int i = entries.Count - 1; i >= 0; i--) {
+        float now = Time.unscaledTime;
+        float lifetime = Mathf.Clamp(MaxAge, 1f, 10f);
+        for (int i = 0; i < entries.Length; i++) {
             var entry = entries[i];
+            if (!entry.Active) continue;
 
-            // Reset the lifetime only when the toast comes back from off-screen into view, and only if it
-            // hasn't started fading out yet — while clamped off-screen (or once fading) it keeps ageing
-            // normally and expires after MaxAge like any other.
-            bool clamped = UpdatePosition(entry);
-            float age = now - entry.StartTime;
-            float fadeStart = MaxAge * (1f - FadeFraction);
-            if (entry.Clamped && !clamped && age < fadeStart) {
-                entry.StartTime = now;
-                age = 0f;
-            }
-
-            entry.Clamped = clamped;
-
-            if (age > MaxAge) {
-                Object.Destroy(entry.Go);
-                entries.RemoveAt(i);
+            float age = now - entry.StartedAt;
+            if (age >= lifetime) {
+                entry.Hide();
                 continue;
             }
 
-            float alpha = entry.Fade ? Mathf.Clamp01((MaxAge - age) / (MaxAge * FadeFraction)) : 1f;
-            entry.Text.color = new(entry.Color.r, entry.Color.g, entry.Color.b, entry.Color.a * alpha);
-            entry.Backdrop.color = new(0, 0, 0, BackdropAlpha * alpha);
-            entries[i] = entry;
+            entry.Opacity.alpha = Mathf.Clamp01((lifetime - age) / (lifetime * FadeFraction));
         }
-
-        StackClamped();
+        Layout(now);
     }
 
-    // Clamped toasts all land on the same edge point; stack them by age, oldest at the edge (its anchor is furthest
-    // off-screen), newer ones further in. A toast drifting into the stack rests on top of it, so it is already in place
-    // once it gets clamped instead of passing through and jumping.
-    private void StackClamped() {
-        float canvasCenterY = canvas.GetComponent<RectTransform>().rect.center.y;
-        var placed = new List<Rect>();
-        foreach (var entry in entries.OrderByDescending(e => e.Clamped).ThenBy(e => e.StartTime)) {
-            var rt = entry.Go.GetComponent<RectTransform>();
-            Vector2 pos = rt.localPosition;
-            var size = rt.rect.size;
-            bool down = pos.y >= canvasCenterY;
+    private void Layout(float now) {
+        int count = 0;
+        for (int i = 0; i < entries.Length; i++) {
+            if (!entries[i].Active) continue;
 
-            bool moved = false;
-            bool overlapping = true;
-            while (overlapping) {
-                overlapping = false;
-                foreach (var other in placed) {
-                    if (!new Rect(pos - size / 2, size).Overlaps(other)) continue;
-                    pos.y = down ? other.yMin - StackGap - size.y / 2 : other.yMax + StackGap + size.y / 2;
-                    overlapping = moved = true;
+            int insertAt = count;
+            while (insertAt > 0 && entries[displayOrder[insertAt - 1]].Sequence < entries[i].Sequence) {
+                displayOrder[insertAt] = displayOrder[insertAt - 1];
+                insertAt--;
+            }
+            displayOrder[insertAt] = i;
+            count++;
+        }
+        if (count == 0) return;
+
+        var bounds = canvasRect.rect;
+        float cornerTop = bounds.yMax - ScreenMargin;
+        for (int i = 0; i < count; i++) {
+            var entry = entries[displayOrder[i]];
+            var size = entry.Rect.sizeDelta;
+            Vector2 position = new(bounds.xMax - ScreenMargin - size.x / 2f, cornerTop - size.y / 2f);
+            if (Placement == ToastPlacement.NearHero) {
+                if (TryGetAnchor(entry, now, out var anchor))
+                    position = ClampPosition(anchor + Vector2.up * (size.y / 2f + StackGap), size, bounds);
+                if (!TryAvoidOverlap(position, size, bounds, i, out position)) {
+                    LayoutCorner(count, bounds);
+                    return;
                 }
             }
-
-            if (!entry.Clamped && !moved) continue;
-            rt.localPosition = pos;
-            placed.Add(new(pos - size / 2, size));
+            entry.Rect.anchoredPosition = position;
+            placedRects[i] = new Rect(position - size / 2f, size);
+            cornerTop -= size.y + StackGap;
         }
     }
 
-    // Positions the toast; returns true if it had to be clamped to a screen edge (anchor off-screen).
-    private bool UpdatePosition(WorldToastEntry entry) {
-        // Camera.main is null while a scene is loading / before the gameplay camera exists — skip until it's back.
-        var camera = Camera.main;
-        if (camera == null) return false;
+    private void LayoutCorner(int count, Rect bounds) {
+        float top = bounds.yMax - ScreenMargin;
+        for (int i = 0; i < count; i++) {
+            var entry = entries[displayOrder[i]];
+            var size = entry.Rect.sizeDelta;
+            entry.Rect.anchoredPosition = new Vector2(bounds.xMax - ScreenMargin - size.x / 2f, top - size.y / 2f);
+            top -= size.y + StackGap;
+        }
+    }
 
-        float age = Time.time - entry.StartTime;
-        var floatedWorld = entry.MoveUp ? entry.WorldPos + Vector3.up * (age * FloatSpeed) : entry.WorldPos;
-        var screenPos = camera.WorldToScreenPoint(floatedWorld);
+    private bool TryGetAnchor(ToastView entry, float now, out Vector2 anchor) {
+        anchor = default;
+        if (!entry.HasWorldPosition) return false;
 
-        // If the target is behind the camera WorldToScreenPoint mirrors x/y — flip it back so a clamped
-        // off-screen toast lands on the correct edge instead of the opposite one.
-        if (screenPos.z < 0f) {
-            screenPos.x = Screen.width - screenPos.x;
-            screenPos.y = Screen.height - screenPos.y;
+        if (!worldCamera && now >= nextCameraLookup) {
+            worldCamera = Camera.main;
+            nextCameraLookup = now + 0.5f;
+        }
+        if (!worldCamera) return false;
+
+        var position = entry.WorldPosition;
+        var screenPoint = worldCamera!.WorldToScreenPoint(position);
+        if (screenPoint.z < 0f) {
+            screenPoint.x = Screen.width - screenPoint.x;
+            screenPoint.y = Screen.height - screenPoint.y;
+        }
+        return RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screenPoint, null, out anchor);
+    }
+
+    private bool TryAvoidOverlap(Vector2 desired, Vector2 size, Rect bounds, int placedCount, out Vector2 closest) {
+        closest = desired;
+        if (Fits(desired, size, placedCount)) return true;
+
+        float closestDistance = float.PositiveInfinity;
+        for (int i = 0; i < placedCount; i++) {
+            for (int direction = -1; direction <= 1; direction += 2) {
+                float edge = direction < 0 ? placedRects[i].yMin : placedRects[i].yMax;
+                var candidate = ClampPosition(new Vector2(desired.x, edge + direction * (size.y / 2f + StackGap)), size, bounds);
+                float distance = Mathf.Abs(candidate.y - desired.y);
+                if (distance >= closestDistance || !Fits(candidate, size, placedCount)) continue;
+                closest = candidate;
+                closestDistance = distance;
+            }
+        }
+        return !float.IsPositiveInfinity(closestDistance);
+    }
+
+    private bool Fits(Vector2 position, Vector2 size, int placedCount) {
+        var rect = new Rect(position - size / 2f, size);
+        for (int i = 0; i < placedCount; i++)
+            if (rect.Overlaps(placedRects[i])) return false;
+        return true;
+    }
+
+    private static Vector2 ClampPosition(Vector2 position, Vector2 size, Rect bounds) => new(
+        Mathf.Clamp(position.x, bounds.xMin + ScreenMargin + size.x / 2f, bounds.xMax - ScreenMargin - size.x / 2f),
+        Mathf.Clamp(position.y, bounds.yMin + ScreenMargin + size.y / 2f, bounds.yMax - ScreenMargin - size.y / 2f));
+
+    private static string VerdictLabel(CoachVerdict verdict) => verdict switch {
+        CoachVerdict.Good => "Good",
+        CoachVerdict.Almost => "Almost",
+        CoachVerdict.Missed => "Missed",
+        CoachVerdict.Observed => "Observed",
+        CoachVerdict.Interrupted => "Interrupted",
+        _ => "Observed",
+    };
+
+    private static Color VerdictColor(CoachVerdict verdict) => verdict switch {
+        CoachVerdict.Good => new(0.53f, 0.71f, 0.59f),
+        CoachVerdict.Almost => new(0.83f, 0.68f, 0.43f),
+        CoachVerdict.Missed => new(0.79f, 0.47f, 0.47f),
+        CoachVerdict.Interrupted => new(0.69f, 0.64f, 0.75f),
+        _ => new(0.60f, 0.69f, 0.75f),
+    };
+
+    private sealed class ToastView {
+        private const float Width = 360f;
+        private const float Padding = 14f;
+        private const float VerdictWidth = 90f;
+        private readonly Image accent;
+        private readonly Text title;
+        private readonly Text verdict;
+        private readonly Text correction;
+        private readonly Text detail;
+        private readonly RectTransform titleRect;
+        private readonly RectTransform verdictRect;
+        private readonly RectTransform correctionRect;
+        private readonly RectTransform detailRect;
+
+        internal readonly GameObject GameObject;
+        internal readonly RectTransform Rect;
+        internal readonly CanvasGroup Opacity;
+        internal bool Active;
+        internal string? Key;
+        internal long Sequence;
+        internal float StartedAt;
+        internal Vector3 WorldPosition;
+        internal bool HasWorldPosition;
+
+        internal ToastView(RectTransform parent, Font font) {
+            GameObject = new GameObject("PracticeToast", typeof(RectTransform));
+            Rect = (RectTransform)GameObject.transform;
+            Rect.SetParent(parent, false);
+            Rect.anchorMin = Rect.anchorMax = Rect.pivot = new Vector2(0.5f, 0.5f);
+            Opacity = GameObject.AddComponent<CanvasGroup>();
+            Opacity.interactable = false;
+            Opacity.blocksRaycasts = false;
+
+            var backdrop = GameObject.AddComponent<Image>();
+            backdrop.color = new Color(0.055f, 0.063f, 0.071f, 0.94f);
+            backdrop.raycastTarget = false;
+
+            var accentObject = new GameObject("VerdictAccent", typeof(RectTransform));
+            var accentRect = (RectTransform)accentObject.transform;
+            accentRect.SetParent(Rect, false);
+            accentRect.anchorMin = Vector2.zero;
+            accentRect.anchorMax = Vector2.up;
+            accentRect.pivot = Vector2.zero;
+            accentRect.sizeDelta = new Vector2(3f, 0f);
+            accentRect.anchoredPosition = Vector2.zero;
+            accent = accentObject.AddComponent<Image>();
+            accent.raycastTarget = false;
+
+            title = CreateText("Technique", font, 17, new Color(0.94f, 0.92f, 0.86f), out titleRect);
+            title.fontStyle = FontStyle.Bold;
+            verdict = CreateText("Verdict", font, 14, Color.white, out verdictRect);
+            verdict.alignment = TextAnchor.UpperRight;
+            correction = CreateText("Correction", font, DefaultFontSize, new Color(0.91f, 0.91f, 0.87f), out correctionRect);
+            detail = CreateText("Timing", font, 14, new Color(0.69f, 0.72f, 0.72f), out detailRect);
+            GameObject.SetActive(false);
         }
 
-        // convert screen pos to canvas local pos
-        var canvasRect = canvas.GetComponent<RectTransform>();
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(
-            canvasRect,
-            screenPos,
-            canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera,
-            out var localPoint
-        );
+        private Text CreateText(string name, Font font, int fontSize, Color color, out RectTransform rect) {
+            var go = new GameObject(name, typeof(RectTransform));
+            rect = (RectTransform)go.transform;
+            rect.SetParent(Rect, false);
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.up;
+            var text = go.AddComponent<Text>();
+            text.font = font;
+            text.fontSize = fontSize;
+            text.color = color;
+            text.alignment = TextAnchor.UpperLeft;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            text.supportRichText = false;
+            text.raycastTarget = false;
+            return text;
+        }
 
-        // Clamp into the canvas so the toast stays visible even when the camera doesn't follow Hornet
-        // (some tricks freeze the camera while she flies off-screen).
-        var rect = canvasRect.rect;
-        float clampedX = Mathf.Clamp(localPoint.x, rect.xMin + ScreenMargin, rect.xMax - ScreenMargin);
-        float clampedY = Mathf.Clamp(localPoint.y, rect.yMin + ScreenMargin, rect.yMax - ScreenMargin);
-        bool clamped = !Mathf.Approximately(clampedX, localPoint.x) || !Mathf.Approximately(clampedY, localPoint.y);
+        internal void SetContent(string technique, string verdictText, string message, string? timing, Color color) {
+            title.text = technique;
+            verdict.text = verdictText;
+            correction.text = message;
+            detail.text = timing ?? "";
+            accent.color = verdict.color = color;
 
-        entry.Go.GetComponent<RectTransform>().localPosition = new Vector2(clampedX, clampedY);
-        return clamped;
+            float contentWidth = Width - Padding * 2f;
+            float top = Padding;
+            bool hasTitle = !string.IsNullOrEmpty(technique);
+            bool hasVerdict = !string.IsNullOrEmpty(verdictText);
+            title.enabled = hasTitle;
+            verdict.enabled = hasVerdict;
+            if (hasTitle || hasVerdict) {
+                float titleWidth = hasVerdict ? contentWidth - VerdictWidth - StackGap : contentWidth;
+                float titleHeight = SetTextRect(title, titleRect, Padding, top, titleWidth, 2);
+                float verdictHeight = SetTextRect(verdict, verdictRect, Width - Padding - VerdictWidth, top + 1f, VerdictWidth, 1);
+                top += Mathf.Max(titleHeight, verdictHeight) + StackGap;
+            }
+
+            top += SetTextRect(correction, correctionRect, Padding, top, contentWidth, 4);
+            bool hasDetail = !string.IsNullOrWhiteSpace(timing);
+            detail.enabled = hasDetail;
+            if (hasDetail) {
+                top += StackGap;
+                top += SetTextRect(detail, detailRect, Padding, top, contentWidth, 4);
+            }
+            Rect.sizeDelta = new Vector2(Width, top + Padding);
+        }
+
+        private static float SetTextRect(Text text, RectTransform rect, float left, float top, float width, int maxLines) {
+            rect.anchoredPosition = new Vector2(left, -top);
+            rect.sizeDelta = new Vector2(width, 200f);
+            float lineHeight = text.fontSize * 1.35f;
+            float height = Mathf.Ceil(Mathf.Clamp(text.preferredHeight, lineHeight, lineHeight * maxLines));
+            rect.sizeDelta = new Vector2(width, height);
+            return height;
+        }
+
+        internal void Hide() {
+            Active = false;
+            Key = null;
+            GameObject.SetActive(false);
+        }
     }
 }
 
