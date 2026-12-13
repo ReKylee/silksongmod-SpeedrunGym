@@ -30,6 +30,7 @@ internal sealed class WorldToastManager {
     private Camera? worldCamera;
     private float nextCameraLookup;
     private long sequence;
+    private bool destroyed;
 
     private WorldToastManager(Canvas canvas, RectTransform canvasRect) {
         this.canvas = canvas;
@@ -65,8 +66,11 @@ internal sealed class WorldToastManager {
     }
 
     internal void Destroy() {
-        if (canvas) Object.Destroy(canvas.gameObject);
+        if (destroyed) return;
+        destroyed = true;
         if (instance == this) instance = null;
+        ClearAllInner();
+        if (canvas) Object.Destroy(canvas.gameObject);
     }
 
     internal static void ShowCoach(
@@ -76,7 +80,7 @@ internal sealed class WorldToastManager {
         string correction,
         string? timingDetail = null
     ) {
-        if (instance == null) return;
+        if (instance == null || instance.destroyed || !instance.canvas) return;
 
         var hero = HeroController.UnsafeInstance;
         var entry = instance.Acquire(techniqueId);
@@ -114,6 +118,7 @@ internal sealed class WorldToastManager {
     }
 
     internal void Update() {
+        if (destroyed || !canvas) return;
         float now = Time.unscaledTime;
         float lifetime = Mathf.Clamp(MaxAge, 1f, 10f);
         for (int i = 0; i < entries.Length; i++) {
@@ -357,7 +362,7 @@ internal sealed class WorldToastManager {
         internal void Hide() {
             Active = false;
             Key = null;
-            GameObject.SetActive(false);
+            if (GameObject) GameObject.SetActive(false);
         }
     }
 }

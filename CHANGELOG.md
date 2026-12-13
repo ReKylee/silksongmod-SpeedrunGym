@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Fix game startup when DebugMod is not installed.
+- Prevent feedback cleanup from accessing objects already destroyed during shutdown.
+
 ## Unreleased
 
 - Add "Skip Wait" keybind for skipping cutscenes, dialogue and any wait time (best effort)
