@@ -2,10 +2,10 @@
 schemaVersion = "0.0.1"
 
 [package]
-namespace = "jakobhellermann"
-description = "Utilities for practicing speedruns"
+namespace = "ReKylee"
+description = "Technique coaching and practice tools for Silksong speedruns"
 
-websiteUrl = "https://github.com/jakobhellermann/silksongmod-SpeedrunGym"
+websiteUrl = "https://github.com/ReKylee/silksongmod-SpeedrunGym"
 containsNsfwContent = false
 
 [package.dependencies]

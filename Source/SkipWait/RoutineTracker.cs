@@ -19,6 +19,12 @@ internal static class RoutineTracker {
     /// running coroutines, oldest first
     private static readonly List<SkipRoutine> routines = [];
 
+    internal static void Clear() {
+        // Unity still owns these coroutines. Discard tracking without stopping their execution.
+        routines.Clear();
+        StartingVideo = null;
+    }
+
     internal static void Track(MonoBehaviour owner, IEnumerator inner, bool startsVideo) {
         SkipRoutine routine = new(owner, inner, startsVideo);
         routines.Add(routine);

@@ -1,11 +1,12 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
+using System.Reflection;
 using BepInEx.Configuration;
 using HarmonyLib;
 using Silksong.AssetHelper.ManagedAssets;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
 namespace SpeedrunGym.Source;
@@ -17,53 +18,54 @@ public enum DummyContactDamage {
 }
 
 [RequireComponent(typeof(HealthManager))]
-public class TrainingDummyBehaviour : MonoBehaviour {
+public sealed class TrainingDummyBehaviour : MonoBehaviour {
     private const int Hp = 10000;
     private const int RefillBelowHp = 1000;
 
-    private DamageHero[] damageHeroes = null!;
+    private DamageHero[] damageHeroes = [];
     private float defaultRecoilSpeed;
-
     private HealthManager healthManager = null!;
     private Recoil recoil = null!;
+
+    internal float GroundOffset { get; private set; }
 
     private void Awake() {
         healthManager = GetComponent<HealthManager>();
         healthManager.AddHP(Hp, Hp);
-
-        // cached before SetTakesKnockback can zero it via SetRecoilSpeed
         recoil = GetComponent<Recoil>();
         defaultRecoilSpeed = recoil.RecoilSpeedBase;
-
         gameObject.name = "Training Dummy";
 
-        GetComponent<ConstrainPosition>().enabled = false;
+        if (TryGetComponent<ConstrainPosition>(out var constraint)) constraint.enabled = false;
 
-        var control = GetComponents<PlayMakerFSM>().First(x => x.Fsm.Name == "Control");
-        control.SetState("Idle");
-        foreach (var fsm in GetComponents<PlayMakerFSM>()) {
-            fsm.enabled = false;
+        var stateMachines = GetComponents<PlayMakerFSM>();
+        foreach (var stateMachine in stateMachines) {
+            if (stateMachine.Fsm.Name != "Control") continue;
+            stateMachine.SetState("Idle");
+            break;
         }
+        foreach (var stateMachine in stateMachines)
+            stateMachine.enabled = false;
 
-        GetComponent<tk2dSpriteAnimator>().enabled = false;
-
-        foreach (var persistent in GetComponentsInChildren<PersistentBoolItem>(true)) {
+        if (TryGetComponent<tk2dSpriteAnimator>(out var animator)) animator.enabled = false;
+        foreach (var persistent in GetComponentsInChildren<PersistentBoolItem>(true))
             persistent.enabled = false;
-        }
-
         damageHeroes = GetComponentsInChildren<DamageHero>(true);
+
+        var restTransform = transform.Find("Rest Collider");
+        if (restTransform && restTransform.TryGetComponent<BoxCollider2D>(out var rest)) {
+            var bottom = restTransform.TransformPoint(new Vector3(rest.offset.x, rest.offset.y - rest.size.y * 0.5f));
+            GroundOffset = transform.position.y - bottom.y;
+        }
     }
 
     private void Update() {
-        if (healthManager.hp < RefillBelowHp) {
-            healthManager.RefillHP();
-        }
+        if (healthManager.hp < RefillBelowHp) healthManager.RefillHP();
     }
 
     public void SetContactDamage(DummyContactDamage mode) {
-        foreach (var damageHero in damageHeroes) {
-            damageHero.enabled = mode != DummyContactDamage.Off;
-        }
+        foreach (var damageHero in damageHeroes)
+            if (damageHero) damageHero.enabled = mode != DummyContactDamage.Off;
     }
 
     public void SetTakesKnockback(bool value) {
@@ -71,143 +73,204 @@ public class TrainingDummyBehaviour : MonoBehaviour {
     }
 }
 
-public class TrainingDummy : IDisposable {
-    private const string Section = "Training Dummy";
+public sealed class TrainingDummy : IDisposable {
+    private const string Section = "Practice - Dummy";
     private const int SpawnOffset = 4;
 
-    private static ConfigEntry<KeyboardShortcut> spawnDummyShortcut = null!;
-    private static ConfigEntry<KeyboardShortcut> despawnDummiesShortcut = null!;
-    private static ConfigEntry<DummyContactDamage> contactDamage = null!;
-    private static ConfigEntry<bool> takeKnockback = null!;
+    internal static ConfigEntry<DummyContactDamage> ContactDamage = null!;
+    internal static ConfigEntry<bool> TakeKnockback = null!;
+    private ConfigEntry<KeyboardShortcut> spawnDummyShortcut = null!;
+    private ConfigEntry<KeyboardShortcut> despawnDummiesShortcut = null!;
 
     private readonly List<TrainingDummyBehaviour> spawnedDummies = [];
-
     private readonly ManagedAsset<GameObject> trainingDummyAsset = ManagedAsset<GameObject>.FromSceneAsset(
         "Song_25",
         "Black Thread States/Normal World/Song Reed Grand (2)");
+    private IEnumerator? pendingSpawn;
+    private MonoBehaviour? coroutineOwner;
+    private int spawnGeneration;
+    private int terrainMask;
+    private bool configBound;
+    private bool disposed;
 
-    internal static DummyContactDamage ContactDamageMode => contactDamage.Value;
-
-    public void Dispose() {
-        GC.SuppressFinalize(this);
-        trainingDummyAsset.Unload();
-        DespawnTrainingDummies();
-    }
+    internal static DummyContactDamage ContactDamageMode => ContactDamage.Value;
 
     internal void BindConfig(ConfigFile config) {
         spawnDummyShortcut = config.Bind(Section,
-            "Spawn training dummy",
-            KeyboardShortcut.Empty,
-            "Spawn a grand reed as target practice.");
+            "Spawn dummy shortcut", KeyboardShortcut.Empty,
+            "Spawn a reed beside Hornet for target practice.");
         despawnDummiesShortcut = config.Bind(Section,
-            "Despawn training dummies",
-            KeyboardShortcut.Empty,
-            "Despawn all training dummies.");
-        contactDamage = config.Bind(Section,
-            "Contact damage",
-            DummyContactDamage.EffectOnly,
-            "Off: No damage. EffectOnly: knockback etc. Damage: regular contact damage.");
-        takeKnockback = config.Bind(Section, "Take knockback", false, "Whether the training dummy takes knockback.");
-
-        contactDamage.SettingChanged += (_, _) => ToggleContactDamage(contactDamage.Value);
-        takeKnockback.SettingChanged += (_, _) => ToggleTakeKnockback(takeKnockback.Value);
+            "Clear dummies shortcut", KeyboardShortcut.Empty,
+            "Remove spawned dummies and cancel a pending spawn.");
+        ContactDamage = config.Bind(Section,
+            "Contact damage", DummyContactDamage.EffectOnly,
+            "Off disables contact. EffectOnly keeps hit reactions without losing health. Damage allows normal contact damage.");
+        TakeKnockback = config.Bind(Section,
+            "Dummy knockback", false,
+            "Allow hits to push the dummy.");
+        ContactDamage.SettingChanged += OnContactDamageChanged;
+        TakeKnockback.SettingChanged += OnTakeKnockbackChanged;
+        configBound = true;
+        terrainMask = LayerMask.GetMask("Terrain");
     }
 
-    private void ToggleContactDamage(DummyContactDamage mode) {
+    private void OnContactDamageChanged(object sender, EventArgs args) {
         PruneDestroyed();
-        foreach (var dummy in spawnedDummies) {
-            dummy.SetContactDamage(mode);
-        }
+        foreach (var dummy in spawnedDummies)
+            dummy.SetContactDamage(ContactDamage.Value);
     }
 
-    private void ToggleTakeKnockback(bool value) {
+    private void OnTakeKnockbackChanged(object sender, EventArgs args) {
         PruneDestroyed();
-        foreach (var dummy in spawnedDummies) {
-            dummy.SetTakesKnockback(value);
-        }
+        foreach (var dummy in spawnedDummies)
+            dummy.SetTakesKnockback(TakeKnockback.Value);
     }
 
-    private IEnumerator InstantiateTrainingDummy() {
+    internal void Spawn() {
+        if (disposed || pendingSpawn != null) return;
         var hero = HeroController.UnsafeInstance;
-        if (!hero) yield break;
+        var scene = SceneManager.GetActiveScene();
+        if (!CanSpawn(hero, scene)) return;
 
-        trainingDummyAsset.Load();
-        yield return trainingDummyAsset.Handle;
-        var go = trainingDummyAsset.InstantiateAsset();
+        coroutineOwner = SpeedrunGymPlugin.Instance;
+        if (!coroutineOwner) return;
+        var routine = InstantiateTrainingDummy(hero!, scene, spawnGeneration);
+        pendingSpawn = routine;
+        try {
+            coroutineOwner.StartCoroutine(routine);
+        } catch {
+            CancelPendingSpawns();
+            throw;
+        }
+    }
 
-        var dummy = go.AddComponent<TrainingDummyBehaviour>();
-        spawnedDummies.Add(dummy);
+    private IEnumerator InstantiateTrainingDummy(HeroController hero, Scene scene, int generation) {
+        try {
+            trainingDummyAsset.Load();
+            yield return trainingDummyAsset.Handle;
+            if (disposed || generation != spawnGeneration || !CanSpawn(hero, scene)) yield break;
+            if (!trainingDummyAsset.IsLoaded) {
+                Log.Warning("Training dummy asset did not load.");
+                yield break;
+            }
 
-        dummy.SetContactDamage(contactDamage.Value);
-        dummy.SetTakesKnockback(takeKnockback.Value);
+            GameObject? go = null;
+            try {
+                go = trainingDummyAsset.InstantiateAsset();
+                var dummy = go.AddComponent<TrainingDummyBehaviour>();
+                dummy.SetContactDamage(ContactDamage.Value);
+                dummy.SetTakesKnockback(TakeKnockback.Value);
 
-        // spawn standing on the ground beside the hero
-        float spawnX = hero.transform.position.x + (hero.cState.facingRight ? 1f : -1f) * SpawnOffset;
-        float groundY = hero.transform.position.y;
-        var groundHit = Physics2D.Raycast(new(spawnX, hero.transform.position.y),
-            Vector2.down,
-            30f,
-            LayerMask.GetMask("Terrain"));
-        if (groundHit.collider) groundY = groundHit.point.y;
-        var rest = go.transform.Find("Rest Collider").GetComponent<BoxCollider2D>();
-        float bottomLocalY = rest.offset.y - rest.size.y * 0.5f;
-        go.transform.position = new(spawnX,
-            groundY + 0.01f - bottomLocalY * go.transform.localScale.y,
-            go.transform.position.z);
+                float spawnX = hero.transform.position.x + (hero.cState.facingRight ? SpawnOffset : -SpawnOffset);
+                float groundY = hero.transform.position.y;
+                var ground = Physics2D.Raycast(new Vector2(spawnX, groundY), Vector2.down, 30f, terrainMask);
+                if (ground.collider) groundY = ground.point.y;
+                go.transform.position = new Vector3(spawnX, groundY + 0.01f + dummy.GroundOffset, go.transform.position.z);
+                spawnedDummies.Add(dummy);
+            } catch (Exception exception) {
+                if (go) Object.Destroy(go);
+                Log.Error("Could not spawn training dummy", exception);
+            }
+        } finally {
+            if (generation == spawnGeneration) {
+                pendingSpawn = null;
+                coroutineOwner = null;
+            }
+        }
+    }
 
-        Log.Info("Spawned training dummy");
+    private static bool CanSpawn(HeroController? hero, Scene scene) =>
+        hero && hero == HeroController.UnsafeInstance && hero!.isActiveAndEnabled
+        && !hero.cState.transitioning && !hero.cState.dead && !hero.cState.hazardDeath
+        && scene.IsValid() && scene.isLoaded && scene == SceneManager.GetActiveScene();
+
+    internal void CancelPendingSpawns() {
+        spawnGeneration++;
+        var routine = pendingSpawn;
+        var owner = coroutineOwner;
+        pendingSpawn = null;
+        coroutineOwner = null;
+        if (routine == null) return;
+        if (owner) owner!.StopCoroutine(routine);
+        (routine as IDisposable)?.Dispose();
+    }
+
+    internal void OnSceneLoaded() {
+        CancelPendingSpawns();
+        PruneDestroyed();
     }
 
     private void PruneDestroyed() {
-        spawnedDummies.RemoveAll(d => !d);
+        for (int i = spawnedDummies.Count - 1; i >= 0; i--)
+            if (!spawnedDummies[i]) spawnedDummies.RemoveAt(i);
     }
 
-    private void DespawnTrainingDummies() {
-        PruneDestroyed();
+    internal void DespawnAll() {
+        CancelPendingSpawns();
         foreach (var dummy in spawnedDummies) {
+            if (!dummy) continue;
+            dummy.gameObject.SetActive(false);
             Object.Destroy(dummy.gameObject);
         }
         spawnedDummies.Clear();
     }
 
-    internal void Spawn() {
-        SpeedrunGymPlugin.StartCoroutine(InstantiateTrainingDummy());
-    }
-
-    internal void DespawnAll() {
-        DespawnTrainingDummies();
-    }
-
     internal void LateUpdate() {
-        if (spawnDummyShortcut.Value.IsDown()) Spawn();
+        if (disposed) return;
         if (despawnDummiesShortcut.Value.IsDown()) DespawnAll();
+        else if (spawnDummyShortcut.Value.IsDown()) Spawn();
+    }
+
+    public void Dispose() {
+        if (disposed) return;
+        disposed = true;
+        if (configBound) {
+            ContactDamage.SettingChanged -= OnContactDamageChanged;
+            TakeKnockback.SettingChanged -= OnTakeKnockbackChanged;
+            configBound = false;
+        }
+        DespawnAll();
+        trainingDummyAsset.Unload();
+        GC.SuppressFinalize(this);
     }
 }
 
 [HarmonyPatch]
-public class Patches {
-    // Harpoon disables/enables DamageHero
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(DamageHero), nameof(DamageHero.ToggleDamaged))]
-    private static bool PreventDamageHeroInDummy(DamageHero damageHero, bool enabled) {
-        if (!damageHero || !damageHero.GetComponentInParent<TrainingDummyBehaviour>()) return true;
-        if (TrainingDummy.ContactDamageMode == DummyContactDamage.Off) return false;
-
-        return true;
-    }
-
+internal static class TrainingDummyPatches {
     [HarmonyPrefix]
     [HarmonyPatch(typeof(HeroController), nameof(HeroController.TakeDamage))]
-    private static void PreventTakeDamage(HeroController __instance, GameObject go, ref bool __state) {
+    private static void PreventTakeDamage(HeroController __instance, GameObject go, bool ___takeNoDamage, ref bool? __state) {
         if (TrainingDummy.ContactDamageMode != DummyContactDamage.EffectOnly) return;
         if (!go || !go.GetComponentInParent<TrainingDummyBehaviour>()) return;
-        __state = true;
-        __instance.SetTakeNoDamage();
+        __state = ___takeNoDamage;
+        if (!___takeNoDamage) __instance.SetTakeNoDamage();
     }
 
-    [HarmonyPostfix]
+#pragma warning disable HARMONIZE004 // Harmonize 1.0.6 does not recognize HarmonyFinalizer.
+    [HarmonyFinalizer]
     [HarmonyPatch(typeof(HeroController), nameof(HeroController.TakeDamage))]
-    private static void RestoreTakeNoDamage(HeroController __instance, bool __state) {
-        if (__state) __instance.EndTakeNoDamage();
+    private static void RestoreTakeNoDamage(HeroController __instance, bool ___takeNoDamage, bool? __state) {
+        if (__state is not { } original || !__instance || ___takeNoDamage == original) return;
+        if (original) __instance.SetTakeNoDamage();
+        else __instance.EndTakeNoDamage();
+    }
+#pragma warning restore HARMONIZE004
+}
+
+[HarmonyPatch]
+internal static class DummyContactTogglePatch {
+    // Early speedrun patches do not have this extra contact-damage toggle.
+    private static readonly MethodBase? method = AccessTools.Method(typeof(DamageHero), "ToggleDamaged");
+
+    [HarmonyPrepare]
+    private static bool Prepare() => method is not null;
+
+    [HarmonyTargetMethod]
+    private static MethodBase TargetMethod() => method!;
+
+    [HarmonyPrefix]
+    private static bool PreventReactivation(DamageHero damageHero, bool enabled) {
+        if (!enabled || TrainingDummy.ContactDamageMode != DummyContactDamage.Off) return true;
+        return !damageHero || !damageHero.GetComponentInParent<TrainingDummyBehaviour>();
     }
 }

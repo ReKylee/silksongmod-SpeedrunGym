@@ -1,33 +1,14 @@
 using System;
 using BepInEx.Configuration;
 using HutongGames.PlayMaker;
-using SpeedrunGym.Source.WorldToasts;
+using SpeedrunGym.Coaching;
 using UnityEngine;
 
 namespace SpeedrunGym.Source.Moves;
 
-// Dash vault popups. The Sprint FSM's Dashed state fires VAULT once its BoolTestMulti sees
-// [Hit Bump=false, Hit Wall=true, On Conveyor=false, High Wall=false, Is Clamber Blocked=false], where
-//   Hit Wall / Hit Bump / Hit High Wall come from HeroCheckForBumpV2 → CharacterBumpCheck: rays at feet+0.2 ("vault
-//     ray"), above the head and below the feet, reaching 0.03 + |vx|*Time.deltaTime past the collider's leading edge.
-//     It runs on entering Dashed and then only in FixedUpdate, the first time before HeroController.Dash() sets the
-//     dash speed, so at the previous (running) speed.
-//   High Wall is a 1u ray from the hero's pivot (RayCast2dV2) OR Hit High Wall.
-// The Mantle FSM grabs a wall the hero touches, checked every frame; it cancels the sprint, so a ledge face reached by a
-// physics step without a vault check catching it first gets mantled.
-// Each check is classified by the ledge geometry at that moment; the popup names what the player has to change:
-//   Vault +Xu                     — after Vault!'s fixed 1.1u lift the feet are X above the ledge top.
-//   Vault Xu too low              — the lift ends below the ledge top: runs into it and drops.
-// Without a vault, only the reason:
-//   Xu too low                    — the ledge top is between pivot and head, so the 1u ray blocks the vault.
-//   Xu too low (overhang)         — the body reaches the ledge before the vault ray does.
-//   Xu too high                   — the vault ray passes above the ledge top.
-// A ledge top above the head is a wall, not a near miss, and isn't reported.
-//   Xu too far                    — the dash ended before the vault ray reached the ledge face.
-//   dash timing (Xu)              — the first check after the press, still at the previous speed, missed by X, and the
-//                                   next physics step pushed the hero into the face, so the mantle won.
+// Sprint's native bump check confirms a vault opportunity. Geometry probes explain
+// missed ledges without duplicating the character's movement or collision state.
 internal static class VaultDetector {
-    private const string Section = "Vault";
     private const string DashedState = "Dashed";
     private const string DashToVaultState = "Dash To Vault";
     private const string VaultState = "Vault!";
@@ -41,31 +22,22 @@ internal static class VaultDetector {
 
     internal static ConfigEntry<bool> enabled = null!;
 
-    private static readonly Color GoodColor = new(0.4f, 1f, 0.4f);
-    private static readonly Color FailColor = new(1f, 0.3f, 0.4f);
+    private enum MissKind { OutOfReach, TooLow, TooHigh, Wall, Blocked }
 
-    private abstract class Miss {
-        public sealed class OutOfReach(float distance, bool preDash) : Miss {
-            public readonly float Distance = distance;
-            public readonly bool PreDash = preDash;
+    private readonly struct Miss {
+        internal Miss(MissKind kind, float distance = 0, bool preDash = false, bool overhang = false, string? reason = null) {
+            Kind = kind;
+            Distance = distance;
+            PreDash = preDash;
+            Overhang = overhang;
+            Reason = reason;
         }
 
-        public sealed class TooLow(float rise, bool overhang) : Miss {
-            public readonly float Rise = rise;
-            public readonly bool Overhang = overhang;
-        }
-
-        public sealed class TooHigh(float drop) : Miss {
-            public readonly float Drop = drop;
-        }
-
-        public sealed class Wall : Miss;
-
-        public sealed class Blocked(string reason) : Miss {
-            public readonly string Reason = reason;
-        }
-
-        public override string ToString() => Describe(this);
+        internal MissKind Kind { get; }
+        internal float Distance { get; }
+        internal bool PreDash { get; }
+        internal bool Overhang { get; }
+        internal string? Reason { get; }
     }
 
     private static bool dashing;
@@ -75,7 +47,8 @@ internal static class VaultDetector {
     private static (Vector2 LedgeFace, float FeetBelowPivot)? pendingVault;
 
     internal static void BindConfig(ConfigFile config) {
-        enabled = config.Bind(Section, "Enabled", false, "Show dash vault popups");
+        enabled = config.Bind("Coaching - Movement", "Dash vaults", false,
+            "Explain vault timing and ledge clearance using the native sprint bump check.");
     }
 
     internal static void Reset() {
@@ -87,17 +60,21 @@ internal static class VaultDetector {
 
     // Postfix of the Dashed state's HeroCheckForBumpV2, so the geometry is the hero's at the moment of the check.
     internal static void OnBumpCheck(HeroController hero, bool hitWall) {
-        if (!enabled.Value || !dashing) return;
+        if (!enabled.Value || !dashing || !TechniqueCoach.CanObserve(hero)) return;
 
         var miss = Analyze(hero, hitWall);
         uncheckedBump = (hitWall, miss);
     }
 
     internal static void OnEnterState(Fsm fsm, FsmState state) {
-        if (!enabled.Value) return;
+        if (!enabled.Value || !CoachFeedback.Enabled.Value) return;
 
         var hero = HeroController.UnsafeInstance;
-        if (!hero || hero.sprintFSM.Fsm != fsm) return;
+        if (!hero || !hero.sprintFSM || hero.sprintFSM.Fsm != fsm) return;
+        if (!TechniqueCoach.CanObserve(hero)) {
+            Reset();
+            return;
+        }
 
         // ActiveState already is the entered state here
         bool wasDashing = dashing;
@@ -107,15 +84,19 @@ internal static class VaultDetector {
         }
         else if (wasDashing && state.Name == DashToVaultState) {
             Reset();
-            pendingVault = (FindLedgeFace(hero), hero.transform.position.y - hero.Bounds.min.y);
+            if (FindLedgeFace(hero) is { } face)
+                pendingVault = (face, hero.transform.position.y - hero.Bounds.min.y);
+            else
+                Report(CoachVerdict.Observed, "Vault started, but the ledge clearance could not be measured.");
         }
         else if (wasDashing) {
             bool mantled = hero.mantleFSM.ActiveStateName != MantleIdleState;
-            if (mantled && lastMiss is Miss.OutOfReach { PreDash: true, Distance: var distance }) {
-                HeroToast(hero, $"dash timing ({distance:0.00}u)", FailColor);
+            if (mantled && lastMiss is { Kind: MissKind.OutOfReach, PreDash: true, Distance: var distance }) {
+                Report(CoachVerdict.Missed, "Start the dash earlier so the vault check reaches the ledge.",
+                    $"The first check fell short by about {distance:0.00} units");
             }
-            else if (lastMiss is not (null or Miss.Wall)) {
-                HeroToast(hero, Describe(lastMiss), FailColor);
+            else if (lastMiss is { Kind: not MissKind.Wall } miss) {
+                ReportMiss(miss);
             }
             Reset();
         }
@@ -123,10 +104,13 @@ internal static class VaultDetector {
 
     // After the FSM's Update, i.e. with the values this frame's BoolTestMulti saw (a VAULT already left Dashed).
     internal static void LateUpdate() {
-        if (!enabled.Value) return;
+        if (!enabled.Value || !CoachFeedback.Enabled.Value) return;
 
         var hero = HeroController.UnsafeInstance;
-        if (!hero) return;
+        if (!hero || !hero.sprintFSM || !TechniqueCoach.CanObserve(hero)) {
+            Reset();
+            return;
+        }
 
         if (pendingVault is var (ledgeFace, feetBelowPivot)) {
             pendingVault = null;
@@ -136,10 +120,14 @@ internal static class VaultDetector {
 
             // Collider bounds lag behind Vault!'s Translate until the next physics sync
             float feet = hero.transform.position.y - feetBelowPivot;
-            float margin = feet - LedgeTop(ledgeFace, hero.cState.facingRight)
-                ?? throw new InvalidOperationException($"No ledge top above the vaulted face at {ledgeFace}");
-            if (margin >= 0) HeroToast(hero, $"Vault +{margin:0.00}u", GoodColor);
-            else HeroToast(hero, $"Vault {-margin:0.00}u too low", FailColor);
+            if (LedgeTop(ledgeFace, hero.cState.facingRight) is not { } top) {
+                Report(CoachVerdict.Observed, "Vault started, but the ledge top could not be measured.");
+                return;
+            }
+            float margin = feet - top;
+            if (margin >= 0) Report(CoachVerdict.Good, "The vault lift cleared the ledge.", $"Feet cleared the top by {margin:0.00} units");
+            else Report(CoachVerdict.Almost, "The vault started too low. Approach this ledge from slightly higher.",
+                $"Feet ended {-margin:0.00} units below the top");
             return;
         }
 
@@ -151,13 +139,16 @@ internal static class VaultDetector {
             lastMiss = miss;
         }
         else if (Bool(vars, "Is Clamber Blocked")) {
-            lastMiss = new Miss.Blocked("vaulting blocked here");
+            lastMiss = new Miss(MissKind.Blocked, reason: "Vaulting is blocked in this area.");
         }
         else if (Bool(vars, "On Conveyor")) {
-            lastMiss = new Miss.Blocked("on a conveyor");
+            lastMiss = new Miss(MissKind.Blocked, reason: "This conveyor prevents the vault.");
         }
         else if (Bool(vars, "High Wall")) {
-            lastMiss = miss ?? new Miss.Blocked("something ahead at center height");
+            lastMiss = miss ?? new Miss(MissKind.Blocked, reason: "An obstacle blocks the vault at body height.");
+        }
+        else {
+            lastMiss = null;
         }
     }
 
@@ -180,11 +171,11 @@ internal static class VaultDetector {
         if (front is not var (frontDistance, frontY)) return null;
 
         if (LedgeTop(new Vector2(originX + dir.x * frontDistance, frontY), right) is not { } top || top > bounds.max.y) {
-            return new Miss.Wall();
+            return new Miss(MissKind.Wall);
         }
-        if (top > pivotY) return new Miss.TooLow(top - pivotY, overhang: false);
+        if (top > pivotY) return new Miss(MissKind.TooLow, top - pivotY);
         if (hitWall) return null;
-        if (top < vaultRayY) return new Miss.TooHigh(vaultRayY - top);
+        if (top < vaultRayY) return new Miss(MissKind.TooHigh, vaultRayY - top);
 
         bool vaultRayHits = Helper.IsRayHittingNoTriggers(new Vector2(originX, vaultRayY), dir, reach + LookAhead, WallLayerMask, out var vaultHit);
         if (!vaultRayHits || vaultHit.distance > frontDistance + Epsilon) {
@@ -197,30 +188,35 @@ internal static class VaultDetector {
                     break;
                 }
             }
-            return new Miss.TooLow(lowestFrontY - vaultRayY, overhang: true);
+            return new Miss(MissKind.TooLow, lowestFrontY - vaultRayY, overhang: true);
         }
 
         bool preDash = Mathf.Abs(hero.rb2d.linearVelocity.x) < hero.DASH_SPEED - Epsilon;
-        return new Miss.OutOfReach(vaultHit.distance - reach, preDash);
+        if (vaultHit.distance <= reach + Epsilon)
+            return new Miss(MissKind.Blocked, reason: "The native vault check did not accept this ledge.");
+        return new Miss(MissKind.OutOfReach, vaultHit.distance - reach, preDash);
     }
 
-    private static string Describe(Miss miss) => miss switch {
-        Miss.OutOfReach { Distance: var d } => $"{d:0.00}u too far",
-        Miss.TooLow { Rise: var rise, Overhang: false } => $"{rise:0.00}u too low",
-        Miss.TooLow { Rise: var rise, Overhang: true } => $"{rise:0.00}u too low (overhang)",
-        Miss.TooHigh { Drop: var drop } => $"{drop:0.00}u too high",
-        Miss.Wall => "wall",
-        Miss.Blocked { Reason: var reason } => reason,
-        _ => throw new ArgumentOutOfRangeException(nameof(miss), miss, null),
-    };
+    private static void ReportMiss(Miss miss) {
+        string correction = miss.Kind switch {
+            MissKind.OutOfReach => "Dash closer to the ledge so the vault check reaches it.",
+            MissKind.TooLow when miss.Overhang => "Approach higher to clear the overhang before vaulting.",
+            MissKind.TooLow => "Approach the ledge from slightly higher.",
+            MissKind.TooHigh => "Approach lower so the vault check meets the ledge face.",
+            MissKind.Blocked => miss.Reason ?? "The vault is blocked here.",
+            _ => "This face is too tall to vault.",
+        };
+        string? detail = miss.Kind == MissKind.Blocked ? null : $"Measured gap {miss.Distance:0.00} units";
+        Report(miss.Kind == MissKind.Blocked ? CoachVerdict.Observed : CoachVerdict.Missed, correction, detail);
+    }
 
     // Where the vault ray, which just fired VAULT, hits the ledge face.
-    private static Vector2 FindLedgeFace(HeroController hero) {
+    private static Vector2? FindLedgeFace(HeroController hero) {
         bool right = hero.cState.facingRight;
         var bounds = hero.Bounds;
         var vaultRayOrigin = new Vector2(right ? bounds.max.x - 0.1f : bounds.min.x + 0.1f, bounds.min.y + 0.2f);
         if (!Helper.IsRayHittingNoTriggers(vaultRayOrigin, right ? Vector2.right : Vector2.left, LookAhead, WallLayerMask, out var hit)) {
-            throw new InvalidOperationException($"VAULT fired, but no ledge face within {LookAhead}u of {vaultRayOrigin}");
+            return null;
         }
         return hit.point;
     }
@@ -233,6 +229,8 @@ internal static class VaultDetector {
         var probe = new Vector2(facePoint.x + (facingRight ? 0.05f : -0.05f), facePoint.y + 2 * LookAhead);
         var filter = new ContactFilter2D { useTriggers = false, useLayerMask = true, layerMask = WallLayerMask };
         int count = Physics2D.Raycast(probe, Vector2.down, filter, topHits, 2 * LookAhead + Epsilon);
+        // A full buffer may omit the ledge top. Do not grade clearance from a partial result.
+        if (count == topHits.Length) return null;
 
         float? top = null;
         for (int i = 0; i < count; i++) {
@@ -246,15 +244,11 @@ internal static class VaultDetector {
     private static bool Bool(FsmVariables vars, string name) =>
         (vars.FindFsmBool(name) ?? throw new InvalidOperationException($"Sprint FSM has no bool '{name}'")).Value;
 
-    private static void HeroToast(HeroController hero, string message, Color color) {
-        WorldToastManager.Show(message,
-            hero.transform.position + Vector3.up * 1.5f + Vector3.right * (hero.cState.facingRight ? -1 : 1),
-            color,
-            moveUp: false);
-    }
+    private static void Report(CoachVerdict verdict, string correction, string? detail = null) =>
+        CoachFeedback.Report("vault", "Dash vault", verdict, correction, detail);
+
 }
 
-// ReSharper disable InconsistentNaming
 [HarmonyLib.HarmonyPatch]
 internal static class VaultPatches {
     // HeroController.Dash() runs its own CheckForBump, but only this action's result reaches the Sprint FSM
@@ -265,7 +259,7 @@ internal static class VaultPatches {
 #pragma warning restore HARMONIZE001
         try {
             var hero = HeroController.UnsafeInstance;
-            if (!hero || __instance.Fsm != hero.sprintFSM.Fsm || __instance.State.Name != "Dashed") return;
+            if (!hero || !hero.sprintFSM || __instance.Fsm != hero.sprintFSM.Fsm || __instance.State.Name != "Dashed") return;
             VaultDetector.OnBumpCheck(hero, __instance.StoreHitWall.Value);
         } catch (Exception e) {
             Log.Error(e);

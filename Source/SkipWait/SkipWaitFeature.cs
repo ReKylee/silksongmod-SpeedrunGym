@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
+using SpeedrunGym.Coaching;
+using SpeedrunGym.Source.WorldToasts;
 using UnityEngine;
 
 namespace SpeedrunGym.Source.SkipWait;
@@ -11,6 +13,8 @@ internal static class SkipWaitFeature {
     private const float HoldRepeatAfter = 0.1f;
 
     private static ConfigEntry<KeyboardShortcut> shortcut = null!;
+    private static KeyCode mainKey;
+    private static KeyCode[] modifierKeys = [];
 
     internal static SkipRequest? Current { get; private set; }
 
@@ -40,14 +44,54 @@ internal static class SkipWaitFeature {
     private static string? lastOutcome;
 
     internal static void BindConfig(ConfigFile config) {
-        shortcut = config.Bind("Skip Wait",
-            "Skip wait",
+        if (shortcut is not null) shortcut.SettingChanged -= OnShortcutChanged;
+        shortcut = config.Bind("Practice - Waiting",
+            "Skip wait shortcut",
             KeyboardShortcut.Empty,
-            "Skip cutscenes, dialogue and any wait time.");
+            "Skip the current cutscene, dialogue or supported wait. Hold to continue skipping; a roar needs a fresh press.");
+        shortcut.SettingChanged += OnShortcutChanged;
+        CacheShortcut();
+    }
+
+    private static void OnShortcutChanged(object sender, EventArgs args) {
+        ResetHold();
+        CacheShortcut();
+    }
+
+    private static void CacheShortcut() {
+        mainKey = shortcut.Value.MainKey;
+        // KeyboardShortcut.Modifiers creates an iterator. Materialize it only when the binding changes.
+        modifierKeys = shortcut.Value.Modifiers.ToArray();
+    }
+
+    internal static void Cleanup() {
+        if (shortcut is not null) shortcut.SettingChanged -= OnShortcutChanged;
+        Current = null;
+        CancelContinuation();
+        mainKey = KeyCode.None;
+        modifierKeys = [];
+        RoutineTracker.Clear();
+        try {
+            EventDelivery.ResumeOwnedRoutine();
+        } finally {
+            RequestPatches.Cleanup();
+        }
+    }
+
+    internal static void CancelContinuation() {
+        pendingContinuation = null;
+        loadContinuation = LoadContinuation.None;
+        ResetHold();
+    }
+
+    private static void ResetHold() {
+        holdSince = -1f;
+        holdStoppedAtRoar = false;
+        lastOutcome = null;
     }
 
     internal static void Update() {
-        if (IsShortcut(UnityInput.Current.GetKeyDown)) RequestSkip();
+        if (IsShortcut(requireNewPress: true)) RequestSkip();
         UpdateHold();
         ContinueAfterSkippableRegistered();
     }
@@ -66,38 +110,44 @@ internal static class SkipWaitFeature {
     private static void UpdateHold() {
         if (holdSince < 0f) return;
 
-        if (!IsShortcut(UnityInput.Current.GetKey)) {
-            holdSince = -1f;
-            holdStoppedAtRoar = false;
-            // a fresh press always reports its outcome
-            lastOutcome = null;
+        if (!IsShortcut(requireNewPress: false)) {
+            ResetHold();
             return;
         }
         if (!holdStoppedAtRoar && Time.time - holdSince >= HoldRepeatAfter) Report(RunSkip());
     }
 
     /// unlike KeyboardShortcut.IsDown/IsPressed, other held keys don't block it, e.g. moving while skipping
-    private static bool IsShortcut(Func<KeyCode, bool> mainKey) =>
-        shortcut.Value.MainKey != KeyCode.None
-        && mainKey(shortcut.Value.MainKey)
-        && shortcut.Value.Modifiers.All(UnityInput.Current.GetKey);
+    private static bool IsShortcut(bool requireNewPress) {
+        if (mainKey == KeyCode.None) return false;
+        var input = UnityInput.Current;
+        if (!(requireNewPress ? input.GetKeyDown(mainKey) : input.GetKey(mainKey))) return false;
+        foreach (var modifier in modifierKeys) {
+            if (!input.GetKey(modifier)) return false;
+        }
+        return true;
+    }
 
     private static void Report(string outcome) {
         if (outcome == lastOutcome) return;
         lastOutcome = outcome;
         if (DebugModInterop.Installed) DebugModInterop.LogConsole(outcome);
+        WorldToastManager.ShowCoach("skip-wait", "Skip wait", CoachVerdict.Observed,
+            outcome == "Nothing to skip" ? "There is no active wait to skip." : "Skipped the current wait.");
     }
 
     internal static string RunSkip(SkipLog? log = null) {
-        RequestPatches.Ensure();
-
         log ??= new SkipLog();
         SkipRequest request = new(log);
-        Current = request;
         try {
+            RequestPatches.Ensure();
+            Current = request;
             string outcome = request.Run();
             if (request.StoppedAtRoar) holdStoppedAtRoar = true;
             return outcome;
+        } catch {
+            CancelContinuation();
+            throw;
         } finally {
             Current = null;
         }

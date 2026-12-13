@@ -1,24 +1,13 @@
 using System;
 using BepInEx.Configuration;
 using HarmonyLib;
-using SpeedrunGym.Source.WorldToasts;
+using SpeedrunGym.Coaching;
 using UnityEngine;
-using FrameTime = SpeedrunGym.Source.Moves.PogoEndlagDetector.FrameTime;
-using FrameTimeDelta = SpeedrunGym.Source.Moves.PogoEndlagDetector.FrameTimeDelta;
 
 namespace SpeedrunGym.Source.Moves;
 
-// Walljump timing popups. A queued walljump (QWJ, HeroController.TryQueueWallJumpInterrupt) fires from a jump press
-// with a wall within WALLJUMP_BROLLY_RAY_LENGTH in front and a direction held, without touching the wall; it stays
-// queued until input is accepted again. Reports:
-//   QWJ +Nf [queued Mf] — press frames after a QWJ first became possible; frames it waited queued before firing.
-//   WJ +Nf (contact +Mf) — a contact walljump: frames after a QWJ was possible, and after wall contact; hidden when
-//                          late beyond WallJumpMaxLatenessMs (e.g. after a long wallslide).
-//   QWJ Nf early         — an air jump pressed while the wall was out of range, which then came in range.
-//   QWJ Xu too far       — such a jump whose wall never came in range: how far beyond range it was at the press.
-//   QWJ Nf late (window) — an air jump pressed just after the QWJ window closed: how long it was open, and why it closed.
-//   QWJ: no direction    — wall in range but no direction held, so no QWJ.
-//   QWJ not queued, …    — a QWJ looked possible but the press didn't queue one.
+// Native queue and jump events confirm execution. The game's wall geometry checks
+// explain near misses; accepted queue wait is reported separately from input delay.
 internal enum QwjBlock {
     NoWalljump,
     TouchingNonSlider,
@@ -30,8 +19,6 @@ internal enum QwjBlock {
 }
 
 internal static class WallJumpDetector {
-    private const string Section = "Walljump";
-
     private const float TooFarStep = 0.05f;
     private const float MaxTooFar = 3f;
     // Beyond these, a press is most likely unrelated to the wall, so it isn't reported.
@@ -41,18 +28,14 @@ internal static class WallJumpDetector {
     private const int WallLayerMask = 8448; // Terrain + layer 13, as in HeroController.IsFacingNearWall
     internal static ConfigEntry<bool> enabled = null!;
 
-    private static readonly Color GoodColor = new(0.4f, 1f, 0.4f);
-    private static readonly Color SlowColor = new(1f, 1f, 0.4f);
-    private static readonly Color FailColor = new(1f, 0.3f, 0.4f);
-
-    private static FrameTime? possibleSince; // first frame a jump press would have queued a QWJ
-    private static FrameTime? lastPossible;
-    private static (FrameTime Since, FrameTime Last, FrameTime Closed, QwjBlock Reason)? closedWindow;
-    private static FrameTime? contactSince; // first frame of the current wall contact
-    private static (FrameTime At, FrameTimeDelta Late)? queued; // QWJ queue time and its lateness at that moment
+    private static CoachTime? possibleSince; // first frame a jump press would have queued a QWJ
+    private static CoachTime? lastPossible;
+    private static (CoachTime Since, CoachTime Last, CoachTime Closed, QwjBlock Reason)? closedWindow;
+    private static CoachTime? contactSince; // first frame of the current wall contact
+    private static (CoachTime At, CoachInterval? Late)? queued;
     // Air jump without a QWJ, waiting to see whether a wall comes in range; TooFar is the wall's distance beyond QWJ
     // range at the press, if there was one nearby.
-    private static (FrameTime At, float? TooFar)? earlyPress;
+    private static (CoachTime At, float? TooFar)? earlyPress;
 
     // Per-frame events from the HeroController patches, consumed in LateUpdate.
     private static bool wallJumpedThisFrame;
@@ -62,18 +45,22 @@ internal static class WallJumpDetector {
     internal static bool ClaimedPress { get; private set; }
 
     internal static void BindConfig(ConfigFile config) {
-        enabled = config.Bind(Section, "Enabled", false, "Show walljump timing popups");
+        enabled = config.Bind("Coaching - Movement", "Queued walljumps", false,
+            "Coach walljump reach, direction and accepted queue timing. Time spent waiting in the queue is not a timing mistake.");
     }
 
     internal static void PreHeroUpdate(HeroController hero) {
-        if (!enabled.Value) return;
+        if (!enabled.Value || !TechniqueCoach.CanObserve(hero)) return;
 
-        var now = FrameTime.Now;
+        var now = CoachTime.Now;
+        // Informational game polls may set the flag temporarily, then restore it.
+        if (!hero.queuedWallJumpInterrupt) queued = null;
         if (hero.cState.onGround) {
             possibleSince = null;
             lastPossible = null;
             closedWindow = null;
             contactSince = null;
+            queued = null;
             earlyPress = null;
             return;
         }
@@ -87,13 +74,8 @@ internal static class WallJumpDetector {
             possibleSince ??= now;
             lastPossible = now;
             closedWindow = null;
-            if (earlyPress is var (pressedAt, _)) {
-                earlyPress = null;
-                var early = now - pressedAt;
-                if (early.Ms <= EarlyWindowMs) HeroToast($"QWJ {early} early", FailColor);
-            }
         }
-        else if (!touching) {
+        else {
             if (possibleSince is { } since && lastPossible is { } last) closedWindow = (since, last, now, block.Value);
             possibleSince = null;
             lastPossible = null;
@@ -103,62 +85,86 @@ internal static class WallJumpDetector {
     // Also called by side-effect-free polls that restore the flag afterwards (e.g. CelesteTAS' info panel), so this only
     // timestamps a queue; whether a press actually queued is read from the flag itself.
     internal static void OnTryQueue(HeroController hero, bool wasQueued) {
-        if (!enabled.Value) return;
+        if (!enabled.Value || !TechniqueCoach.CanObserve(hero)) return;
 
         if (!wasQueued && hero.queuedWallJumpInterrupt) {
-            var now = FrameTime.Now;
-            // The game just confirmed a QWJ is possible, even if it got queued before this frame's BeforeHeroUpdate.
-            possibleSince ??= now;
-            queued = (now, now - possibleSince.Value);
+            var now = CoachTime.Now;
+            // Acceptance confirms the queue, but cannot establish when an unobserved window first opened.
+            queued = (now, possibleSince is { } since ? now - since : null);
         }
     }
 
     internal static void OnTryDoWallJumpFromMove(bool entering) => inTryDoWallJumpFromMove = entering;
 
     internal static void OnWallJump(HeroController hero) {
-        if (!enabled.Value) return;
+        if (!enabled.Value || !TechniqueCoach.CanObserve(hero)) return;
 
         wallJumpedThisFrame = true;
-        var now = FrameTime.Now;
+        var now = CoachTime.Now;
 
         if (inTryDoWallJumpFromMove && queued is var (queuedAt, late)) {
-            string message = $"QWJ +{late}";
+            var verdict = late is { } measured ? CoachFeedback.DelayVerdict(measured) : CoachVerdict.Observed;
+            string detail = late is { } delay ? $"Jump queued {delay} after the wall came within reach"
+                : "The first walljump opportunity was not observed";
             var waited = now - queuedAt;
-            if (waited.Frames > 0) message += $" queued {waited}";
-            HeroToast(message, late.Frames == 0 ? GoodColor : SlowColor);
-        }
-        else {
-            var sincePossible = possibleSince is { } since ? now - since : (FrameTimeDelta?)null;
-            var sinceContact = contactSince is { } contact ? now - contact : (FrameTimeDelta?)null;
-            if ((sincePossible ?? sinceContact) is { } lateness && lateness.Ms < WallJumpMaxLatenessMs) {
-                string message = sincePossible is { } p ? $"WJ +{p}" : "WJ";
-                if (sinceContact is { } c) message += $" (contact +{c})";
-                HeroToast(message, SlowColor);
+            if (waited.Frames > 0) detail += $"\nGame queue waited {waited}";
+            string correction = verdict switch {
+                CoachVerdict.Good => "Jump queued on time and the walljump executed.",
+                CoachVerdict.Almost => "Press Jump sooner as the wall enters reach.",
+                _ => "Queued walljump executed.",
+            };
+            Report(verdict, correction, detail);
+        } else {
+            var sincePossible = possibleSince is { } since ? now - since : (CoachInterval?)null;
+            var sinceContact = contactSince is { } contact ? now - contact : (CoachInterval?)null;
+            if (sincePossible is { } lateness && lateness.Milliseconds < WallJumpMaxLatenessMs) {
+                Report(CoachVerdict.Almost, "Contact walljump worked. Queue Jump before touching the wall.",
+                    $"Jump {lateness} after the wall came within reach");
+            } else if (sinceContact is { } contactDelay && contactDelay.Milliseconds < WallJumpMaxLatenessMs) {
+                Report(CoachVerdict.Observed, "Contact walljump executed.",
+                    $"Jump {contactDelay} after wall contact; an earlier queue opportunity was not observed");
             }
         }
 
         queued = null;
         possibleSince = null;
+        lastPossible = null;
+        closedWindow = null;
+        contactSince = null;
         earlyPress = null;
     }
 
     internal static void LateUpdate() {
         ClaimedPress = false;
-        if (!enabled.Value) return;
+        if (!enabled.Value || !CoachFeedback.Enabled.Value) return;
 
         var hero = HeroController.UnsafeInstance;
         var input = InputHandler.SilentInstance;
-        if (!hero || input == null) return;
+        if (!hero || input == null || !TechniqueCoach.CanObserve(hero)) {
+            Reset();
+            return;
+        }
 
-        bool pressed = input.inputActions.Jump.WasPressed;
+        bool pressed = TechniqueCoach.JumpPressedThisFrame;
         if (pressed && !hero.cState.onGround && hero.playerData.hasWalljump) {
             // A queued or performed walljump gets reported when it fires (OnWallJump).
             ClaimedPress = hero.queuedWallJumpInterrupt || wallJumpedThisFrame || ReportMissedQwj(hero, input);
         }
 
-        if (earlyPress is var (pressedAt, tooFar) && (FrameTime.Now - pressedAt).Ms > EarlyWindowMs) {
-            if (tooFar is { } distance) HeroToast($"QWJ {distance:0.00}u too far", FailColor);
-            earlyPress = null;
+        if (earlyPress is var (pressedAt, tooFar)) {
+            var elapsed = CoachTime.Now - pressedAt;
+            if (hero.queuedWallJumpInterrupt || wallJumpedThisFrame) {
+                earlyPress = null;
+            } else if (possibleSince is { } opened && elapsed.Milliseconds <= EarlyWindowMs) {
+                // Give the native input buffer its update before treating an early press as a miss.
+                Report(CoachVerdict.Missed, "Press Jump later, once the wall is in reach.",
+                    $"Jump pressed {opened - pressedAt} before the observed opportunity");
+                earlyPress = null;
+            } else if (elapsed.Milliseconds > EarlyWindowMs) {
+                if (tooFar is { } distance)
+                    Report(CoachVerdict.Missed, "Move closer before pressing Jump.", $"Wall was about {distance:0.00} units beyond reach");
+                earlyPress = null;
+            }
         }
 
         wallJumpedThisFrame = false;
@@ -166,22 +172,34 @@ internal static class WallJumpDetector {
 
     // Reports an air jump press that didn't queue a QWJ; false if it isn't reported (yet).
     private static bool ReportMissedQwj(HeroController hero, InputHandler input) {
-        var now = FrameTime.Now;
-        if (possibleSince is not null) {
+        var now = CoachTime.Now;
+        var block = FindQwjBlock(hero);
+        if (possibleSince is not null && block != QwjBlock.NoDirection) {
+            earlyPress = null;
             bool frozenInput = Mathf.Abs(hero.move_input) <= Mathf.Epsilon
                 && Mathf.Abs(HeldDirection(input)) > Mathf.Epsilon;
-            HeroToast($"QWJ not queued, {(frozenInput ? "move_input 0 while held" : "jump went elsewhere")}",
-                FailColor);
+            Report(CoachVerdict.Observed, "Jump did not enter the walljump queue.",
+                frozenInput ? "Movement was held, but the game had not accepted it yet" : "The input was used by another action");
         }
-        else if (FindQwjBlock(hero) == QwjBlock.NoDirection) {
-            HeroToast("QWJ: no direction", FailColor);
+        else if (block == QwjBlock.NoDirection) {
+            earlyPress = null;
+            Report(CoachVerdict.Missed, "Hold a direction when you press Jump near the wall.");
         }
-        else if (closedWindow is var (since, last, closed, reason) && (now - closed).Ms <= LateWindowMs) {
+        else if (closedWindow is var (since, last, closed, reason) && (now - closed).Milliseconds <= LateWindowMs) {
+            earlyPress = null;
             // Visible in the walljump debug rays, so not repeated.
             string shownReason = reason is QwjBlock.CenterRayMissed or QwjBlock.NonSliderWall
                 ? ""
                 : $", {Describe(reason)}";
-            HeroToast($"QWJ {now - last} late, window {closed - since}{shownReason}", FailColor);
+            Report(CoachVerdict.Missed, "Press Jump earlier, before leaving walljump reach.",
+                $"Jump {now - last} late, observed window {closed - since}{shownReason}");
+        }
+        else if (block is QwjBlock.TouchingNonSlider or QwjBlock.NonSliderWall or QwjBlock.WallTooShort or QwjBlock.DashingDown) {
+            earlyPress = null;
+            string correction = block == QwjBlock.DashingDown
+                ? "The downward dash is blocking the walljump queue."
+                : "This surface does not currently allow a queued walljump.";
+            Report(CoachVerdict.Observed, correction, Describe(block.Value));
         }
         else {
             // Reported later, once a wall comes in range or the early window runs out.
@@ -199,7 +217,13 @@ internal static class WallJumpDetector {
         contactSince = null;
         queued = null;
         earlyPress = null;
+        wallJumpedThisFrame = false;
+        inTryDoWallJumpFromMove = false;
+        ClaimedPress = false;
     }
+
+    private static void Report(CoachVerdict verdict, string correction, string? detail = null) =>
+        CoachFeedback.Report("walljump", "Queued walljump", verdict, correction, detail);
 
     // Why TryQueueWallJumpInterrupt would fail right now, or null if it would queue, following IsFacingNearWall's checks
     // to name the failing one. CanChainWallJumps is evaluated with the held direction: move_input is frozen while the
@@ -226,9 +250,9 @@ internal static class WallJumpDetector {
 
     private static string Describe(QwjBlock block) => block switch {
         QwjBlock.NoWalljump => "no walljump",
-        QwjBlock.TouchingNonSlider => "touching non-slider",
-        QwjBlock.CenterRayMissed => "center ray missed",
-        QwjBlock.NonSliderWall => "non-slider wall",
+        QwjBlock.TouchingNonSlider => "touching a surface that blocks wall sliding",
+        QwjBlock.CenterRayMissed => "wall out of reach",
+        QwjBlock.NonSliderWall => "wall does not allow sliding",
         QwjBlock.WallTooShort => "wall too short",
         QwjBlock.DashingDown => "dashing down",
         QwjBlock.NoDirection => "no direction",
@@ -238,6 +262,10 @@ internal static class WallJumpDetector {
     // How far beyond WALLJUMP_BROLLY_RAY_LENGTH the wall in front is, if within MaxTooFar.
     private static float? WallDistanceBeyondRange(HeroController hero) {
         float range = hero.WALLJUMP_BROLLY_RAY_LENGTH;
+        var direction = hero.cState.facingRight ? Vector2.right : Vector2.left;
+        if (!Helper.IsRayHittingNoTriggers(hero.transform.position, direction, range + MaxTooFar,
+                WallLayerMask, out var hit)) return null;
+        if (NonSlider.TryGetNonSlider(hit.collider, out var nonSlider) && nonSlider.IsActive) return null;
         for (float extra = TooFarStep; extra <= MaxTooFar; extra += TooFarStep) {
             if (hero.IsFacingNearWall(hero.cState.facingRight, range + extra, Color.green)) return extra;
         }
@@ -249,7 +277,6 @@ internal static class WallJumpDetector {
         input != null ? input.inputActions.MoveVector.Vector.x : 0f;
 }
 
-// ReSharper disable InconsistentNaming
 [HarmonyPatch]
 internal static class WallJumpPatches {
     [HarmonyPrefix]
@@ -277,11 +304,14 @@ internal static class WallJumpPatches {
     [HarmonyPatch(typeof(HeroController), nameof(HeroController.TryDoWallJumpFromMove))]
     private static void TryDoWallJumpFromMovePrefix() => WallJumpDetector.OnTryDoWallJumpFromMove(true);
 
-    [HarmonyPostfix]
+    // Harmonize 1.0.6 does not recognize HarmonyX finalizers.
+#pragma warning disable HARMONIZE004
+    [HarmonyFinalizer]
     [HarmonyPatch(typeof(HeroController), nameof(HeroController.TryDoWallJumpFromMove))]
-    private static void TryDoWallJumpFromMovePostfix() => WallJumpDetector.OnTryDoWallJumpFromMove(false);
+    private static void TryDoWallJumpFromMoveFinalizer() => WallJumpDetector.OnTryDoWallJumpFromMove(false);
+#pragma warning restore HARMONIZE004
 
-    [HarmonyPrefix]
+    [HarmonyPostfix]
     [HarmonyPatch(typeof(HeroController), nameof(HeroController.DoWallJump))]
     private static void DoWallJump(HeroController __instance) {
         try {

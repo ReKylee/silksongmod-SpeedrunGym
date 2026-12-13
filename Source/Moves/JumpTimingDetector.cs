@@ -1,137 +1,122 @@
 using System;
 using BepInEx.Configuration;
 using HarmonyLib;
-using SpeedrunGym.Source.WorldToasts;
-using UnityEngine;
-using FrameTime = SpeedrunGym.Source.Moves.PogoEndlagDetector.FrameTime;
-using FrameTimeDelta = SpeedrunGym.Source.Moves.PogoEndlagDetector.FrameTimeDelta;
-using Vector3 = UnityEngine.Vector3;
+using SpeedrunGym.Coaching;
 
 namespace SpeedrunGym.Source.Moves;
 
-// Two independent air-jump timing popups, each with its own toggle:
-//   Sprintjump Release — out of a dashjump (shuttlecock), the vertical velocity at the moment jump was
-//                        released (yvel ≈ 0 = released at the apex; − = still rising, + = already falling).
-//   Repress            — for any air jump, how long the repress took (release → re-press).
-// State resets on the ground or a dash, and a pending release is dropped if no repress arrives in time.
 internal static class JumpTimingDetector {
-    private const string Section = "Jump Timing";
-    private const float ResetMs = 250f; // drop a pending release if no repress arrives within this window
+    private const double RepressWindowMs = 250;
     internal static ConfigEntry<bool> repress = null!;
     internal static ConfigEntry<bool> sprintjumpRelease = null!;
 
-    private static readonly Color Color = new(0.4f, 1f, 0.4f);
-
-    private static bool prevPressed;
-    private static FrameTime? released; // when the button was let go, awaiting a repress
-    private static bool shuttlecockActive; // a dashjump is in flight; gates the release-yvel popup
+    private static ButtonTracker jumpButton;
+    private static CoachTime? releasedAt;
+    private static CoachInterval? pendingRepress;
+    private static bool sprintJumpActive;
+    private static bool wasRising;
+    private static CoachTime? apexAt;
+    private static (CoachTime At, float Velocity, CoachTime? Apex)? pendingRelease;
 
     internal static void BindConfig(ConfigFile config) {
-        repress = config.Bind(Section,
-            "Repress",
-            false,
-            "Report how long each air jump repress took (release → re-press) in a popup next to Hornet.");
-        sprintjumpRelease = config.Bind(Section,
-            "Sprintjump Release",
-            false,
-            "Out of a dashjump (shuttlecock), report the vertical velocity at the moment jump was released.");
+        repress = config.Bind("Coaching - Inputs", "Air jump repress", false,
+            "Coach how quickly Jump is released and pressed again in the air. Logical input resets are ignored.");
+        sprintjumpRelease = config.Bind("Coaching - Inputs", "Sprint jump height", false,
+            "Coach releasing Jump near the observed peak of a sprint jump when practicing full height.");
     }
 
-    // HeroController clears the jump input state on every jump (HeroJump → ClearJumpInputState), which
-    // drops IsPressed for one frame while the button is physically held. Resync so the re-registration
-    // reads as a fresh press, not a spurious release → repress. The real double-jump repress goes
-    // through DoDoubleJump (no clear) and is unaffected.
     internal static void OnInputCleared() {
-        released = null;
-        prevPressed = false;
+        jumpButton.IgnoreLogicalReset();
+        releasedAt = null;
+        pendingRepress = null;
     }
 
-    // A dashjump (shuttlecock) just started — arm the release-yvel popup for the upcoming release.
     internal static void OnShuttleCockJump() {
-        shuttlecockActive = true;
+        sprintJumpActive = true;
+        wasRising = true;
+        apexAt = null;
     }
 
-    internal static void LateUpdate() {
+    internal static void PreHeroUpdate(HeroController hero) {
         if (!repress.Value && !sprintjumpRelease.Value) return;
-
-        var input = InputHandler.SilentInstance;
-        if (input == null) return;
-
-        bool pressed = input.inputActions.Jump.IsPressed;
-
-        // Reset while grounded or dashing: only air represses matter, a ground release must not pair with
-        // a later press, and a jump out of a dash (shuttlecock → release → dash → jump) is not a repress.
-        var hero = HeroController.UnsafeInstance;
-        if (hero && (hero.cState.onGround || hero.cState.dashing)) {
-            released = null;
-            shuttlecockActive = false;
-            prevPressed = pressed;
+        var now = CoachTime.Now;
+        var edge = jumpButton.Observe(hero.inputHandler.inputActions.Jump.IsPressed);
+        if (hero.cState.onGround || hero.cState.dashing) {
+            releasedAt = null;
+            sprintJumpActive = false;
+            apexAt = null;
             return;
         }
 
-        var now = FrameTime.Now;
+        float velocity = hero.rb2d.linearVelocity.y;
+        if (sprintJumpActive && wasRising && velocity <= 0) apexAt ??= now;
+        wasRising = velocity > 0;
+        if (edge == ButtonEdge.Released) {
+            releasedAt = now;
+            if (sprintJumpActive && sprintjumpRelease.Value) pendingRelease = (now, velocity, apexAt);
+            sprintJumpActive = false;
+        } else if (edge == ButtonEdge.Pressed && releasedAt is { } release) {
+            var interval = now - release;
+            if (repress.Value && interval.Milliseconds <= RepressWindowMs) pendingRepress = interval;
+            releasedAt = null;
+        } else if (releasedAt is { } previous && (now - previous).Milliseconds > RepressWindowMs) {
+            releasedAt = null;
+        }
+    }
 
-        if (prevPressed && !pressed) {
-            released = now; // let go
-            // The release-yvel readout only makes sense out of a dashjump. Sign is flipped from Unity's
-            // rb.velocity.y convention on request: shown − = rising, + = falling.
-            if (shuttlecockActive) {
-                if (sprintjumpRelease.Value)
-                    HeroToast($"release yvel={-YVel(hero):+0.0;-0.0}", Color, 1.9f);
-                shuttlecockActive = false;
+    internal static void LateUpdate() {
+        if (pendingRelease is { } release) {
+            pendingRelease = null;
+            if (release.Velocity > 0) {
+                CoachFeedback.Report("sprint-height", "Sprint jump height", CoachVerdict.Almost,
+                    "Hold Jump longer for full height. Hornet was still rising when you released.",
+                    "Released before the observed peak");
+            } else if (release.Apex is { } apex) {
+                var delay = release.At - apex;
+                var verdict = CoachFeedback.DelayVerdict(delay);
+                CoachFeedback.Report("sprint-height", "Sprint jump height", verdict,
+                    verdict == CoachVerdict.Good ? "Jump released near the observed peak."
+                        : "Release Jump sooner if you want to act at the peak.",
+                    $"Released {CoachFeedback.FormatInterval(delay)} after the first falling sample");
+            } else {
+                CoachFeedback.Report("sprint-height", "Sprint jump height", CoachVerdict.Observed,
+                    "Jump released while falling.", "The peak was not observed");
             }
         }
-        else if (!prevPressed && pressed && released is { } r) {
-            var delta = now - r;
-            released = null;
-            if (repress.Value && delta.Ms <= ResetMs && !WallJumpDetector.ClaimedPress)
-                HeroToast($"repress +{Discount(delta)}", Color, 1.2f);
+        if (pendingRepress is { } repressDelay) {
+            pendingRepress = null;
+            if (WallJumpDetector.ClaimedPress) return;
+            var verdict = repressDelay.Frames <= 1 ? CoachVerdict.Good : CoachFeedback.DelayVerdict(repressDelay);
+            CoachFeedback.Report("jump-repress", "Air jump repress", verdict,
+                verdict == CoachVerdict.Good ? "Jump released and repressed promptly."
+                    : "Shorten the gap between releasing and repressing Jump.",
+                $"Jump was released for {CoachFeedback.FormatInterval(repressDelay)}");
         }
-        else if (released is { } stale && (now - stale).Ms > ResetMs) {
-            released = null; // repress window elapsed
-        }
-
-        prevPressed = pressed;
     }
 
-    private static float YVel(HeroController? hero) {
-        if (!hero) return 0f;
-        var rb = hero!.GetComponent<Rigidbody2D>();
-        return rb != null ? rb.linearVelocity.y : 0f;
-    }
-
-    // Drop the one mandatory release frame (you have to let go before you can re-press) without assuming
-    // any particular framerate: scale the elapsed time by the frames that remain after removing one.
-    private static FrameTimeDelta Discount(FrameTimeDelta delta) {
-        int frames = Math.Max(0, delta.Frames - 1);
-        float ms = delta.Frames > 0 ? delta.Ms * frames / delta.Frames : 0f;
-        return new() {
-            Frames = frames,
-            Ms = ms,
-        };
+    internal static void Reset() {
+        jumpButton = default;
+        releasedAt = apexAt = null;
+        pendingRelease = null;
+        pendingRepress = null;
+        sprintJumpActive = wasRising = false;
     }
 }
 
-// ReSharper disable InconsistentNaming
 [HarmonyPatch]
 internal static class JumpTimingPatches {
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(HeroController), nameof(HeroController.ClearJumpInputState))]
+    [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.ClearJumpInputState))]
     private static void ClearJumpInputState() {
-        try {
-            JumpTimingDetector.OnInputCleared();
-        } catch (Exception e) {
-            Log.Error(e);
-        }
+        try { JumpTimingDetector.OnInputCleared(); } catch (Exception e) { Log.Error(e); }
     }
 
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(HeroController), nameof(HeroController.OnShuttleCockJump))]
+    [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.ClearActionsInputState))]
+    private static void ClearActionsInputState() {
+        try { JumpTimingDetector.OnInputCleared(); } catch (Exception e) { Log.Error(e); }
+    }
+
+    [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.OnShuttleCockJump))]
     private static void OnShuttleCockJump() {
-        try {
-            JumpTimingDetector.OnShuttleCockJump();
-        } catch (Exception e) {
-            Log.Error(e);
-        }
+        try { JumpTimingDetector.OnShuttleCockJump(); } catch (Exception e) { Log.Error(e); }
     }
 }
