@@ -12,10 +12,18 @@ internal static class StepJumpDetector {
         AwaitingRepress,
     }
 
+    private enum ToastMode {
+        EveryJump,
+        OnlyStepjump,
+        WarnNonStepjump,
+    }
+
     private const string Section = "Step Jump";
     internal static ConfigEntry<bool> enabled = null!;
+    private static ConfigEntry<ToastMode> toastMode = null!;
 
-    private static readonly Color color = new(0.4f, 1f, 0.4f);
+    private static readonly Color GoodColor = new(0.4f, 1f, 0.4f);
+    private static readonly Color FailColor = new(1f, 0.3f, 0.4f);
 
     private static StepjumpPhase phase;
     private static bool repressed;
@@ -24,6 +32,7 @@ internal static class StepJumpDetector {
 
     internal static void BindConfig(ConfigFile config) {
         enabled = config.Bind(Section, "Enabled", false, "Show step jump height popups");
+        toastMode = config.Bind(Section, "Show", ToastMode.OnlyStepjump, "Show the popup on every jump, only on step jumps, or a warning on jumps that aren't step jumps");
     }
 
     internal static void OnHeroJumped() {
@@ -45,8 +54,22 @@ internal static class StepJumpDetector {
     private static void Report() {
         const float baseHeight = 5.483998f;
         var extraHeight = peakHeight - startHeight - baseHeight;
+        bool stepjump = Mathf.Round(extraHeight * 1000) > 0;
+        var message = $"extra height={extraHeight:F3}{(repressed ? " repress" : "")}";
 
-        HeroToast($"extra height={extraHeight:F3}{(repressed ? " repress" : "")}", color);
+        switch (toastMode.Value) {
+            case ToastMode.EveryJump:
+                HeroToast(message, GoodColor);
+                break;
+            case ToastMode.OnlyStepjump:
+                if (stepjump) HeroToast(message, GoodColor);
+                break;
+            case ToastMode.WarnNonStepjump:
+                if (!stepjump) HeroToast("no stepjump", FailColor);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(toastMode), toastMode.Value, null);
+        }
     }
 
     internal static void LateUpdate() {
