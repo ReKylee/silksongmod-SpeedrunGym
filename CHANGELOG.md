@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## _Unreleased_
+
+## 0.7.0
 
 - Reintroduce spawn/despawn training dummy keybinds in config
 - Prevent toasts from stacking on top of each other
