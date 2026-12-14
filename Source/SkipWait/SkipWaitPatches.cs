@@ -10,6 +10,8 @@ namespace SpeedrunGym.Source.SkipWait;
 
 [HarmonyPatch]
 internal static class SkipWaitPatches {
+    private static bool Prepare() => SkipWaitFeature.Enabled;
+
 #pragma warning disable HARMONIZE002 // each complete [HarmonyPatch] is patched as its own original; the analyzer assumes they merge into one
     [HarmonyPostfix]
     [HarmonyPatch(typeof(DialogueBox), nameof(DialogueBox.RunDialogue))]

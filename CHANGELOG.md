@@ -2,7 +2,6 @@
 
 ## Unreleased
 
-- Add "Skip Wait" keybind for skipping cutscenes, dialogue and any wait time (best effort)
 - Reintroduce spawn/despawn training dummy keybinds in config
 - Prevent toasts from stacking on top of each other
 - Add options for showing extra height from stepjumps

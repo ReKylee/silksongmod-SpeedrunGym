@@ -8,6 +8,9 @@ namespace SpeedrunGym.Source.SkipWait;
 
 /// Entry point of the skip feature, plus the session state that outlives a single request.
 internal static class SkipWaitFeature {
+    // not ready for release yet
+    internal static readonly bool Enabled = false;
+
     private const float HoldRepeatAfter = 0.1f;
 
     private static ConfigEntry<KeyboardShortcut> shortcut = null!;

@@ -37,7 +37,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         UnhittableTint.BindConfig(Config);
         StepJumpDetector.BindConfig(Config);
         trainingDummy.BindConfig(Config);
-        SkipWait.SkipWaitFeature.BindConfig(Config);
+        if (SkipWait.SkipWaitFeature.Enabled) SkipWait.SkipWaitFeature.BindConfig(Config);
 
         WorldToastManager.MaxAge = Config.Bind("Toasts",
             "Lifetime seconds",
@@ -98,7 +98,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
 
     private void Update() {
         try {
-            SkipWait.SkipWaitFeature.Update();
+            if (SkipWait.SkipWaitFeature.Enabled) SkipWait.SkipWaitFeature.Update();
         } catch (Exception e) {
             Log.Error("Error during Update", e);
         }
