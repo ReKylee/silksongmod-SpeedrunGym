@@ -71,6 +71,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         if (!DebugModInterop.Installed) return;
 
         DebugModInterop.RegisterSubmenu(() => "Speedrun Gym", GetGymMenu);
+        DebugModInterop.HookSavestateLoad();
     }
 
     /// created once and reused: DebugMod's palette history dedupes by item reference, so fresh instances per open would
@@ -130,6 +131,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
             worldToasts.Destroy();
             trainingDummy.Dispose();
             UnhittableTint.Dispose();
+            if (DebugModInterop.Installed) DebugModInterop.UnhookSavestateLoad();
         } catch (Exception e) {
             Log.Info($"Plugin {Name} ({Id}) failed to clean up: {e}");
         }
