@@ -117,6 +117,9 @@ internal class WorldToastManager {
         text.raycastTarget = false;
         text.horizontalOverflow = HorizontalWrapMode.Overflow;
 
+        // without this, the first stacking pass sees the RectTransform's default 100x100 size
+        LayoutRebuilder.ForceRebuildLayoutImmediate(go.GetComponent<RectTransform>());
+
         entries.Add(new(go, text, backdrop, Time.time, worldPos, resolvedColor, fade, moveUp));
         UpdatePosition(entries[^1]);
     }
@@ -151,35 +154,35 @@ internal class WorldToastManager {
             entries[i] = entry;
         }
 
-        StackClamped();
+        StackToasts();
     }
 
     // Clamped toasts all land on the same edge point; stack them by age, oldest at the edge (its anchor is furthest
     // off-screen), newer ones further in. A toast drifting into the stack rests on top of it, so it is already in place
-    // once it gets clamped instead of passing through and jumping.
-    private void StackClamped() {
+    // once it gets clamped instead of passing through and jumping. On-screen toasts that overlap stack upwards by age.
+    private void StackToasts() {
         float canvasCenterY = canvas.GetComponent<RectTransform>().rect.center.y;
-        var placed = new List<Rect>();
+        var placed = new List<(Rect Rect, bool Clamped)>();
         foreach (var entry in entries.OrderByDescending(e => e.Clamped).ThenBy(e => e.StartTime)) {
             var rt = entry.Go.GetComponent<RectTransform>();
             Vector2 pos = rt.localPosition;
             var size = rt.rect.size;
-            bool down = pos.y >= canvasCenterY;
+            bool upperHalf = pos.y >= canvasCenterY;
 
-            bool moved = false;
+            bool? down = null; // fixed at the first overlap, so the loop only moves one way
             bool overlapping = true;
             while (overlapping) {
                 overlapping = false;
-                foreach (var other in placed) {
+                foreach (var (other, otherClamped) in placed) {
                     if (!new Rect(pos - size / 2, size).Overlaps(other)) continue;
-                    pos.y = down ? other.yMin - StackGap - size.y / 2 : other.yMax + StackGap + size.y / 2;
-                    overlapping = moved = true;
+                    down ??= otherClamped && upperHalf;
+                    pos.y = down.Value ? other.yMin - StackGap - size.y / 2 : other.yMax + StackGap + size.y / 2;
+                    overlapping = true;
                 }
             }
 
-            if (!entry.Clamped && !moved) continue;
-            rt.localPosition = pos;
-            placed.Add(new(pos - size / 2, size));
+            if (down.HasValue) rt.localPosition = pos;
+            placed.Add((new(pos - size / 2, size), entry.Clamped));
         }
     }
 
