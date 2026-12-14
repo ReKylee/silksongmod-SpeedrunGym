@@ -35,6 +35,10 @@ internal static class StepJumpDetector {
         toastMode = config.Bind(Section, "Show", ToastMode.OnlyStepjump, "Show the popup on every jump, only on step jumps, or a warning on jumps that aren't step jumps");
     }
 
+    internal static void Reset() {
+        phase = StepjumpPhase.Idle;
+    }
+
     internal static void OnHeroJumped() {
         if (!enabled.Value) return;
 

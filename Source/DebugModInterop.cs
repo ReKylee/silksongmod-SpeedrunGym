@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using DebugMod.UI.CommandPalette;
-using SpeedrunGym.Source.WorldToasts;
 
 namespace SpeedrunGym.Source;
 
@@ -34,10 +33,10 @@ internal static class DebugModInterop {
 
     public static void UnhookSavestateLoad() => DebugMod.SaveStates.SaveState.BeforeLoad -= OnSavestateLoad;
 
-    // PreciseSavestates loads a same-scene savestate in place, without the scene transition that clears toasts
+    // PreciseSavestates loads a same-scene savestate in place, without a scene load
     private static void OnSavestateLoad(DebugMod.SaveStates.SaveState _) {
         try {
-            WorldToastManager.ClearAll();
+            SpeedrunGymPlugin.ResetMoveState();
         } catch (Exception e) {
             Log.Error(e);
         }

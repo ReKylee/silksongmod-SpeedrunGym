@@ -22,6 +22,10 @@ internal static class PogoEndlagDetector {
 
     private static CurrentDownspike? startedDownspike;
 
+    internal static void Reset() {
+        startedDownspike = null;
+    }
+
     internal static void BindConfig(ConfigFile config) {
         enabled = config.Bind(Section,
             "Enabled",

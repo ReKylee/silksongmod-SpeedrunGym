@@ -46,6 +46,12 @@ internal static class JumpTimingDetector {
         prevPressed = false;
     }
 
+    internal static void Reset() {
+        prevPressed = false;
+        released = null;
+        shuttlecockActive = false;
+    }
+
     // A dashjump (shuttlecock) just started — arm the release-yvel popup for the upcoming release.
     internal static void OnShuttleCockJump() {
         shuttlecockActive = true;

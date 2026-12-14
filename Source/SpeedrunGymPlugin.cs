@@ -142,14 +142,21 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     /// Single global scene-loaded listener; dispatches to features that need it.
     private static void OnSceneLoaded(Scene scene, LoadSceneMode loadMode) {
         try {
-            WorldToastManager.ClearAll();
+            ResetMoveState();
             ForceCrawPogo.OnSceneLoaded();
-            WallJumpDetector.Reset();
-            VaultDetector.Reset();
             UnhittableTint.OnSceneLoaded();
         } catch (Exception e) {
             Log.Error("Error during OnSceneLoaded", e);
         }
+    }
+
+    internal static void ResetMoveState() {
+        WorldToastManager.ClearAll();
+        PogoEndlagDetector.Reset();
+        WallJumpDetector.Reset();
+        JumpTimingDetector.Reset();
+        VaultDetector.Reset();
+        StepJumpDetector.Reset();
     }
 
     internal static new void StartCoroutine(IEnumerator coroutine) {
