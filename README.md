@@ -39,6 +39,19 @@ Two independently toggleable air-jump readouts, shown as popups next to Hornet.
   means you let go right at the peak, `-` = still gaining height, `+` = falling.
 - `Repress` - if you repress jump in order to get float, show how long the repress took
 
+## Step Jump
+
+Show how much higher a jump went compared to a regular one, e.g. `extra height=0.282 (repress)`.
+Without `repress` it's a lazyman stepjump.
+
+![step jump ui](https://raw.githubusercontent.com/jakobhellermann/silksongmod-SpeedrunGym/main/docs/step-jump.png)
+
+`Show`:
+
+- `EveryJump` - popup on every jump
+- `OnlyStepjump` - popup only on jumps with extra height
+- `WarnNonStepjump` - `no stepjump` popup on jumps without extra height
+
 ## Silk Waste
 
 Shows a `silk wasted` popup when a hit would have generated silk while your spool is already full.
