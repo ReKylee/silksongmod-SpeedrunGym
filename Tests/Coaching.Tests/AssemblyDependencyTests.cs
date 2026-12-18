@@ -1,5 +1,7 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
+using System.Reflection;
 using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
@@ -24,6 +26,24 @@ public sealed class AssemblyDependencyTests {
             Assert.False(metadata.GetString(owner.Namespace).Length == 0 && metadata.GetString(owner.Name) == "Downspike",
                 "The compiled mod must not bind Downspike.heroCtrl, which is absent in game version 1.1.33404.");
         }
+    }
+
+    [Fact]
+    public void SingleFileInstallIncludesJournalSheetAndCredits() {
+        string assemblyPath = Path.Combine(AppContext.BaseDirectory, "Compatibility", "SpeedrunGym.dll");
+        var assembly = Assembly.LoadFile(assemblyPath);
+        using var sheet = assembly.GetManifestResourceStream("SpeedrunGym.Journal.png");
+        using var notices = assembly.GetManifestResourceStream("SpeedrunGym.NOTICES.txt");
+        Assert.NotNull(sheet);
+        Assert.NotNull(notices);
+        Assert.True(notices.Length > 0);
+
+        // JournalArt reads a four by four grid of 64 px cells.
+        Span<byte> header = stackalloc byte[24];
+        sheet.ReadExactly(header);
+        Assert.True(header[..8].SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }));
+        Assert.Equal(256, BinaryPrimitives.ReadInt32BigEndian(header[16..]));
+        Assert.Equal(256, BinaryPrimitives.ReadInt32BigEndian(header[20..]));
     }
 
     [Fact]

@@ -14,6 +14,7 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
     private readonly List<CoachMetric> availableMetrics = [];
     private readonly Text[] outcomeCounts = new Text[4];
     private Font font = null!;
+    private JournalArt art = null!;
     private RectTransform contentRect = null!;
     private ScrollRect scroll = null!;
     private Action? navigationChanged;
@@ -54,12 +55,13 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
     private bool disposed;
     private float lastContentWidth;
 
-    internal static PerformanceView Create(RectTransform host, Font font, Action<Selectable, RectTransform> register,
+    internal static PerformanceView Create(RectTransform host, Font font, JournalArt art, Action<Selectable, RectTransform> register,
         Action? navigationChanged = null) {
         var root = Rect("Session performance", host);
         Stretch(root);
         var view = root.gameObject.AddComponent<PerformanceView>();
         view.font = font;
+        view.art = art;
         view.navigationChanged = navigationChanged;
         view.CreateScroll(root);
         view.BuildSelectors(register);
@@ -76,7 +78,7 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         Label(contentRect, "Technique", "Technique", 18, MenuPalette.Muted, 0, 0, 1, 24);
         selectorRow = Rect("Technique selection", contentRect);
         techniqueHost = Rect("Technique choice", selectorRow);
-        techniqueChoice = PracticeDropdown.Create(techniqueHost, font);
+        techniqueChoice = PracticeDropdown.Create(techniqueHost, font, art);
         register(techniqueChoice, techniqueHost);
         var names = new List<Dropdown.OptionData>(TechniqueCatalog.All.Count);
         foreach (var technique in TechniqueCatalog.All) names.Add(new Dropdown.OptionData(technique.Name));
@@ -116,7 +118,7 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         Divider(timingSection);
         Heading(timingSection, "Timing", 20f);
         metricHost = Rect("Input phase", timingSection);
-        metricChoice = PracticeDropdown.Create(metricHost, font);
+        metricChoice = PracticeDropdown.Create(metricHost, font, art);
         register(metricChoice, metricHost);
         metricChoice.onValueChanged.AddListener(_ => RefreshCharts());
 
@@ -149,9 +151,10 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         handleArea.offsetMin = new Vector2(8f, 0f);
         handleArea.offsetMax = new Vector2(-8f, 0f);
         var handle = Rect("Handle", handleArea);
-        handle.sizeDelta = new Vector2(14, 28);
+        handle.sizeDelta = new Vector2(26, 28);
         var handleImage = Image(handle, Color.white);
         handleImage.raycastTarget = true;
+        art.StyleHandle(handleImage);
         marginSlider = sliderRect.gameObject.AddComponent<Slider>();
         marginSlider.minValue = 0;
         marginSlider.maxValue = 250;
@@ -489,7 +492,7 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
 
     private Button Button(RectTransform parent, string title, Action<Selectable, RectTransform> register) {
         var rect = Rect(title, parent);
-        var background = Image(rect, Color.white);
+        var background = JournalArt.Frame(Image(rect, Color.white), art.Button);
         background.raycastTarget = true;
         var label = Label(rect, "Label", title, 18, MenuPalette.Text, 0, 0, 1, 44);
         label.alignment = TextAnchor.MiddleCenter;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.1
+
+- Use the game's menu ornaments, font, cursor and slider handle when available.
+- Show inventory and tool artwork above technique instructions.
+- Replace selection underlines with side markers. A separate check shows which drills are being coached.
+- Add icons to search, clear, guide and video controls. Frame the menu, feedback cards and speedometer.
+- Include control artwork and fallbacks in the DLL so the menu works before loading a save.
+
 ## 0.11.0
 
 - Switch coaching directly in the list. Each drill shows its bound inputs in order, with separate rows for variations and an inline timing margin.

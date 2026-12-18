@@ -8,7 +8,9 @@ This fork extends [Jakob Hellermann's SpeedrunGym](https://github.com/jakobhelle
 
 Install [BepInEx for Silksong](https://thunderstore.io/c/hollow-knight-silksong/p/BepInEx/BepInExPack_Silksong/) and [AssetHelper](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/), then place `SpeedrunGym.dll` in a folder under `BepInEx/plugins`.
 
-Replace an existing SpeedrunGym DLL when upgrading. Keep only one copy installed: the fork retains the original plugin ID.
+Keep one copy of `SpeedrunGym.dll` installed. The fork uses the original plugin ID, so replace the previous DLL when upgrading.
+
+The journal uses Silksong's menu decorations, input symbols and inventory icons when available. Controls and fallback artwork are included in the DLL. See [artwork credits](https://github.com/ReKylee/silksongmod-SpeedrunGym/blob/main/Assets/UI/NOTICES.txt) for sources and licenses.
 
 Press **F8** or choose **Speedrun Gym** in the upper left while paused. Change or clear the binding in **Shortcuts**. Upgrading replaces the old Left Ctrl + G binding with F8. Other custom bindings stay intact.
 
