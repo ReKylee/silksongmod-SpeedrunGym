@@ -30,7 +30,9 @@ Pogo dash coaching starts enabled. Other drills are opt-in so ordinary movement 
 | Feedback | Choose visible verdicts, feedback placement, the speedometer and timing details |
 | Shortcuts | Rebind the menu, dummy and wait-skipping actions |
 
-Check a technique in the **Coach** column to track it. Select its name to see the inputs. The header pauses all coaching while keeping your selections. Open **Performance** from a drill to review its latest attempt and history.
+Select a technique name to see its inputs. The framed row shows which drill you are reading. Check the **Coach** circle to track a drill without changing the open page.
+
+Choose **Enabled** to see just the drills you track. **All** restores the full list. Search works in either view and updates both counts. The header pauses all coaching while keeping your selections. Open **Performance** from a drill to review its latest attempt and history.
 
 Read each variation left to right. A plus means simultaneous inputs. Each step shows the current binding and action. **Guide** opens the source and **Watch** opens the demonstration in a browser when available. **Copy link** copies the guide address.
 

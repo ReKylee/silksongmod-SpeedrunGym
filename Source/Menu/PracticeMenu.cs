@@ -245,12 +245,11 @@ internal sealed partial class PracticeMenu : IDisposable {
             throw;
         }
         FitTabs();
-        art.Techniques.Load(RefreshEmblem);
+        art.Techniques.Load(RefreshTechniqueArt);
         Canvas.ForceUpdateCanvases();
-        RefreshTechniqueInputs();
         for (int i = 0; i < opened.Count; i++) opened[i]();
         if (selectedTab != null) LayoutRebuilder.ForceRebuildLayoutImmediate(selectedTab.Content);
-        RebuildNavigation();
+        RefreshPage();
         var initial = InitialSelection;
         if (EventSystem.current && initial) EventSystem.current.SetSelectedGameObject(initial);
     }
@@ -346,13 +345,17 @@ internal sealed partial class PracticeMenu : IDisposable {
         tab.Button.colors = ButtonColors(MenuPalette.Accent);
         tab.SelectionMark.SetActive(true);
         tab.Content.gameObject.SetActive(true);
-        RefreshTechniqueInputs();
         scroll.content = tab.Content;
         scroll.StopMovement();
         LayoutRebuilder.ForceRebuildLayoutImmediate(tab.Content);
         scroll.verticalNormalizedPosition = tab.ScrollPosition;
         lastSelection = tab.Button;
-        if (IsOpen) RebuildNavigation();
+        if (IsOpen) RefreshPage();
+    }
+
+    private void RefreshPage() {
+        if (selectedTab?.Techniques is { } page) RefreshTechniquePage(page);
+        else RebuildNavigation();
     }
 
     private void RebuildNavigation() {
@@ -457,16 +460,22 @@ internal sealed partial class PracticeMenu : IDisposable {
             if (tabs[i].Techniques is { } page) LayoutTechniquePanes(page);
     }
 
-    private void CreateScrollbar(ScrollRect owner) {
+    private void CreateScrollbar(ScrollRect owner, bool slim = false) {
         var track = CreateRect("Scrollbar", (RectTransform)owner.transform);
         track.anchorMin = Vector2.right;
         track.anchorMax = Vector2.one;
-        track.offsetMin = new Vector2(-8f, 0f);
+        track.offsetMin = new Vector2(slim ? -ListGutter : -8f, 0f);
         track.offsetMax = Vector2.zero;
-        AddImage(track, MenuPalette.Control, true);
+        AddImage(track, slim ? Color.clear : MenuPalette.Control, true);
         var handle = CreateRect("Handle", track);
         Stretch(handle);
-        var graphic = AddImage(handle, MenuPalette.Accent, true);
+        var thumb = handle;
+        if (slim) {
+            // Keep the full gutter draggable while the visible thumb is only four pixels wide.
+            thumb = CreateRect("Thumb", handle);
+            Stretch(thumb, 6, 0, 6);
+        }
+        var graphic = AddImage(thumb, MenuPalette.Accent, true);
         var bar = track.gameObject.AddComponent<Scrollbar>();
         bar.direction = Scrollbar.Direction.BottomToTop;
         bar.handleRect = handle;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.3
+
+- Browse techniques by illustrated group. The highlighted name opens the instructions and the check controls coaching.
+- Switch between All and Enabled. Both counts follow the search, and the clear button appears inside the field as you type.
+- Let longer names wrap at the same text size. Keep keyboard focus on a nearby check when removing drills from Enabled.
+
 ## 0.11.2
 
 - Keep the last attack opening when a slash consumes it in the same frame. Show dash to swing time separately from input delay.

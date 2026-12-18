@@ -3,55 +3,23 @@ using System.Collections.Generic;
 using BepInEx.Configuration;
 using SpeedrunGym.Coaching;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace SpeedrunGym.Source.Menu;
 
 internal sealed partial class PracticeMenu {
-    private const int LabelInset = 34;
-    private const int ListGutter = 16;
-    private const int CoachWidth = 60;
-    private const int CoachInset = ListGutter + 4 + CoachWidth / 2;
-    private const int LabelRight = CoachWidth + 34;
-
     private PerformanceView? performance;
     private Tab? resultsTab;
 
-    private sealed class TechniquePage {
-        internal readonly Tab Tab;
-        internal readonly ScrollRect Selector;
-        internal readonly ScrollRect Detail;
-        internal readonly RectTransform SelectorRect;
-        internal readonly RectTransform DetailRect;
-        internal readonly InputField Search;
-        internal readonly Button ClearSearch;
-        internal readonly Text Empty;
-        internal readonly List<TechniqueCard> Cards = [];
-        internal readonly List<(string Name, GameObject Heading)> Groups = [];
-        internal TechniqueCard? Selected;
-        internal float DetailWidth;
-
-        internal TechniquePage(Tab tab, RectTransform selectorRoot, ScrollRect list, ScrollRect detail,
-            InputField search, Button clearSearch, Text empty) {
-            Tab = tab;
-            SelectorRect = selectorRoot;
-            Selector = list;
-            Detail = detail;
-            DetailRect = (RectTransform)detail.transform;
-            Search = search;
-            ClearSearch = clearSearch;
-            Empty = empty;
-        }
-    }
-
     private sealed class TechniqueCard {
         internal readonly TechniqueDefinition Definition;
+        internal readonly RectTransform Row;
         internal readonly Button Button;
         internal readonly Text Label;
         internal readonly GameObject SelectionMark;
         internal readonly RectTransform Content;
         internal readonly Button Switch;
+        internal readonly PracticeMenuFocus Focus;
         internal Image Emblem = null!;
         internal InputStrip? Glyphs;
         internal ResultCard LastResult = null!;
@@ -59,14 +27,16 @@ internal sealed partial class PracticeMenu {
         internal Text? NeedleTrace;
         internal float ScrollPosition = 1f;
 
-        internal TechniqueCard(TechniqueDefinition definition, Button button, Text label,
+        internal TechniqueCard(TechniqueDefinition definition, RectTransform row, Button button, Text label,
             GameObject selectionMark, RectTransform content, Button toggle) {
             Definition = definition;
+            Row = row;
             Button = button;
             Label = label;
             SelectionMark = selectionMark;
             Content = content;
             Switch = toggle;
+            Focus = button.GetComponent<PracticeMenuFocus>();
         }
     }
 
@@ -91,171 +61,6 @@ internal sealed partial class PracticeMenu {
             ?? throw new ArgumentException("The performance view must belong to a menu tab.", nameof(performance));
         this.performance = performance;
         resultsTab = tab;
-    }
-
-    internal void AddTechniqueCategory(string title, TechniqueCategory category) {
-        var content = AddTab(title);
-        var tab = tabs[tabs.Count - 1];
-        var body = CreateFittedBody(content, title);
-        var listRoot = CreateRect("Technique browser", body);
-        listRoot.anchorMin = Vector2.zero;
-        listRoot.anchorMax = Vector2.up;
-        listRoot.offsetMin = Vector2.zero;
-        listRoot.offsetMax = new Vector2(264f, 0f);
-        var search = CreateTechniqueSearch(listRoot, out var clearSearch);
-        var list = CreateScrollPane(listRoot, "Techniques", false);
-        var legend = CreateText("List labels", listRoot, "Technique", 17, MenuPalette.Muted);
-        SetHeaderRect(legend.rectTransform, 56, 26, LabelRight);
-        legend.rectTransform.offsetMin = new Vector2(LabelInset, -82);
-        legend.alignment = TextAnchor.MiddleLeft;
-        var coach = CreateText("Coaching column", listRoot, "Coach", 17, MenuPalette.Accent);
-        coach.rectTransform.anchorMin = coach.rectTransform.anchorMax = Vector2.one;
-        coach.rectTransform.anchoredPosition = new Vector2(-CoachInset, -69);
-        coach.rectTransform.sizeDelta = new Vector2(CoachWidth, 26);
-        coach.alignment = TextAnchor.MiddleCenter;
-        Stretch((RectTransform)list.transform, top: 90f);
-        list.content = CreateVerticalContent(list.viewport, "Technique list", 6f);
-        var detail = CreateScrollPane(body, "Technique detail");
-        Stretch((RectTransform)detail.transform, 284f);
-        var empty = CreateText("No matches", detail.viewport,
-            "No matching techniques.\nTry a shorter search.", 20, MenuPalette.Muted);
-        Stretch(empty.rectTransform, 24f, 24f, 24f, 24f);
-        empty.alignment = TextAnchor.MiddleCenter;
-        empty.gameObject.SetActive(false);
-        var page = new TechniquePage(tab, listRoot, list, detail, search, clearSearch, empty);
-        tab.Techniques = page;
-        LayoutTechniquePanes(page);
-
-        var groups = new HashSet<string>(StringComparer.Ordinal);
-        for (int i = 0; i < TechniqueCatalog.All.Count; i++) {
-            var definition = TechniqueCatalog.All[i];
-            if (definition.Category != category || !groups.Add(definition.Group)) continue;
-            var group = CreateRect("Technique group", list.content);
-            group.gameObject.AddComponent<LayoutElement>().preferredHeight = 36;
-            var heading = CreateText("Heading", group, definition.Group, 18, MenuPalette.Text);
-            Stretch(heading.rectTransform, LabelInset, 0, LabelRight);
-            heading.fontStyle = FontStyle.Bold;
-            heading.alignment = TextAnchor.LowerLeft;
-            page.Groups.Add((definition.Group, group.gameObject));
-            for (int j = 0; j < TechniqueCatalog.All.Count; j++) {
-                var candidate = TechniqueCatalog.All[j];
-                if (candidate.Category == category && candidate.Group == definition.Group)
-                    AddTechniqueCard(page, candidate);
-            }
-        }
-        search.onValueChanged.AddListener(_ => FilterTechniques(page));
-        clearSearch.onClick.AddListener(() => {
-            search.text = "";
-            if (EventSystem.current) EventSystem.current.SetSelectedGameObject(search.gameObject);
-            search.ActivateInputField();
-        });
-        if (page.Cards.Count == 0) return;
-        var initial = page.Cards[0];
-        for (int i = 0; i < page.Cards.Count; i++) {
-            if (!page.Cards[i].Definition.Enabled.Value) continue;
-            initial = page.Cards[i];
-            break;
-        }
-        SelectTechnique(page, initial);
-    }
-
-    private InputField CreateTechniqueSearch(RectTransform parent, out Button clear) {
-        var root = CreateRect("Search techniques", parent);
-        root.anchorMin = Vector2.up;
-        root.anchorMax = Vector2.one;
-        root.offsetMin = new Vector2(0f, -44f);
-        root.offsetMax = new Vector2(-62f, 0f);
-        var background = JournalArt.Frame(AddImage(root, Color.white, true), art.Button);
-        Icon(root, "Search", art.Search, 24, 22);
-        var text = CreateText("Search text", root, "", 18, MenuPalette.Text);
-        Stretch(text.rectTransform, 40, 0, 10);
-        text.alignment = TextAnchor.MiddleLeft;
-        var placeholder = CreateText("Search hint", root, "Search techniques", 18, MenuPalette.Muted);
-        Stretch(placeholder.rectTransform, 40, 0, 10);
-        placeholder.alignment = TextAnchor.MiddleLeft;
-        var field = root.gameObject.AddComponent<InputField>();
-        field.targetGraphic = background;
-        field.textComponent = text;
-        field.placeholder = placeholder;
-        field.colors = ButtonColors();
-        field.characterLimit = 64;
-        field.lineType = InputField.LineType.SingleLine;
-        RegisterControl(field, root);
-        clear = CreateIconButton(parent, "Clear search", art.Close);
-        var clearRect = (RectTransform)clear.transform;
-        clearRect.anchorMin = clearRect.anchorMax = clearRect.pivot = Vector2.one;
-        clearRect.anchoredPosition = Vector2.zero;
-        clearRect.sizeDelta = new Vector2(56f, 44f);
-        clear.interactable = false;
-        RegisterControl(clear, clearRect);
-        return field;
-    }
-
-    private void FilterTechniques(TechniquePage page) {
-        string[] terms = page.Search.text.Split([' ', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries);
-        page.ClearSearch.interactable = page.Search.text.Length > 0;
-        TechniqueCard? first = null;
-        for (int i = 0; i < page.Cards.Count; i++) {
-            var card = page.Cards[i];
-            bool visible = true;
-            for (int j = 0; j < terms.Length; j++) {
-                string term = terms[j];
-                if (card.Definition.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0
-                    || card.Definition.OriginalName.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0
-                    || card.Definition.Group.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0
-                    || card.Definition.Description.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0) continue;
-                visible = false;
-                break;
-            }
-            card.Button.gameObject.SetActive(visible);
-            if (visible) first ??= card;
-        }
-        for (int i = 0; i < page.Groups.Count; i++) {
-            var group = page.Groups[i];
-            bool visible = false;
-            for (int j = 0; j < page.Cards.Count; j++) {
-                var card = page.Cards[j];
-                if (card.Definition.Group != group.Name || !card.Button.gameObject.activeSelf) continue;
-                visible = true;
-                break;
-            }
-            group.Heading.SetActive(visible);
-        }
-        if (page.Selected is not { } selected || !selected.Button.gameObject.activeSelf)
-            SelectTechnique(page, first);
-        page.Empty.gameObject.SetActive(first == null);
-        LayoutRebuilder.ForceRebuildLayoutImmediate(page.Selector.content);
-        page.Selector.verticalNormalizedPosition = 1f;
-        if (IsOpen) RebuildNavigation();
-    }
-
-    private void AddTechniqueCard(TechniquePage page, TechniqueDefinition definition) {
-        var button = CreateMenuItem(page.Selector.content, definition.Name, out var label);
-        var buttonRect = (RectTransform)button.transform;
-        button.gameObject.AddComponent<LayoutElement>().preferredHeight = 56;
-        label.alignment = TextAnchor.MiddleLeft;
-        Stretch(label.rectTransform, LabelInset, 0, LabelRight);
-        var selectionMark = CreateSelectionMark(label);
-        RegisterControl(button, buttonRect);
-        var rect = CreateRect("Coach " + definition.Name, buttonRect);
-        var toggle = CreateButtonBase(rect);
-        var indicator = Icon(rect, "Check", art.Empty, 32);
-        toggle.colors = ButtonColors(Color.clear);
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1, .5f);
-        rect.sizeDelta = new Vector2(CoachWidth, 48);
-        rect.anchoredPosition = new Vector2(-4, 0);
-        RegisterControl(toggle, buttonRect);
-        toggle.onClick.AddListener(() => definition.Enabled.Value = !definition.Enabled.Value);
-        Bind(definition.Enabled, enabled => {
-            indicator.sprite = enabled ? art.Checked : art.Empty;
-            indicator.color = enabled ? MenuPalette.Good : MenuPalette.Muted;
-        });
-
-        var detail = CreateVerticalContent(page.Detail.viewport, definition.Id, 14f);
-        detail.gameObject.SetActive(false);
-        var card = new TechniqueCard(definition, button, label, selectionMark, detail, toggle);
-        page.Cards.Add(card);
-        button.onClick.AddListener(() => SelectTechnique(page, card));
     }
 
     private void BuildDetail(TechniqueCard card) {
@@ -342,41 +147,26 @@ internal sealed partial class PracticeMenu {
             if (page.Selected is { } previous) {
                 previous.ScrollPosition = page.Detail.verticalNormalizedPosition;
                 previous.Content.gameObject.SetActive(false);
-                previous.Button.colors = ButtonColors(MenuPalette.Muted);
-                previous.Label.fontStyle = FontStyle.Normal;
-                previous.SelectionMark.SetActive(false);
+                StyleTechnique(previous, false);
             }
             page.Selected = card;
             page.Detail.content = card?.Content;
             page.Detail.StopMovement();
             if (card == null) return;
             if (card.Glyphs == null) BuildDetail(card);
-            card.Button.colors = ButtonColors(MenuPalette.Accent);
-            card.Label.fontStyle = FontStyle.Bold;
-            FitTechniqueCursors(page, card);
-            card.SelectionMark.SetActive(true);
+            StyleTechnique(card, true);
             card.Content.gameObject.SetActive(true);
         }
         if (card == null) return;
         RefreshTechniqueInputs(card);
         LayoutRebuilder.ForceRebuildLayoutImmediate(card.Content);
         page.Detail.verticalNormalizedPosition = card.ScrollPosition;
-        if (IsOpen && selectedTab == page.Tab) RebuildNavigation();
-    }
-
-    private void RefreshTechniqueInputs() {
-        if (selectedTab?.Techniques?.Selected is { } card) RefreshTechniqueInputs(card);
-    }
-
-    private void RefreshEmblem() {
-        if (IsOpen && selectedTab?.Techniques?.Selected is { } card)
-            card.Emblem.sprite = art.Techniques.Get(card.Definition) ?? art.Wings;
     }
 
     private void RefreshTechniqueInputs(TechniqueCard card) {
         if (card.Glyphs == null) return;
         if (IsOpen && selectedTab?.Techniques is { } page && page.Selected == card) {
-            RefreshEmblem();
+            card.Emblem.sprite = art.Techniques.Get(card.Definition) ?? art.Wings;
             RefreshLastAttempt(page, card);
         }
         for (int i = 0; i < card.Glyphs.Glyphs.Count; i++) {
@@ -488,91 +278,6 @@ internal sealed partial class PracticeMenu {
         }
     }
 
-    private void ConfigureTechniqueNavigation(TechniquePage page) {
-        focusOrder.Clear();
-        focusOrder.Add(coachingButton);
-        focusOrder.Add(closeButton);
-        for (int i = 0; i < tabs.Count; i++) focusOrder.Add(tabs[i].Button);
-        focusOrder.Add(page.Search);
-        if (page.ClearSearch.interactable) focusOrder.Add(page.ClearSearch);
-        TechniqueCard? firstVisible = null;
-        TechniqueCard? previousCard = null;
-        Selectable? firstDetail = null;
-        Selectable? previousDetail = null;
-        if (page.Selected is { } selected) {
-            for (int i = 0; i < pageControls.Count; i++) {
-                var control = pageControls[i];
-                if (!control.transform.IsChildOf(selected.Content)) continue;
-                firstDetail ??= control;
-                control.navigation = new Navigation {
-                    mode = Navigation.Mode.Explicit,
-                    selectOnUp = previousDetail ?? selected.Button,
-                    selectOnLeft = control is Slider ? null : selected.Button,
-                };
-                if (previousDetail) {
-                    var links = previousDetail!.navigation;
-                    links.selectOnDown = control;
-                    previousDetail.navigation = links;
-                }
-                previousDetail = control;
-            }
-        }
-        for (int i = 0; i < page.Cards.Count; i++) {
-            var card = page.Cards[i];
-            if (!card.Button.gameObject.activeSelf) continue;
-            firstVisible ??= card;
-            focusOrder.Add(card.Button);
-            focusOrder.Add(card.Switch);
-            card.Switch.navigation = new Navigation {
-                mode = Navigation.Mode.Explicit,
-                selectOnLeft = card.Button,
-                selectOnUp = previousCard?.Switch ?? (Selectable)page.Search,
-                selectOnRight = firstDetail,
-            };
-            card.Button.navigation = new Navigation {
-                mode = Navigation.Mode.Explicit,
-                selectOnUp = previousCard?.Button ?? (Selectable)page.Search,
-                selectOnLeft = page.Tab.Button,
-                selectOnRight = card.Switch,
-            };
-            if (previousCard != null) {
-                var links = previousCard.Button.navigation;
-                links.selectOnDown = card.Button;
-                previousCard.Button.navigation = links;
-                links = previousCard.Switch.navigation;
-                links.selectOnDown = card.Switch;
-                previousCard.Switch.navigation = links;
-            }
-            previousCard = card;
-        }
-        if (page.Selected is { } current) {
-            for (int i = 0; i < pageControls.Count; i++)
-                if (pageControls[i].transform.IsChildOf(current.Content)) focusOrder.Add(pageControls[i]);
-        }
-        page.Search.navigation = new Navigation {
-            mode = Navigation.Mode.Explicit,
-            selectOnUp = page.Tab.Button,
-            selectOnDown = firstVisible?.Button,
-            selectOnLeft = page.Tab.Button,
-            selectOnRight = page.ClearSearch.interactable ? page.ClearSearch : firstDetail,
-        };
-        page.ClearSearch.navigation = new Navigation {
-            mode = Navigation.Mode.Explicit,
-            selectOnUp = page.Tab.Button,
-            selectOnDown = firstVisible?.Button,
-            selectOnLeft = page.Search,
-            selectOnRight = firstDetail,
-        };
-        for (int i = 0; i < tabs.Count; i++) {
-            var links = tabs[i].Button.navigation;
-            links.selectOnDown = page.Search;
-            tabs[i].Button.navigation = links;
-        }
-        var closeLinks = closeButton.navigation;
-        closeLinks.selectOnDown = page.Search;
-        closeButton.navigation = closeLinks;
-    }
-
     private RectTransform CreateFittedBody(RectTransform parent, string name) {
         var body = CreateRect(name, parent);
         var size = body.gameObject.AddComponent<LayoutElement>();
@@ -587,20 +292,8 @@ internal sealed partial class PracticeMenu {
         page.SelectorRect.offsetMax = new Vector2(listWidth, 0f);
         page.DetailRect.offsetMin = new Vector2(listWidth + 18f, 0f);
         page.DetailWidth = contentWidth - page.DetailRect.offsetMin.x - 56f;
-        if (page.Selected is { } card) {
-            FitTechniqueCursors(page, card);
-            if (IsOpen && selectedTab == page.Tab) RefreshLastAttempt(page, card);
-        }
-    }
-
-    private static void FitTechniqueCursors(TechniquePage page, TechniqueCard card) {
-        var mark = (RectTransform)card.SelectionMark.transform;
-        float available = page.SelectorRect.sizeDelta.x - ListGutter - LabelInset - LabelRight;
-        mark.anchorMin = Vector2.zero;
-        mark.anchorMax = Vector2.up;
-        mark.pivot = new Vector2(0, .5f);
-        mark.sizeDelta = new Vector2(Mathf.Min(available, Mathf.Ceil(card.Label.preferredWidth)), 0);
-        mark.anchoredPosition = Vector2.zero;
+        if (IsOpen && selectedTab == page.Tab && page.Selected is { } card)
+            RefreshLastAttempt(page, card);
     }
 
     private ScrollRect CreateScrollPane(RectTransform parent, string name, bool surface = true) {
@@ -618,7 +311,7 @@ internal sealed partial class PracticeMenu {
         AddImage(viewport, Color.clear, true);
         viewport.gameObject.AddComponent<RectMask2D>();
         pane.viewport = viewport;
-        CreateScrollbar(pane);
+        CreateScrollbar(pane, slim: !surface);
         return pane;
     }
 

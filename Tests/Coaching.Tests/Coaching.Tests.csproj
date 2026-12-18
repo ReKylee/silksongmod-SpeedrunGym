@@ -24,6 +24,7 @@
         <Compile Include="../../Source/Coaching/NeedleResetAttempt.cs" Link="NeedleResetAttempt.cs"/>
         <Compile Include="../../Source/Coaching/SawtoothEvaluation.cs" Link="SawtoothEvaluation.cs"/>
         <Compile Include="../../Source/Menu/MenuInputState.cs" Link="MenuInputState.cs"/>
+        <Compile Include="../../Source/Menu/TechniqueFilter.cs" Link="TechniqueFilter.cs"/>
         <Compile Include="../../Source/Menu/TechniqueReference.cs" Link="TechniqueReference.cs"/>
         <Compile Include="../../Source/Speedometer/SpeedTracker.cs" Link="SpeedTracker.cs"/>
     </ItemGroup>
