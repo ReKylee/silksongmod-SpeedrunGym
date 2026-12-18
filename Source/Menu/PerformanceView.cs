@@ -297,12 +297,16 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
                 ? "The latest 40 attempts have no recorded timing for this input phase."
                 : "Timing will appear after a measured attempt.";
             string range = timingPlot.RangeMs.ToString("0.#", CultureInfo.InvariantCulture);
-            lateLabel.text = "Late\n+" + range + " ms";
-            earlyLabel.text = "Early\n-" + range + " ms";
-            timingSummary.text = hasTiming
-                ? $"{counts.InMargin} of {counts.Measured} measured timings are within your margin."
-                : "";
-            if (counts.Measured >= 3) {
+            bool elapsed = metric == CoachMetric.DashToSwing;
+            controlsChanged |= marginRow.gameObject.activeSelf == elapsed;
+            marginRow.gameObject.SetActive(!elapsed);
+            lateLabel.text = elapsed ? "Slower\n" + range + " ms" : "Late\n+" + range + " ms";
+            targetLabel.enabled = !elapsed;
+            earlyLabel.text = elapsed ? "Faster\n0 ms" : "Early\n-" + range + " ms";
+            timingSummary.text = !hasTiming ? "" : elapsed
+                ? $"Average dash to swing  {counts.AverageOffsetMs:0.#} ms"
+                : $"{counts.InMargin} of {counts.Measured} measured timings are within your margin.";
+            if (!elapsed && counts.Measured >= 3) {
                 double average = counts.AverageOffsetMs;
                 timingSummary.text += Math.Abs(average) <= margin
                     ? "\nAverage timing is within your margin."
@@ -418,6 +422,7 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         bool hasSummary = !string.IsNullOrEmpty(timingSummary.text);
         timingSummary.gameObject.SetActive(hasSummary);
         if (hasSummary) top += PlaceBody(timingSummary, top, width) + 18f;
+        if (!marginRow.gameObject.activeSelf) return top;
         Place(marginRow, 0, top, 1, 60);
         return top + 60f;
     }
@@ -472,6 +477,7 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
 
     private static string MetricName(CoachMetric metric) => metric switch {
         CoachMetric.FollowUp => "Follow-up input",
+        CoachMetric.DashToSwing => "Dash to swing",
         CoachMetric.HeightAlignment => "Landing alignment",
         CoachMetric.Coyote => "Ledge jump",
         _ => metric + " input",
@@ -612,7 +618,7 @@ internal sealed class PerformancePlot : MaskableGraphic {
         timingStart = Math.Max(0, history.Count - 40);
         timingEnd = history.Count;
         DisplayedMeasurements = 0;
-        RangeMs = Math.Max(50, margin * 3);
+        RangeMs = metric == CoachMetric.DashToSwing ? 50 : Math.Max(50, margin * 3);
         if (!IsOutcomeStrip) {
             for (int i = timingStart; i < timingEnd; i++) {
                 if (!history[i].TryGetMeasurement(metric, out var measured)) continue;
@@ -631,13 +637,16 @@ internal sealed class PerformancePlot : MaskableGraphic {
         if (IsOutcomeStrip) { DrawOutcomes(vertices, bounds); return; }
 
         if (DisplayedMeasurements == 0) return;
-        float middle = bounds.center.y;
-        float scale = (bounds.height / 2f - 10f) / (float)RangeMs;
-        float band = Mathf.Max(1f, margin * scale);
-        var bandColor = MenuPalette.Good;
-        bandColor.a = 0.16f;
-        Quad(vertices, bounds.xMin, middle - band, bounds.xMax, middle + band, bandColor);
-        Quad(vertices, bounds.xMin, middle - 0.5f, bounds.xMax, middle + 0.5f, MenuPalette.Accent);
+        bool elapsed = metric == CoachMetric.DashToSwing;
+        float zero = elapsed ? bounds.yMin + 10f : bounds.center.y;
+        float scale = (bounds.yMax - 10f - zero) / (float)RangeMs;
+        if (!elapsed) {
+            float band = Mathf.Max(1f, margin * scale);
+            var bandColor = MenuPalette.Good;
+            bandColor.a = 0.16f;
+            Quad(vertices, bounds.xMin, zero - band, bounds.xMax, zero + band, bandColor);
+            Quad(vertices, bounds.xMin, zero - 0.5f, bounds.xMax, zero + 0.5f, MenuPalette.Accent);
+        }
         Quad(vertices, bounds.xMin, bounds.yMin, bounds.xMax, bounds.yMin + 1f, MenuPalette.Border);
         Quad(vertices, bounds.xMin, bounds.yMax - 1f, bounds.xMax, bounds.yMax, MenuPalette.Border);
         int index = 0;
@@ -647,7 +656,7 @@ internal sealed class PerformancePlot : MaskableGraphic {
             if (!attempt.TryGetMeasurement(metric, out var measured)) continue;
             float x = bounds.xMin + 8f + (bounds.width - 16f)
                 * (DisplayedMeasurements == 1 ? 1f : (float)index / (DisplayedMeasurements - 1));
-            float y = middle + (float)measured.OffsetMs * scale;
+            float y = zero + (float)measured.OffsetMs * scale;
             var point = new Vector2(x, y);
             if (index > 0) Line(vertices, previous, point, MenuPalette.Muted);
             Quad(vertices, x - 4, y - 4, x + 4, y + 4, OutcomeColor(attempt.Verdict));

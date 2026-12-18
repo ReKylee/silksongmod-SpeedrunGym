@@ -2,7 +2,7 @@ using System;
 
 namespace SpeedrunGym.Coaching;
 
-internal enum CoachMetric { FollowUp, Attack, Dash, Jump, Direction, Release, Repress, HeightAlignment, Coyote, Circlet }
+internal enum CoachMetric { FollowUp, Attack, Dash, Jump, Direction, Release, Repress, HeightAlignment, Coyote, Circlet, DashToSwing }
 
 internal readonly struct CoachMeasurement {
     internal CoachMeasurement(CoachMetric metric, double offsetMs) {
@@ -13,7 +13,7 @@ internal readonly struct CoachMeasurement {
     internal CoachMetric Metric { get; }
     internal double OffsetMs { get; }
     internal bool IsFinite => !double.IsNaN(OffsetMs) && !double.IsInfinity(OffsetMs);
-    internal bool IsWithin(double marginMs) => IsFinite && Math.Abs(OffsetMs) <= Math.Max(0, marginMs);
+    internal bool IsWithin(double marginMs) => Metric != CoachMetric.DashToSwing && IsFinite && Math.Abs(OffsetMs) <= Math.Max(0, marginMs);
 }
 
 internal readonly struct CoachAttempt {

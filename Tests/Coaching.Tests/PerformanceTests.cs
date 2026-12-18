@@ -95,4 +95,22 @@ public sealed class PerformanceTests {
         Assert.Equal(0, history.Summarize(CoachMetric.Jump, 30).Measured);
         Assert.Equal(2, history.Count);
     }
+
+    [Fact]
+    public void ElapsedDashTimeAndInputLatenessAreSeparateMeasurements() {
+        var history = new AttemptHistory();
+        history.Record(new CoachAttempt(CoachVerdict.Good, "Reset", null,
+            new CoachMeasurement(CoachMetric.FollowUp, 10),
+            new CoachMeasurement(CoachMetric.DashToSwing, 100)));
+        history.Record(new CoachAttempt(CoachVerdict.Observed, "Reset", null,
+            new CoachMeasurement(CoachMetric.DashToSwing, 120)));
+
+        var followUp = history.Summarize(CoachMetric.FollowUp, 20);
+        var elapsed = history.Summarize(CoachMetric.DashToSwing, 250);
+        Assert.Equal(1, followUp.Measured);
+        Assert.Equal(1, followUp.InMargin);
+        Assert.Equal(2, elapsed.Measured);
+        Assert.Equal(110, elapsed.AverageOffsetMs);
+        Assert.Equal(0, elapsed.InMargin);
+    }
 }

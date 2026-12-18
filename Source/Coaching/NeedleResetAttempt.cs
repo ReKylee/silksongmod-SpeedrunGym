@@ -6,13 +6,15 @@ internal struct NeedleResetAttempt {
     internal bool DashObserved { get; private set; }
     internal bool ResetConfirmed { get; private set; }
     internal bool AttackRequested;
-    internal bool WaitingForAttack => DashObserved || ResetConfirmed;
+    internal readonly bool WaitingForAttack => DashObserved || ResetConfirmed;
     internal bool DashWasAirborne { get; private set; }
     internal bool RequestedOnGround { get; private set; }
     internal bool AirDashWasSpent { get; private set; }
     internal bool RecoveryAlreadyEnded { get; private set; }
     internal CoachTime StartedAt { get; private set; }
-    internal ActionWindow AttackWindow;
+    private ActionWindow attackWindow;
+    private CoachTime? readyAt;
+    private CoachInterval? readyDelay;
     internal double RecoveryRemovedMs { get; private set; }
 
     private CoachTime? lastAttack;
@@ -30,6 +32,22 @@ internal struct NeedleResetAttempt {
     internal readonly bool BeatRecovery(CoachTime swing) =>
         DashObserved && swing.Seconds >= StartedAt.Seconds && swing.Seconds < recoveryUntil;
 
+    // The slash can consume eligibility before its notification reaches us. Keep
+    // the last positive sample only for that frame, never across a closed window.
+    internal void ObserveAvailability(CoachTime now, bool available, bool? queued = null) {
+        if (!WaitingForAttack) return;
+        if (queued is { } buffered) attackWindow.Observe(now, available, buffered);
+        else attackWindow.ObserveAvailability(now, available);
+        if (!available) return;
+        readyAt = now;
+        readyDelay = attackWindow.Complete(now);
+    }
+
+    internal readonly CoachInterval? FollowUpDelay(CoachTime swing) =>
+        attackWindow.Complete(swing) ?? (readyAt?.Frame == swing.Frame ? readyDelay : null);
+
+    internal readonly CoachInterval? DashToSwing(CoachTime swing) =>
+        WaitingForAttack && swing.Seconds >= StartedAt.Seconds ? swing - StartedAt : null;
 
     internal void ObserveAttack(CoachTime now) {
         this = default;
@@ -53,8 +71,8 @@ internal struct NeedleResetAttempt {
         DashWasAirborne = airborne;
         RecoveryAlreadyEnded = recoveryUntil > 0 && recoveryUntil <= now.Seconds && !ResetConfirmed;
         AttackRequested |= attackQueued;
-        if (!ResetConfirmed) AttackWindow.Begin(now, attackAvailable);
-        else AttackWindow.ObserveAvailability(now, attackAvailable);
+        if (!ResetConfirmed) attackWindow.Begin(now, false);
+        ObserveAvailability(now, attackAvailable, attackQueued);
         return true;
     }
 
@@ -63,8 +81,9 @@ internal struct NeedleResetAttempt {
         Start(now);
         if (!WaitingForAttack) {
             StartedAt = now;
-            AttackWindow.Begin(now, false);
+            attackWindow.Begin(now, false);
         }
+        SampleRecovery(now, before);
         ResetConfirmed = true;
         RecoveryAlreadyEnded = false;
         RecoveryRemovedMs = System.Math.Max(RecoveryRemovedMs, (before - System.Math.Max(0, after)) * 1000d);

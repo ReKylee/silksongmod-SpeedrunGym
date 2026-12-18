@@ -38,8 +38,6 @@ internal static class TechniqueCoach {
     private static CoachTime? jumpQueuedAt;
     private static CoachTime? landedAt;
     private static bool groundJumpRequested;
-    private static CoachTime? pendingAttackAt;
-    private static CoachInterval? pendingAttackDelay;
     private static CoachInterval? pendingPogoAttackDelay;
     private static CoachInterval? pendingPogoDashDelay;
     private static CoachInterval? pendingJumpDashDelay;
@@ -153,7 +151,7 @@ internal static class TechniqueCoach {
         if (NeedleDashResets.Value && (dashPressedThisFrame || hero.dashQueuing))
             needle.RequestDash(now, AttemptTimeoutMs, grounded, hero.airDashed);
         if (needle.WaitingForAttack) {
-            needle.AttackWindow.Observe(now, hero.CanAttack(), hero.attackQueuing);
+            needle.ObserveAvailability(now, hero.CanAttack(), hero.attackQueuing);
             if (attackPressedThisFrame || hero.attackQueuing) needle.AttackRequested = true;
         }
         if (step.Active) ObserveStepJump(hero, now, jumpEdge);
@@ -167,6 +165,7 @@ internal static class TechniqueCoach {
         var now = CoachTime.Now;
 
         ObserveNeedleState(hero, now);
+        if (needle.WaitingForAttack) needle.ObserveAvailability(now, hero.CanAttack(), hero.attackQueuing);
         // Sprint may resume through its FSM without another HeroDash call.
         bool sprinting = hero.cState.isSprinting;
         if (pogo.Attacked && sprinting && !wasSprinting && !hero.cState.downSpiking
@@ -193,7 +192,7 @@ internal static class TechniqueCoach {
             jumpDash = default;
         }
         if (needle.Active && (now - needle.StartedAt).Milliseconds > AttemptTimeoutMs) {
-            ReportNeedleAttempt(followUpExecuted: false, delay: null);
+            ReportNeedleAttempt(null);
             needle = default;
         }
         if (coyote.MissedPressAt is { } pressed && !hero.jumpQueuing && !hero.queuedWallJumpInterrupt) {
@@ -329,7 +328,7 @@ internal static class TechniqueCoach {
         if (dashing && !wasDashing)
             StartNeedleDash(hero, now, state.airDashing || !state.onGround, hero.attack_cooldown);
         if (attacking && !wasSlashing && !needle.AlreadyCounted(now))
-            ObserveSwing(now, null);
+            ObserveSwing(now);
         wasDashing = dashing;
         wasSlashing = attacking;
         if (!dashing) needle.SampleRecovery(now, hero.attack_cooldown);
@@ -354,10 +353,10 @@ internal static class TechniqueCoach {
         AdvancedTechniqueDetector.OnDash(hero);
     }
 
-    private static void ObserveSwing(CoachTime now, CoachInterval? delay) {
+    private static void ObserveSwing(CoachTime now) {
         if (needle.AlreadyCounted(now)) return;
         if (needle.Active && (now - needle.StartedAt).Milliseconds <= AttemptTimeoutMs) {
-            ReportNeedleAttempt(true, delay ?? needle.AttackWindow.Complete(now), needle.BeatRecovery(now));
+            ReportNeedleAttempt(now);
         } else {
             NeedleTrace = "Swing   /   Waiting for a dash";
         }
@@ -371,15 +370,15 @@ internal static class TechniqueCoach {
         if (lastSwingFrame == now.Frame) return;
         lastSwingFrame = now.Frame;
         if (NeedleDashResets.Value)
-            ObserveSwing(now, pendingAttackAt?.Frame == now.Frame ? pendingAttackDelay : null);
+            ObserveSwing(now);
         AdvancedTechniqueDetector.OnAttack(hero, direction, now);
     }
 
     internal static void BeforeAttack(HeroController hero) {
         if (!CanObserve(hero)) return;
-        pendingAttackAt = CoachTime.Now;
-        pendingAttackDelay = needle.WaitingForAttack ? needle.AttackWindow.Complete(pendingAttackAt.Value) : null;
-        AdvancedTechniqueDetector.BeforeAttack(hero, pendingAttackAt.Value);
+        var now = CoachTime.Now;
+        if (needle.WaitingForAttack) needle.ObserveAvailability(now, hero.CanAttack());
+        AdvancedTechniqueDetector.BeforeAttack(hero, now);
     }
 
     internal static void OnNeedleSlash(NailAttackBase slash) {
@@ -409,7 +408,7 @@ internal static class TechniqueCoach {
     internal static void OnAttackEligibility(HeroController hero, bool available) {
         if (!CanObserve(hero)) return;
         var now = CoachTime.Now;
-        if (needle.WaitingForAttack) needle.AttackWindow.ObserveAvailability(now, available);
+        if (needle.WaitingForAttack) needle.ObserveAvailability(now, available);
         AdvancedTechniqueDetector.OnAttackEligibility(now, available);
     }
 
@@ -438,44 +437,50 @@ internal static class TechniqueCoach {
         if (physicalAttackHeld is null) attackButton.IgnoreLogicalReset();
     }
 
-    private static void ReportNeedleAttempt(bool followUpExecuted, CoachInterval? delay, bool beatRecovery = false) {
-        NeedleTrace = !needle.WaitingForAttack ? "Swing   /   Dash input only"
-            : !followUpExecuted ? "Swing   /   Dash   /   No second swing"
-            : needle.ResetConfirmed ? "Swing   /   Dash   /   Swing     Cooldown shortened"
-            : beatRecovery ? "Swing   /   Dash   /   Swing     Before recovery ended"
-            : "Swing   /   Dash   /   Swing     Recovery unverified";
-        if (needle.ResetConfirmed || beatRecovery) {
-            if (followUpExecuted) {
-                CoachFeedback.ReportDelay("needle-reset", "Needle dash reset", delay,
-                    needle.ResetConfirmed ? "Reset confirmed" : "Attacked before recovery ended", "Attack sooner after the dash.");
-            } else {
-                CoachFeedback.Report("needle-reset", "Needle dash reset",
-                    needle.AttackRequested ? CoachVerdict.Missed : CoachVerdict.Almost,
-                    needle.AttackRequested ? "Repress Attack after the dash." : "Attack again after the dash.",
-                    $"Recovery reduced by {needle.RecoveryRemovedMs:0} ms");
-            }
-        } else if (needle.DashObserved) {
-            if (followUpExecuted && !needle.RecoveryAlreadyEnded) {
-                CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Observed,
-                    "Swing, dash and swing connected", "No measured recovery gain");
-            } else if (!needle.DashWasAirborne) {
-                CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Almost,
-                    "Jump before dashing.", "The dash started on the ground");
-            } else if (needle.RecoveryAlreadyEnded) {
-                CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Almost,
-                    "Dash sooner after the first attack.", "Needle recovery had already ended");
-            } else {
-                CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Observed,
-                    followUpExecuted ? "Attack and dash chained" : "Attack again after the dash.",
-                    "The native cooldown reset was not observed");
-            }
-        } else {
-            CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Missed,
+    private static void ReportNeedleAttempt(CoachTime? swing) {
+        const string id = "needle-reset";
+        const string name = "Needle dash reset";
+        if (!needle.WaitingForAttack) {
+            NeedleTrace = "Dash input only";
+            CoachFeedback.Report(id, name, CoachVerdict.Missed,
                 needle.RequestedOnGround ? "Jump before pressing Dash."
                     : needle.AirDashWasSpent ? "Land to refresh the air dash."
-                    : "Press Dash after the needle swing starts.",
-                "The dash input did not start an observed dash");
+                    : "Press Dash after the needle swing starts.");
+            return;
         }
+
+        if (swing is not { } executed || needle.DashToSwing(executed) is not { } interval) {
+            NeedleTrace = "Swing and dash registered";
+            bool grounded = needle.DashObserved && !needle.DashWasAirborne && !needle.ResetConfirmed;
+            CoachFeedback.Report(id, name, needle.AttackRequested ? CoachVerdict.Missed : CoachVerdict.Almost,
+                grounded ? "Jump before dashing." : needle.AttackRequested ? "Repress Attack after the dash." : "Attack again after the dash.",
+                needle.ResetConfirmed ? $"Recovery reduced by {needle.RecoveryRemovedMs:0} ms" : null,
+                compactMessage: grounded ? "Jump first" : "Attack again");
+            return;
+        }
+
+        var elapsed = new CoachMeasurement(CoachMetric.DashToSwing, interval.Milliseconds);
+        string timing = $"Dash to swing  {CoachFeedback.FormatInterval(interval)}";
+        bool beatRecovery = needle.BeatRecovery(executed);
+        bool confirmed = needle.ResetConfirmed || beatRecovery;
+        NeedleTrace = confirmed ? "Reset confirmed" : "Both swings registered";
+        if (confirmed && needle.FollowUpDelay(executed) is { } delay) {
+            var verdict = CoachFeedback.DelayVerdict(id, delay);
+            bool good = verdict == CoachVerdict.Good;
+            CoachFeedback.Report(id, name, verdict, good ? NeedleTrace : "Attack sooner after the dash.",
+                CoachFeedback.FormatDelay("Attack", delay) + "\n" + timing,
+                new CoachMeasurement(CoachMetric.FollowUp, delay.Milliseconds),
+                good ? "Reset" : "Attack sooner", elapsed);
+            return;
+        }
+
+        // A slash can bypass the normal attack gate. Its elapsed time is known,
+        // but treating that entire interval as input lateness would penalize the dash.
+        if (needle.ResetConfirmed) timing += $"\nRecovery reduced by {needle.RecoveryRemovedMs:0} ms";
+        bool lateDash = !confirmed && needle.RecoveryAlreadyEnded;
+        CoachFeedback.Report(id, name, beatRecovery ? CoachVerdict.Good : lateDash ? CoachVerdict.Almost : CoachVerdict.Observed,
+            beatRecovery ? "Swung before recovery ended" : lateDash ? "Dash sooner after the first attack." : NeedleTrace,
+            timing, elapsed, confirmed ? "Reset" : lateDash ? "Dash sooner" : "Both swings");
     }
 
     private static void CompletePogo(CoachTime now, CoachInterval? acceptedDelay = null) {
@@ -566,8 +571,6 @@ internal static class TechniqueCoach {
         wasGrounded = wasSprinting = groundJumpRequested = false;
         dashReleasedAt = jumpQueuedAt = landedAt = null;
         coyote = default;
-        pendingAttackAt = null;
-        pendingAttackDelay = null;
         pendingPogoAttackDelay = pendingPogoDashDelay = pendingJumpDashDelay = null;
         pogo = default;
         jumpDash = default;

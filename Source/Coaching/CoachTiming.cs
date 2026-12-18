@@ -58,7 +58,7 @@ internal struct ActionWindow {
         else openedAt = null;
     }
 
-    internal CoachInterval? Complete(CoachTime executedAt) {
+    internal readonly CoachInterval? Complete(CoachTime executedAt) {
         if (openedAt is not { } opened) return null;
         return ((queuedAt ?? executedAt) - opened).NonNegative;
     }

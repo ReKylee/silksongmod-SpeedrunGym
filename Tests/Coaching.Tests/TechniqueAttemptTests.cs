@@ -96,14 +96,14 @@ public sealed class TechniqueAttemptTests {
         attempt.ObserveAttack(new(10, 1));
 
         Assert.True(attempt.ObserveCooldownReset(new(12, 1.04), 1500, 0.25f, 0));
-        attempt.AttackWindow.Observe(new(13, 1.06), available: false, queued: true);
-        attempt.AttackWindow.ObserveAvailability(new(15, 1.1), available: true);
+        attempt.ObserveAvailability(new(13, 1.06), available: false, queued: true);
+        attempt.ObserveAvailability(new(15, 1.1), available: true);
 
         Assert.True(attempt.Active);
         Assert.True(attempt.WaitingForAttack);
         Assert.False(attempt.DashObserved);
         Assert.True(attempt.ResetConfirmed);
-        Assert.Equal(0, attempt.AttackWindow.Complete(new(15, 1.1))!.Value.Milliseconds);
+        Assert.Equal(0, attempt.FollowUpDelay(new(15, 1.1))!.Value.Milliseconds);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public sealed class TechniqueAttemptTests {
         attempt.ObserveAttack(new(10, 1));
         attempt.ObserveCooldownReset(new(12, 1.04), 1500, 0.25f, 0);
 
-        Assert.Null(attempt.AttackWindow.Complete(new(12, 1.04)));
+        Assert.Null(attempt.FollowUpDelay(new(12, 1.04)));
     }
 
     [Fact]
@@ -200,7 +200,7 @@ public sealed class TechniqueAttemptTests {
 
         Assert.False(attempt.BeginDash(new(20, 1.2), 1500, true, 0.25f, true, false));
         Assert.Equal(12, attempt.StartedAt.Frame);
-        Assert.Equal(160, attempt.AttackWindow.Complete(new(20, 1.2))!.Value.Milliseconds, 6);
+        Assert.Equal(160, attempt.FollowUpDelay(new(20, 1.2))!.Value.Milliseconds, 6);
     }
 
     [Fact]
@@ -277,5 +277,50 @@ public sealed class TechniqueAttemptTests {
         attempt.ObserveAttack(new(15, 1.15));
         Assert.False(attempt.BeatRecovery(new(16, 1.16)));
         Assert.False(attempt.Active);
+    }
+
+    [Fact]
+    public void SlashCanConsumeReadinessBeforeItsCallbackInTheSameFrame() {
+        var attempt = new NeedleResetAttempt();
+        attempt.ObserveAttack(new(10, 1));
+        attempt.BeginDash(new(12, 1.04), 1500, true, .25f, false, false);
+        attempt.ObserveAvailability(new(15, 1.10), true);
+        attempt.ObserveAvailability(new(16, 1.12), true);
+        attempt.ObserveAvailability(new(16, 1.12), false);
+
+        Assert.Equal(20, attempt.FollowUpDelay(new(16, 1.12))!.Value.Milliseconds, 6);
+        Assert.Null(attempt.FollowUpDelay(new(17, 1.14)));
+        Assert.Equal(80, attempt.DashToSwing(new(16, 1.12))!.Value.Milliseconds, 6);
+    }
+
+    [Fact]
+    public void QueuedFollowUpKeepsItsTimingWhenTheGameConsumesTheQueue() {
+        var attempt = new NeedleResetAttempt();
+        attempt.ObserveAttack(new(10, 1));
+        attempt.BeginDash(new(12, 1.04), 1500, true, .25f, false, true);
+        attempt.ObserveAvailability(new(15, 1.10), true);
+        attempt.ObserveAvailability(new(15, 1.10), false, false);
+
+        Assert.Equal(0, attempt.FollowUpDelay(new(15, 1.10))!.Value.Milliseconds);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FastResetAlwaysHasAnIntervalEvenWhenNoReadyFrameWasVisible(bool dashCallback) {
+        var attempt = new NeedleResetAttempt();
+        attempt.ObserveAttack(new(10, 1));
+        attempt.RequestDash(new(11, 1.02), 1500, false, false);
+        Assert.Null(attempt.DashToSwing(new(11, 1.02)));
+        attempt.ObserveCooldownReset(new(12, 1.04), 1500, .25f, 0);
+        if (dashCallback) attempt.BeginDash(new(12, 1.04), 1500, true, 0, false, false);
+        attempt.ObserveAvailability(new(20, 1.04), false);
+
+        var swing = new CoachTime(22, 1.075);
+        Assert.Null(attempt.FollowUpDelay(swing));
+        Assert.Equal(35, attempt.DashToSwing(swing)!.Value.Milliseconds, 6);
+        attempt.ObserveAttack(swing);
+        Assert.Null(attempt.DashToSwing(swing));
+        Assert.Null(attempt.FollowUpDelay(swing));
     }
 }
