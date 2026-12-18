@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1
+
+- Fix pogo execution on Silksong 1.1.33404 by removing a reference to the missing `Downspike.heroCtrl` field.
+
 ## 0.9.0
 
 - Separate movement, combat and input-timing drills into technique menus with current bindings and game button glyphs.
