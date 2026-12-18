@@ -1,0 +1,18 @@
+using UnityEngine;
+
+namespace SpeedrunGym.Source.Menu;
+
+internal static class MenuPalette {
+    internal static readonly Color Background = new(0.060f, 0.067f, 0.075f, 0.99f);
+    internal static readonly Color Surface = new(0.091f, 0.100f, 0.110f);
+    internal static readonly Color Control = new(0.145f, 0.157f, 0.173f);
+    internal static readonly Color Border = new(0.245f, 0.263f, 0.278f);
+    internal static readonly Color Text = new(0.953f, 0.925f, 0.875f);
+    internal static readonly Color Muted = new(0.710f, 0.725f, 0.725f);
+    internal static readonly Color Accent = new(0.894f, 0.776f, 0.604f);
+    internal static readonly Color Selected = new(0.235f, 0.216f, 0.184f);
+    internal static readonly Color Good = new(0.549f, 0.784f, 0.682f);
+    internal static readonly Color Almost = new(0.894f, 0.733f, 0.463f);
+    internal static readonly Color Missed = new(0.898f, 0.545f, 0.518f);
+    internal static readonly Color Observed = new(0.624f, 0.745f, 0.863f);
+}

@@ -24,5 +24,6 @@
         <Compile Include="../../Source/Coaching/NeedleResetAttempt.cs" Link="NeedleResetAttempt.cs"/>
         <Compile Include="../../Source/Coaching/SawtoothEvaluation.cs" Link="SawtoothEvaluation.cs"/>
         <Compile Include="../../Source/Menu/MenuInputState.cs" Link="MenuInputState.cs"/>
+        <Compile Include="../../Source/Menu/TechniqueReference.cs" Link="TechniqueReference.cs"/>
     </ItemGroup>
 </Project>

@@ -1,38 +1,70 @@
 namespace SpeedrunGym.Coaching;
 
-// Cooldown reset callbacks may run before or after the dash's own callback.
+// A native cooldown reset can arrive without a separate observed dash callback.
 internal struct NeedleResetAttempt {
     internal bool Active { get; private set; }
+    internal bool DashObserved { get; private set; }
     internal bool ResetConfirmed { get; private set; }
     internal bool AttackRequested;
-    internal CoachTime DashedAt { get; private set; }
+    internal bool WaitingForAttack => DashObserved || ResetConfirmed;
+    internal bool DashWasAirborne { get; private set; }
+    internal bool RequestedOnGround { get; private set; }
+    internal bool AirDashWasSpent { get; private set; }
+    internal bool RecoveryAlreadyEnded { get; private set; }
+    internal CoachTime StartedAt { get; private set; }
     internal ActionWindow AttackWindow;
     internal double RecoveryRemovedMs { get; private set; }
 
     private CoachTime? lastAttack;
-    private bool resetSinceAttack;
 
     internal void ObserveAttack(CoachTime now) {
         this = default;
         lastAttack = now;
     }
 
-    internal bool BeginDash(CoachTime now, double associationMs, bool attackAvailable, bool attackQueued) {
-        if (Active) return false;
-        if (lastAttack is not { } attacked || (now - attacked).Milliseconds is < 0
-            || (now - attacked).Milliseconds > associationMs) return false;
-        Active = true;
-        DashedAt = now;
-        ResetConfirmed = resetSinceAttack;
-        AttackRequested = attackQueued;
-        AttackWindow.Begin(now, attackAvailable);
+    internal void RequestDash(CoachTime now, double associationMs, bool grounded, bool airDashSpent) {
+        if (Active || !HasRecentAttack(now, associationMs)) return;
+        Start(now);
+        RequestedOnGround = grounded;
+        AirDashWasSpent = !grounded && airDashSpent;
+    }
+
+    internal bool BeginDash(CoachTime now, double associationMs, bool airborne, float cooldownBeforeDash,
+        bool attackAvailable, bool attackQueued) {
+        if (DashObserved || !HasRecentAttack(now, associationMs)) return false;
+        Start(now);
+        if (!WaitingForAttack) StartedAt = now;
+        DashObserved = true;
+        DashWasAirborne = airborne;
+        RecoveryAlreadyEnded = cooldownBeforeDash <= 0 && !ResetConfirmed;
+        AttackRequested |= attackQueued;
+        if (!ResetConfirmed) AttackWindow.Begin(now, attackAvailable);
+        else AttackWindow.ObserveAvailability(now, attackAvailable);
         return true;
     }
 
-    internal void ObserveCooldownReset(float before, float after) {
-        if (lastAttack is null || before <= 0 || after >= before) return;
-        resetSinceAttack = true;
-        RecoveryRemovedMs = System.Math.Max(RecoveryRemovedMs, (before - after) * 1000d);
-        if (Active) ResetConfirmed = true;
+    internal bool ObserveCooldownReset(CoachTime now, double associationMs, float before, float after) {
+        if (!HasRecentAttack(now, associationMs) || !(before > 0) || !(after < before)) return false;
+        Start(now);
+        if (!WaitingForAttack) {
+            StartedAt = now;
+            AttackWindow.Begin(now, false);
+        }
+        ResetConfirmed = true;
+        RecoveryAlreadyEnded = false;
+        RecoveryRemovedMs = System.Math.Max(RecoveryRemovedMs, (before - System.Math.Max(0, after)) * 1000d);
+        return true;
+    }
+
+    private void Start(CoachTime now) {
+        if (Active) return;
+        Active = true;
+        StartedAt = now;
+    }
+
+    private readonly bool HasRecentAttack(CoachTime now, double associationMs) {
+        if (lastAttack is not { } attacked) return false;
+        double elapsed = (now - attacked).Milliseconds;
+        return elapsed >= 0 && elapsed <= associationMs;
     }
 }

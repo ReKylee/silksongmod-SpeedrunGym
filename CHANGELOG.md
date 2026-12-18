@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0
+
+- Recognize needle dash resets directly from native cooldown changes and retain follow-ups across landing.
+- Explain unsuccessful reset attempts with specific jump, dash or attack corrections.
+- Group and search techniques, add direct practice and results actions, and keep coaching status visible.
+- Reorganize practice tools, feedback and shortcuts with labeled dropdowns and optional detail sections.
+- Clarify performance charts with named outcomes, timing targets and useful empty states.
+- Open live technique references through the registered browser without blocking the game, with a copy-link fallback.
+
 ## 0.9.1
 
 - Fix pogo execution on Silksong 1.1.33404 by removing a reference to the missing `Downspike.heroCtrl` field.

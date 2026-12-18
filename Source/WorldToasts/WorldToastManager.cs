@@ -1,4 +1,5 @@
 using SpeedrunGym.Coaching;
+using SpeedrunGym.Source.Menu;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -207,11 +208,11 @@ internal sealed class WorldToastManager {
     };
 
     private static Color VerdictColor(CoachVerdict verdict) => verdict switch {
-        CoachVerdict.Good => new(0.53f, 0.71f, 0.59f),
-        CoachVerdict.Almost => new(0.83f, 0.68f, 0.43f),
-        CoachVerdict.Missed => new(0.79f, 0.47f, 0.47f),
+        CoachVerdict.Good => MenuPalette.Good,
+        CoachVerdict.Almost => MenuPalette.Almost,
+        CoachVerdict.Missed => MenuPalette.Missed,
         CoachVerdict.Interrupted => new(0.69f, 0.64f, 0.75f),
-        _ => new(0.60f, 0.69f, 0.75f),
+        _ => MenuPalette.Observed,
     };
 
     private sealed class ToastView {
@@ -247,7 +248,9 @@ internal sealed class WorldToastManager {
             Opacity.blocksRaycasts = false;
 
             var backdrop = GameObject.AddComponent<Image>();
-            backdrop.color = new Color(0.055f, 0.067f, 0.071f, 0.94f);
+            var background = MenuPalette.Background;
+            background.a = 0.94f;
+            backdrop.color = background;
             backdrop.raycastTarget = false;
 
             var accentObject = new GameObject("VerdictAccent", typeof(RectTransform));
@@ -261,13 +264,13 @@ internal sealed class WorldToastManager {
             accent = accentObject.AddComponent<Image>();
             accent.raycastTarget = false;
 
-            title = CreateText("Technique", font, 18, new Color(0.94f, 0.93f, 0.87f), out titleRect);
+            title = CreateText("Technique", font, 18, MenuPalette.Text, out titleRect);
             title.fontStyle = FontStyle.Bold;
             verdict = CreateText("Verdict", font, 17, Color.white, out verdictRect);
             verdict.fontStyle = FontStyle.Bold;
             verdict.alignment = TextAnchor.UpperRight;
-            correction = CreateText("Correction", font, DefaultFontSize, new Color(0.91f, 0.91f, 0.87f), out correctionRect);
-            detail = CreateText("Timing", font, 16, new Color(0.70f, 0.75f, 0.73f), out detailRect);
+            correction = CreateText("Correction", font, DefaultFontSize, MenuPalette.Text, out correctionRect);
+            detail = CreateText("Timing", font, 16, MenuPalette.Muted, out detailRect);
             GameObject.SetActive(false);
         }
 

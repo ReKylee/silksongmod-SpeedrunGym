@@ -81,9 +81,9 @@ public sealed class TechniqueAttemptTests {
     public void NeedleResetAcceptsEitherNativeCallbackOrder(bool resetBeforeDash) {
         var attempt = new NeedleResetAttempt();
         attempt.ObserveAttack(new(10, 1));
-        if (resetBeforeDash) attempt.ObserveCooldownReset(0.25f, 0);
-        Assert.True(attempt.BeginDash(new(12, 1.04), 1500, false, false));
-        if (!resetBeforeDash) attempt.ObserveCooldownReset(0.25f, 0);
+        if (resetBeforeDash) attempt.ObserveCooldownReset(new(12, 1.04), 1500, 0.25f, 0);
+        Assert.True(attempt.BeginDash(new(12, 1.04), 1500, true, 0.25f, false, false));
+        if (!resetBeforeDash) attempt.ObserveCooldownReset(new(12, 1.04), 1500, 0.25f, 0);
 
         Assert.True(attempt.Active);
         Assert.True(attempt.ResetConfirmed);
@@ -91,12 +91,100 @@ public sealed class TechniqueAttemptTests {
     }
 
     [Fact]
+    public void NativeResetStartsTheAttemptWithoutASeparateDashCallback() {
+        var attempt = new NeedleResetAttempt();
+        attempt.ObserveAttack(new(10, 1));
+
+        Assert.True(attempt.ObserveCooldownReset(new(12, 1.04), 1500, 0.25f, 0));
+        attempt.AttackWindow.Observe(new(13, 1.06), available: false, queued: true);
+        attempt.AttackWindow.ObserveAvailability(new(15, 1.1), available: true);
+
+        Assert.True(attempt.Active);
+        Assert.True(attempt.WaitingForAttack);
+        Assert.False(attempt.DashObserved);
+        Assert.True(attempt.ResetConfirmed);
+        Assert.Equal(0, attempt.AttackWindow.Complete(new(15, 1.1))!.Value.Milliseconds);
+    }
+
+    [Fact]
+    public void ResetCallbackDoesNotInventAnImmediateAttackOpportunity() {
+        var attempt = new NeedleResetAttempt();
+        attempt.ObserveAttack(new(10, 1));
+        attempt.ObserveCooldownReset(new(12, 1.04), 1500, 0.25f, 0);
+
+        Assert.Null(attempt.AttackWindow.Complete(new(12, 1.04)));
+    }
+
+    [Fact]
+    public void DashInputWithoutAPrecedingNeedleDoesNotStartPracticeFeedback() {
+        var attempt = new NeedleResetAttempt();
+
+        attempt.RequestDash(new(12, 1.04), 1500, grounded: false, airDashSpent: false);
+
+        Assert.False(attempt.Active);
+        Assert.False(attempt.ObserveCooldownReset(new(12, 1.04), 1500, 0.25f, 0));
+    }
+
+    [Fact]
+    public void NativeRecoveryReductionUsesItsObservedAmount() {
+        var attempt = new NeedleResetAttempt();
+        attempt.ObserveAttack(new(10, 1));
+
+        Assert.True(attempt.ObserveCooldownReset(new(12, 1.04), 1500, 0.25f, 0.125f));
+
+        Assert.True(attempt.ResetConfirmed);
+        Assert.Equal(125, attempt.RecoveryRemovedMs, 6);
+    }
+
+    [Fact]
+    public void GroundedDashInputCanBecomeAnAirDashAfterTheShortJump() {
+        var attempt = new NeedleResetAttempt();
+        attempt.ObserveAttack(new(10, 1));
+        attempt.RequestDash(new(12, 1.04), 1500, grounded: true, airDashSpent: false);
+        attempt.ObserveCooldownReset(new(13, 1.06), 1500, 0.20f, 0);
+        attempt.BeginDash(new(13, 1.06), 1500, airborne: true, 0.20f, false, false);
+
+        Assert.True(attempt.DashWasAirborne);
+        Assert.True(attempt.ResetConfirmed);
+        Assert.Equal(13, attempt.StartedAt.Frame);
+    }
+
+    [Fact]
+    public void GroundDashAndAnAlreadySpentAirDashRetainDifferentCorrectionEvidence() {
+        var grounded = new NeedleResetAttempt();
+        grounded.ObserveAttack(new(10, 1));
+        grounded.RequestDash(new(12, 1.04), 1500, grounded: true, airDashSpent: false);
+
+        var airborne = new NeedleResetAttempt();
+        airborne.ObserveAttack(new(10, 1));
+        airborne.RequestDash(new(12, 1.04), 1500, grounded: false, airDashSpent: true);
+
+        Assert.True(grounded.Active);
+        Assert.True(grounded.RequestedOnGround);
+        Assert.False(grounded.WaitingForAttack);
+        Assert.True(airborne.Active);
+        Assert.True(airborne.AirDashWasSpent);
+        Assert.False(airborne.RequestedOnGround);
+    }
+
+    [Fact]
+    public void DashAfterRecoveryEndedKeepsEvidenceForTheTimingCorrection() {
+        var attempt = new NeedleResetAttempt();
+        attempt.ObserveAttack(new(10, 1));
+        attempt.BeginDash(new(30, 1.5), 1500, true, 0, false, false);
+
+        Assert.True(attempt.DashObserved);
+        Assert.True(attempt.RecoveryAlreadyEnded);
+        Assert.False(attempt.ResetConfirmed);
+    }
+
+    [Fact]
     public void ResetFromAnOlderNeedleAttackCannotConfirmTheNextCombo() {
         var attempt = new NeedleResetAttempt();
         attempt.ObserveAttack(new(10, 1));
-        attempt.ObserveCooldownReset(0.25f, 0);
+        attempt.ObserveCooldownReset(new(11, 1.02), 1500, 0.25f, 0);
         attempt.ObserveAttack(new(12, 1.04));
-        attempt.BeginDash(new(14, 1.08), 1500, false, false);
+        attempt.BeginDash(new(14, 1.08), 1500, true, 0.25f, false, false);
 
         Assert.False(attempt.ResetConfirmed);
         Assert.Equal(0, attempt.RecoveryRemovedMs);
@@ -106,11 +194,11 @@ public sealed class TechniqueAttemptTests {
     public void ASecondDashCannotRestartTheFollowUpTimingOfOneNeedleAttack() {
         var attempt = new NeedleResetAttempt();
         attempt.ObserveAttack(new(10, 1));
-        attempt.ObserveCooldownReset(0.25f, 0);
-        attempt.BeginDash(new(12, 1.04), 1500, true, false);
+        attempt.ObserveCooldownReset(new(12, 1.04), 1500, 0.25f, 0);
+        attempt.BeginDash(new(12, 1.04), 1500, true, 0.25f, true, false);
 
-        Assert.False(attempt.BeginDash(new(20, 1.2), 1500, true, false));
-        Assert.Equal(12, attempt.DashedAt.Frame);
+        Assert.False(attempt.BeginDash(new(20, 1.2), 1500, true, 0.25f, true, false));
+        Assert.Equal(12, attempt.StartedAt.Frame);
         Assert.Equal(160, attempt.AttackWindow.Complete(new(20, 1.2))!.Value.Milliseconds, 6);
     }
 
@@ -119,8 +207,24 @@ public sealed class TechniqueAttemptTests {
         var attempt = new NeedleResetAttempt();
         attempt.ObserveAttack(new(10, 1));
 
-        Assert.False(attempt.BeginDash(new(100, 3), 1500, true, false));
+        Assert.False(attempt.BeginDash(new(100, 3), 1500, true, 0.25f, true, false));
+        Assert.False(attempt.ObserveCooldownReset(new(100, 3), 1500, 0.25f, 0));
         Assert.False(attempt.Active);
+    }
+
+    [Fact]
+    public void FollowUpAttackAlsoArmsTheNextRepeatedReset() {
+        var attempt = new NeedleResetAttempt();
+        attempt.ObserveAttack(new(10, 1));
+        attempt.ObserveCooldownReset(new(12, 1.04), 1500, 0.25f, 0);
+        Assert.True(attempt.ResetConfirmed);
+
+        // The next needle attack completes this cycle and starts the next one.
+        attempt.ObserveAttack(new(15, 1.1));
+        Assert.False(attempt.Active);
+        Assert.False(attempt.ResetConfirmed);
+        Assert.True(attempt.ObserveCooldownReset(new(17, 1.14), 1500, 0.20f, 0));
+        Assert.Equal(200, attempt.RecoveryRemovedMs, 5);
     }
 
     [Theory]
@@ -129,8 +233,8 @@ public sealed class TechniqueAttemptTests {
     public void UnchangedOrIncreasedRecoveryIsNotACooldownReset(float before, float after) {
         var attempt = new NeedleResetAttempt();
         attempt.ObserveAttack(new(10, 1));
-        attempt.BeginDash(new(12, 1.04), 1500, false, false);
-        attempt.ObserveCooldownReset(before, after);
+        attempt.BeginDash(new(12, 1.04), 1500, true, 0.25f, false, false);
+        attempt.ObserveCooldownReset(new(12, 1.04), 1500, before, after);
 
         Assert.False(attempt.ResetConfirmed);
     }

@@ -1,6 +1,6 @@
 # Coaching targets
 
-The [community movement guide](https://github.com/Noslepivy/The-Silksong-Speedrunning-Mega-Thread/blob/main/content/tech/movement.md) and [combat guide](https://github.com/Noslepivy/The-Silksong-Speedrunning-Mega-Thread/blob/main/content/tech/combat.md) specify action order, buffering and observable results. Most drills have no published universal millisecond target. The coach measures against native action availability or a confirmed outcome.
+The [community movement guide](https://silksong-megathread.fyi/tech/movement/) and [combat guide](https://silksong-megathread.fyi/tech/combat/) specify action order, buffering and observable results. Most drills have no published universal millisecond target. The coach measures against native action availability or a confirmed outcome.
 
 The **target** and **practice margin** are separate. A zero-delay target means the first observed opportunity, including an accepted buffer. The margin allows a small additional delay for practice. It does not change the game or its input queues.
 
@@ -23,6 +23,8 @@ The **target** and **practice margin** are separate. A zero-delay target means t
 These initial margins correspond to roughly one or two frames at 60 Hz. They are coaching allowances chosen for practice, not numbers attributed to the community. Each is independently configurable. Actual frame readouts count rendered updates at the running frame rate.
 
 Native availability handles crest differences, equipment, recovery and accepted queues. The combat guide's rough needle cooldown table is useful context, but is not a reset timing target: dash deliberately shortens that cooldown. A fixed 420 ms Hunter interval would grade the wrong event.
+
+Needle resets follow both community sequences: Jump > Needle > Dash > Needle, and Needle > Short Jump > Dash > repeat. A measured native cooldown reduction starts the attempt even when a separate dash callback is unavailable. Landing does not discard the pending follow-up. The next executed needle attack completes that cycle and can begin another.
 
 ## Outcomes without a fixed timing target
 

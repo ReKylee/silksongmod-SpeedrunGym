@@ -144,7 +144,9 @@ internal static class TechniqueCoach {
             jumpDash.DashWindow.Observe(now, hero.CanDash(), hero.dashQueuing);
             if (dashPressedThisFrame || hero.dashQueuing) jumpDash.Requested = true;
         }
-        if (needle.Active) {
+        if (NeedleDashResets.Value && (dashPressedThisFrame || hero.dashQueuing))
+            needle.RequestDash(now, AttemptTimeoutMs, grounded, hero.airDashed);
+        if (needle.WaitingForAttack) {
             needle.AttackWindow.Observe(now, hero.CanAttack(), hero.attackQueuing);
             if (attackPressedThisFrame || hero.attackQueuing) needle.AttackRequested = true;
         }
@@ -183,13 +185,8 @@ internal static class TechniqueCoach {
                     "Press Jump and Dash together.");
             jumpDash = default;
         }
-        if (needle.Active && (now - needle.DashedAt).Milliseconds > AttemptTimeoutMs) {
-            if (needle.AttackRequested)
-                CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Missed,
-                    "Press Attack after the dash.");
-            else if (needle.ResetConfirmed)
-                CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Almost,
-                    "Attack again after the dash.", $"Dash removed {needle.RecoveryRemovedMs:0} ms of recovery");
+        if (needle.Active && (now - needle.StartedAt).Milliseconds > AttemptTimeoutMs) {
+            ReportNeedleAttempt(followUpExecuted: false, delay: null);
             needle = default;
         }
         if (coyote.MissedPressAt is { } pressed && !hero.jumpQueuing && !hero.queuedWallJumpInterrupt) {
@@ -315,7 +312,7 @@ internal static class TechniqueCoach {
         AdvancedTechniqueDetector.BeforeDash(hero, now);
     }
 
-    internal static void OnDash(HeroController hero) {
+    internal static void OnDash(HeroController hero, bool startedAirborne, float cooldownBeforeDash) {
         if (!CanObserve(hero) || lastDashFrame == Time.frameCount) return;
         var now = CoachTime.Now;
         lastDashFrame = now.Frame;
@@ -324,7 +321,8 @@ internal static class TechniqueCoach {
         pendingPogoDashDelay = pendingJumpDashDelay = null;
 
         if (NeedleDashResets.Value)
-            needle.BeginDash(now, AttemptTimeoutMs, hero.CanAttack(), hero.attackQueuing);
+            needle.BeginDash(now, AttemptTimeoutMs, startedAirborne, cooldownBeforeDash,
+                hero.CanAttack(), hero.attackQueuing);
         AdvancedTechniqueDetector.OnDash(hero);
     }
 
@@ -333,14 +331,9 @@ internal static class TechniqueCoach {
         if (pendingAttackAt is not null && pendingAttackReported) return;
         var now = pendingAttackAt ?? CoachTime.Now;
         pendingAttackReported = true;
-        if (NeedleDashResets.Value && needle.Active && now.Frame >= needle.DashedAt.Frame) {
-            if (needle.ResetConfirmed)
-                CoachFeedback.ReportDelay("needle-reset", "Needle dash reset", pendingAttackDelay ?? needle.AttackWindow.Complete(now),
-                    "Reset confirmed", "Attack sooner.");
-            else
-                CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Observed,
-                    "Attack and dash chained", "The cooldown reset was not observed");
-        }
+        if (NeedleDashResets.Value && needle.Active && now.Frame >= needle.StartedAt.Frame)
+            ReportNeedleAttempt(followUpExecuted: true,
+                pendingAttackDelay ?? needle.AttackWindow.Complete(now));
         needle.ObserveAttack(now);
         AdvancedTechniqueDetector.OnAttack(hero, direction, now);
     }
@@ -348,7 +341,7 @@ internal static class TechniqueCoach {
     internal static void BeforeAttack(HeroController hero) {
         if (!CanObserve(hero)) return;
         pendingAttackAt = CoachTime.Now;
-        pendingAttackDelay = needle.Active ? needle.AttackWindow.Complete(pendingAttackAt.Value) : null;
+        pendingAttackDelay = needle.WaitingForAttack ? needle.AttackWindow.Complete(pendingAttackAt.Value) : null;
         pendingAttackReported = false;
         AdvancedTechniqueDetector.BeforeAttack(hero, pendingAttackAt.Value);
     }
@@ -364,8 +357,9 @@ internal static class TechniqueCoach {
             OnAttack(hero, AttackDirection.downward);
     }
 
-    internal static void OnCooldownReset(float before, float after) {
-        needle.ObserveCooldownReset(before, after);
+    internal static void OnCooldownReset(HeroController hero, float before, float after) {
+        if (!CanObserve(hero) || !NeedleDashResets.Value) return;
+        needle.ObserveCooldownReset(CoachTime.Now, AttemptTimeoutMs, before, after);
     }
 
     internal static void OnDashEligibility(HeroController hero, bool available) {
@@ -379,7 +373,7 @@ internal static class TechniqueCoach {
     internal static void OnAttackEligibility(HeroController hero, bool available) {
         if (!CanObserve(hero)) return;
         var now = CoachTime.Now;
-        if (needle.Active) needle.AttackWindow.ObserveAvailability(now, available);
+        if (needle.WaitingForAttack) needle.AttackWindow.ObserveAvailability(now, available);
         AdvancedTechniqueDetector.OnAttackEligibility(now, available);
     }
 
@@ -406,6 +400,38 @@ internal static class TechniqueCoach {
         OnJumpInputCleared();
         if (physicalDashHeld is null) dashButton.IgnoreLogicalReset();
         if (physicalAttackHeld is null) attackButton.IgnoreLogicalReset();
+    }
+
+    private static void ReportNeedleAttempt(bool followUpExecuted, CoachInterval? delay) {
+        if (needle.ResetConfirmed) {
+            if (followUpExecuted) {
+                CoachFeedback.ReportDelay("needle-reset", "Needle dash reset", delay,
+                    "Reset confirmed", "Attack sooner after the dash.");
+            } else {
+                CoachFeedback.Report("needle-reset", "Needle dash reset",
+                    needle.AttackRequested ? CoachVerdict.Missed : CoachVerdict.Almost,
+                    needle.AttackRequested ? "Repress Attack after the dash." : "Attack again after the dash.",
+                    $"Recovery reduced by {needle.RecoveryRemovedMs:0} ms");
+            }
+        } else if (needle.DashObserved) {
+            if (!needle.DashWasAirborne) {
+                CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Almost,
+                    "Jump before dashing.", "The dash started on the ground");
+            } else if (needle.RecoveryAlreadyEnded) {
+                CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Almost,
+                    "Dash sooner after the first attack.", "Needle recovery had already ended");
+            } else {
+                CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Observed,
+                    followUpExecuted ? "Attack and dash chained" : "Attack again after the dash.",
+                    "The native cooldown reset was not observed");
+            }
+        } else {
+            CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Missed,
+                needle.RequestedOnGround ? "Jump before pressing Dash."
+                    : needle.AirDashWasSpent ? "Land to refresh the air dash."
+                    : "Press Dash after the needle swing starts.",
+                "The dash input did not start an observed dash");
+        }
     }
 
     private static void CompletePogo(CoachTime now, CoachInterval? acceptedDelay = null) {
@@ -510,6 +536,16 @@ internal static class TechniqueCoach {
 
 [HarmonyPatch]
 internal static class TechniqueCoachPatches {
+    private readonly struct DashStart {
+        internal DashStart(float cooldown, bool airborne) {
+            Cooldown = cooldown;
+            Airborne = airborne;
+        }
+
+        internal float Cooldown { get; }
+        internal bool Airborne { get; }
+    }
+
     [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.CanJump))]
     private static void JumpEligibility(HeroController __instance, bool __result) =>
         TechniqueCoach.OnJumpEligibility(__instance, __result);
@@ -571,17 +607,19 @@ internal static class TechniqueCoachPatches {
     }
 
     [HarmonyPrefix, HarmonyPatch(typeof(HeroController), nameof(HeroController.HeroDash))]
-    private static void BeforeDash(HeroController __instance, out float __state) {
-        __state = __instance.attack_cooldown;
+    private static void BeforeDash(HeroController __instance, out DashStart __state) {
+        __state = new(__instance.attack_cooldown, !__instance.cState.onGround);
         try { TechniqueCoach.BeforeDash(__instance); } catch (Exception e) { Log.Error(e); }
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.HeroDash))]
-    private static void Dashed(HeroController __instance, float __state) {
+    private static void Dashed(HeroController __instance, DashStart __state) {
         try {
+            var started = __state;
+            // The reset itself remains observable if the dash has already changed state.
+            TechniqueCoach.OnCooldownReset(__instance, started.Cooldown, __instance.attack_cooldown);
             if (__instance.cState.dashing || __instance.cState.airDashing || __instance.cState.isSprinting) {
-                TechniqueCoach.OnCooldownReset(__state, __instance.attack_cooldown);
-                TechniqueCoach.OnDash(__instance);
+                TechniqueCoach.OnDash(__instance, started.Airborne, started.Cooldown);
             }
         } catch (Exception e) { Log.Error(e); }
     }
@@ -608,7 +646,7 @@ internal static class TechniqueCoachPatches {
 
     [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.ResetAttacksDash))]
     private static void CooldownReset(HeroController __instance, float __state) =>
-        TechniqueCoach.OnCooldownReset(__state, __instance.attack_cooldown);
+        TechniqueCoach.OnCooldownReset(__instance, __state, __instance.attack_cooldown);
 
     [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.ClearJumpInputState))]
     private static void JumpInputCleared() => TechniqueCoach.OnJumpInputCleared();
