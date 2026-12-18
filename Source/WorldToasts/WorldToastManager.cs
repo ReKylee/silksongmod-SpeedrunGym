@@ -33,15 +33,15 @@ internal sealed class WorldToastManager {
     private long sequence;
     private bool destroyed;
 
-    private WorldToastManager(Canvas canvas, RectTransform canvasRect) {
+    private WorldToastManager(Canvas canvas, RectTransform canvasRect, Sprite frame) {
         this.canvas = canvas;
         this.canvasRect = canvasRect;
         var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         for (int i = 0; i < entries.Length; i++)
-            entries[i] = new ToastView(canvasRect, font);
+            entries[i] = new ToastView(canvasRect, font, frame);
     }
 
-    internal static WorldToastManager Create() {
+    internal static WorldToastManager Create(Sprite frame) {
         if (instance != null) instance.Destroy();
 
         var go = new GameObject("SpeedrunGymToastCanvas", typeof(RectTransform));
@@ -54,7 +54,7 @@ internal sealed class WorldToastManager {
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
         scaler.matchWidthOrHeight = 1f;
         Object.DontDestroyOnLoad(go);
-        return instance = new WorldToastManager(canvas, (RectTransform)go.transform);
+        return instance = new WorldToastManager(canvas, (RectTransform)go.transform, frame);
     }
 
     internal static void ClearAll() => instance?.ClearAllInner();
@@ -219,7 +219,7 @@ internal sealed class WorldToastManager {
         private const float CornerWidth = 400f;
         private const float CompactWidth = 320f;
         private const float VerdictWidth = 90f;
-        private readonly Image accent;
+        private readonly Image backdrop;
         private readonly Text title;
         private readonly Text verdict;
         private readonly Text correction;
@@ -238,7 +238,7 @@ internal sealed class WorldToastManager {
         internal float StartedAt;
         internal Transform? Anchor;
 
-        internal ToastView(RectTransform parent, Font font) {
+        internal ToastView(RectTransform parent, Font font, Sprite frame) {
             GameObject = new GameObject("PracticeToast", typeof(RectTransform));
             Rect = (RectTransform)GameObject.transform;
             Rect.SetParent(parent, false);
@@ -247,22 +247,8 @@ internal sealed class WorldToastManager {
             Opacity.interactable = false;
             Opacity.blocksRaycasts = false;
 
-            var backdrop = GameObject.AddComponent<Image>();
-            var background = MenuPalette.Background;
-            background.a = 0.94f;
-            backdrop.color = background;
+            backdrop = JournalArt.Frame(GameObject.AddComponent<Image>(), frame);
             backdrop.raycastTarget = false;
-
-            var accentObject = new GameObject("VerdictAccent", typeof(RectTransform));
-            var accentRect = (RectTransform)accentObject.transform;
-            accentRect.SetParent(Rect, false);
-            accentRect.anchorMin = Vector2.zero;
-            accentRect.anchorMax = Vector2.up;
-            accentRect.pivot = Vector2.zero;
-            accentRect.sizeDelta = new Vector2(3f, 0f);
-            accentRect.anchoredPosition = Vector2.zero;
-            accent = accentObject.AddComponent<Image>();
-            accent.raycastTarget = false;
 
             title = CreateText("Technique", font, 18, MenuPalette.Text, out titleRect);
             title.fontStyle = FontStyle.Bold;
@@ -296,7 +282,10 @@ internal sealed class WorldToastManager {
             verdict.text = verdictText;
             correction.text = message;
             detail.text = timing ?? "";
-            accent.color = verdict.color = color;
+            verdict.color = color;
+            var tint = Color.Lerp(Color.white, color, .65f);
+            tint.a = .94f;
+            backdrop.color = tint;
 
             float width = compact ? CompactWidth : CornerWidth;
             float padding = compact ? 10f : 14f;

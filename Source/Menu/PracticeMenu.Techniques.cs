@@ -9,6 +9,7 @@ using UnityEngine.UI;
 namespace SpeedrunGym.Source.Menu;
 
 internal sealed partial class PracticeMenu {
+    private readonly TechniqueIcons icons = new();
     private PerformanceView? performance;
     private Tab? resultsTab;
 
@@ -45,6 +46,7 @@ internal sealed partial class PracticeMenu {
         internal readonly GameObject SelectionMark;
         internal readonly RectTransform Content;
         internal readonly Button Switch;
+        internal Image Emblem = null!;
         internal InputStrip? Glyphs;
         internal float ScrollPosition = 1f;
 
@@ -148,12 +150,13 @@ internal sealed partial class PracticeMenu {
         root.anchorMax = Vector2.one;
         root.offsetMin = new Vector2(0f, -44f);
         root.offsetMax = new Vector2(-62f, 0f);
-        var background = AddImage(root, Color.white, true);
+        var background = JournalArt.Frame(AddImage(root, Color.white, true), art.Button);
+        Icon(root, "Search", art.Search, 24, 22);
         var text = CreateText("Search text", root, "", 18, MenuPalette.Text);
-        Stretch(text.rectTransform, 12f, 0f, 8f);
+        Stretch(text.rectTransform, 40, 0, 10);
         text.alignment = TextAnchor.MiddleLeft;
         var placeholder = CreateText("Search hint", root, "Search techniques", 18, MenuPalette.Muted);
-        Stretch(placeholder.rectTransform, 12f, 0f, 8f);
+        Stretch(placeholder.rectTransform, 40, 0, 10);
         placeholder.alignment = TextAnchor.MiddleLeft;
         var field = root.gameObject.AddComponent<InputField>();
         field.targetGraphic = background;
@@ -163,9 +166,7 @@ internal sealed partial class PracticeMenu {
         field.characterLimit = 64;
         field.lineType = InputField.LineType.SingleLine;
         RegisterControl(field, root);
-        clear = CreateButton(parent, "×", out var label);
-        label.resizeTextForBestFit = false;
-        label.fontSize = 26;
+        clear = CreateIconButton(parent, "Clear search", art.Close);
         var clearRect = (RectTransform)clear.transform;
         clearRect.anchorMin = clearRect.anchorMax = clearRect.pivot = Vector2.one;
         clearRect.anchoredPosition = Vector2.zero;
@@ -214,30 +215,28 @@ internal sealed partial class PracticeMenu {
     }
 
     private void AddTechniqueCard(TechniquePage page, TechniqueDefinition definition) {
-        var button = CreateButton(page.Selector.content, definition.Name, out var label);
+        var button = CreateMenuItem(page.Selector.content, definition.Name, out var label);
         var buttonRect = (RectTransform)button.transform;
         button.gameObject.AddComponent<LayoutElement>().preferredHeight = 56;
         label.alignment = TextAnchor.MiddleLeft;
-        label.rectTransform.offsetMax = new Vector2(-78, 0);
+        Stretch(label.rectTransform, 34, 0, 70);
         var selectionMark = CreateSelectionMark(buttonRect);
         RegisterControl(button, buttonRect);
-        var toggle = CreateButton(buttonRect, "", out _);
-        toggle.name = "Coach " + definition.Name;
-        var check = CreateRect("Check", (RectTransform)toggle.transform);
-        Stretch(check);
-        var indicator = JournalArt.Add(check, "Check");
-        var rect = (RectTransform)toggle.transform;
+        var rect = CreateRect("Coach " + definition.Name, buttonRect);
+        var toggle = CreateButtonBase(rect);
+        var indicator = Icon(rect, "Check", art.Empty, 32);
+        toggle.colors = ButtonColors(Color.clear);
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1, .5f);
         rect.sizeDelta = new Vector2(60, 48);
         rect.anchoredPosition = new Vector2(-4, 0);
         RegisterControl(toggle, buttonRect);
         toggle.onClick.AddListener(() => definition.Enabled.Value = !definition.Enabled.Value);
         Bind(definition.Enabled, enabled => {
-            indicator.SetChecked(enabled);
-            toggle.colors = ButtonColors(enabled ? MenuPalette.Selected : MenuPalette.Control);
+            indicator.sprite = enabled ? art.Checked : art.Empty;
+            indicator.color = enabled ? MenuPalette.Good : MenuPalette.Muted;
         });
 
-        var detail = CreateVerticalContent(page.Detail.viewport, definition.Id, 14f);
+        var detail = CreateVerticalContent(page.Detail.viewport, definition.Id, 18f);
         detail.gameObject.SetActive(false);
         var card = new TechniqueCard(definition, button, label, selectionMark, detail, toggle);
         page.Cards.Add(card);
@@ -247,9 +246,10 @@ internal sealed partial class PracticeMenu {
     private void BuildDetail(TechniqueCard card) {
         var definition = card.Definition;
         var detail = card.Content;
-        var art = CreateRect("Insignia", detail);
-        art.gameObject.AddComponent<LayoutElement>().preferredHeight = 92;
-        JournalArt.Add(art, definition.Group);
+        var emblem = CreateRect("Insignia", detail);
+        emblem.gameObject.AddComponent<LayoutElement>().preferredHeight = 88;
+        card.Emblem = AddImage(emblem, Color.white, false);
+        card.Emblem.preserveAspect = true;
         var heading = CreateText("Technique", detail, definition.Name, 32, MenuPalette.Text);
         heading.alignment = TextAnchor.MiddleCenter;
         card.Glyphs = CreateInputStrip(detail, definition.InputSequence);
@@ -271,8 +271,8 @@ internal sealed partial class PracticeMenu {
             controlsHost.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
             var range = (AcceptableValueRange<float>)definition.MarginMs.Description.AcceptableValues;
             AddSlider(controlsHost, "Timing margin", "", definition.MarginMs, range.MinValue, range.MaxValue, "ms");
-            var reset = AddButton(timing, "Default", () => definition.MarginMs.Value = definition.DefaultMarginMs);
-            reset.GetComponent<LayoutElement>().preferredWidth = 106;
+            var reset = AddButton(timing, "Default", () => definition.MarginMs.Value = definition.DefaultMarginMs, icon: art.Reset);
+            reset.GetComponent<LayoutElement>().preferredWidth = 136;
             timing.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
         }
         AddTechniqueReference(detail, definition);
@@ -280,21 +280,22 @@ internal sealed partial class PracticeMenu {
 
     private void AddTechniqueReference(RectTransform detail, TechniqueDefinition definition) {
         var row = CreateActionRow(detail);
+        row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
         var status = CreateText("Link status", detail, "", 16, MenuPalette.Muted);
         status.alignment = TextAnchor.MiddleCenter;
-        void Link(string title, string url) {
+        void Link(string title, string url, Sprite icon) {
             AddButton(row, title, async () => {
                 string result = await TechniqueReference.OpenAsync(url);
                 if (!disposed && status) status.text = result;
-            });
+            }, icon: icon);
         }
-        Link("Guide", definition.SourceUrl);
+        Link("Guide", definition.SourceUrl, art.Book);
         if (definition.Example is { } example)
-            Link(definition.Id == "needle-reset" ? "Watch air" : "Watch", example);
+            Link(definition.Id == "needle-reset" ? "Watch air" : "Watch", example, art.Play);
         if (definition.Id == "needle-reset")
-            Link("Watch low jump", TechniqueDefinition.CombatClip + "nail-jump-dash-slow.gif");
+            Link("Watch low jump", TechniqueDefinition.CombatClip + "nail-jump-dash-slow.gif", art.Play);
         AddButton(row, "Copy link", () => status.text = TechniqueReference.Copy(definition.SourceUrl,
-            value => GUIUtility.systemCopyBuffer = value));
+            value => GUIUtility.systemCopyBuffer = value), icon: art.Copy);
     }
 
     internal RectTransform CreateActionRow(RectTransform parent) {
@@ -315,7 +316,7 @@ internal sealed partial class PracticeMenu {
             if (page.Selected is { } previous) {
                 previous.ScrollPosition = page.Detail.verticalNormalizedPosition;
                 previous.Content.gameObject.SetActive(false);
-                previous.Button.colors = ButtonColors();
+                previous.Button.colors = ButtonColors(MenuPalette.Muted);
                 previous.Label.fontStyle = FontStyle.Normal;
                 previous.SelectionMark.SetActive(false);
             }
@@ -324,7 +325,7 @@ internal sealed partial class PracticeMenu {
             page.Detail.StopMovement();
             if (card == null) return;
             if (card.Glyphs == null) BuildDetail(card);
-            card.Button.colors = ButtonColors(MenuPalette.Selected);
+            card.Button.colors = ButtonColors(MenuPalette.Accent);
             card.Label.fontStyle = FontStyle.Bold;
             card.SelectionMark.SetActive(true);
             card.Content.gameObject.SetActive(true);
@@ -340,18 +341,17 @@ internal sealed partial class PracticeMenu {
         if (selectedTab?.Techniques?.Selected is { } card) RefreshTechniqueInputs(card);
     }
 
-    private static void RefreshTechniqueInputs(TechniqueCard card) {
-
+    private void RefreshTechniqueInputs(TechniqueCard card) {
         if (card.Glyphs == null) return;
+        card.Emblem.sprite = IsOpen ? icons.Get(card.Definition, art.Wings) : art.Wings;
         for (int i = 0; i < card.Glyphs.Glyphs.Count; i++) {
             var glyph = card.Glyphs.Glyphs[i];
             bool available = InputLabels.TryGetGlyph(glyph.Token, out var sprite, out var symbol);
             if (!available) symbol = InputLabels.Binding(InputHandler.UnsafeInstance, glyph.Token);
-            glyph.Image.sprite = sprite;
-            glyph.Image.color = sprite ? Color.white : MenuPalette.Control;
+            glyph.Image.sprite = sprite ? sprite : art.Button;
+            glyph.Image.type = sprite ? Image.Type.Simple : Image.Type.Sliced;
             glyph.Symbol.text = symbol;
         }
-
     }
 
     private InputStrip CreateInputStrip(RectTransform parent, string sequence) {
@@ -374,10 +374,16 @@ internal sealed partial class PracticeMenu {
             flow.spacing = 2;
             flow.childForceExpandWidth = false;
             for (int i = 0; i < steps.Length; i++) {
-                if (i > 0) Separator(row, "›");
+                if (i > 0) {
+                    var arrow = AddImage(CreateRect("Then", row), MenuPalette.Accent, false);
+                    arrow.sprite = art.Next;
+                    arrow.preserveAspect = true;
+                    var size = arrow.gameObject.AddComponent<LayoutElement>();
+                    size.preferredWidth = size.preferredHeight = 20;
+                }
                 var chord = steps[i].Split('+');
                 for (int j = 0; j < chord.Length; j++) {
-                    if (j > 0) Separator(row, "+");
+                    if (j > 0) AddChordSign(row);
                     AddStep(strip, row, chord[j].Trim());
                 }
             }
@@ -385,8 +391,8 @@ internal sealed partial class PracticeMenu {
         return strip;
     }
 
-    private void Separator(RectTransform row, string value) {
-        var separator = CreateText("Sequence", row, value, 24, MenuPalette.Accent);
+    private void AddChordSign(RectTransform row) {
+        var separator = CreateText("Sequence", row, "+", 20, MenuPalette.Accent);
         separator.alignment = TextAnchor.MiddleCenter;
         separator.gameObject.AddComponent<LayoutElement>().preferredWidth = 20;
     }
@@ -420,7 +426,7 @@ internal sealed partial class PracticeMenu {
             graphic.anchorMax = new Vector2(right, 1);
             graphic.offsetMin = new Vector2(2, -44);
             graphic.offsetMax = new Vector2(-2, 0);
-            var icon = AddImage(graphic, MenuPalette.Control, false);
+            var icon = AddImage(graphic, Color.white, false);
             icon.preserveAspect = true;
             var symbol = CreateText("Binding", graphic, "", 19, MenuPalette.Text);
             symbol.alignment = TextAnchor.MiddleCenter;
@@ -534,7 +540,8 @@ internal sealed partial class PracticeMenu {
 
     private ScrollRect CreateScrollPane(RectTransform parent, string name, bool surface = true) {
         var rect = CreateRect(name, parent);
-        AddImage(rect, surface ? MenuPalette.Surface : Color.clear, true);
+        var background = AddImage(rect, surface ? Color.white : Color.clear, true);
+        if (surface) JournalArt.Frame(background, art.Panel);
         var pane = rect.gameObject.AddComponent<ScrollRect>();
         pane.horizontal = false;
         pane.vertical = true;

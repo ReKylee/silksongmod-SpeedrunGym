@@ -22,6 +22,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     private readonly TrainingDummy trainingDummy = new();
     private Harmony? harmony;
     private readonly MenuSession menuSession = new();
+    private JournalArt journalArt = null!;
     private PracticeMenu practiceMenu = null!;
     private ConfigEntry<KeyboardShortcut> menuShortcut = null!;
     private PreHeroUpdate preHeroUpdate = null!;
@@ -56,7 +57,8 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         UnhittableTint.BindConfig(Config);
         trainingDummy.BindConfig(Config);
         SkipWait.SkipWaitFeature.BindConfig(Config);
-        speedometer = new SpeedometerOverlay(Config);
+        journalArt = new JournalArt();
+        speedometer = new SpeedometerOverlay(Config, journalArt.Readout);
 
         menuShortcut = Config.Bind("Menu", "Open menu shortcut",
             new KeyboardShortcut(KeyCode.F8),
@@ -73,7 +75,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         ApplyToastSettings();
         Config.SettingChanged += OnSettingChanged;
 
-        worldToasts = WorldToastManager.Create();
+        worldToasts = WorldToastManager.Create(journalArt.Readout);
         preHeroUpdate = gameObject.AddComponent<PreHeroUpdate>();
         SceneManager.sceneLoaded += OnSceneLoaded;
 
@@ -92,7 +94,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     private void Start() {
         if (!initialized) return;
         try {
-            practiceMenu = PracticeMenu.Create(menuShortcut, OnMenuVisibilityChanged);
+            practiceMenu = PracticeMenu.Create(menuShortcut, OnMenuVisibilityChanged, journalArt);
             BuildPracticeMenuContent();
         } catch (Exception e) {
             DisablePracticeMenu(e);
@@ -236,6 +238,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         Cleanup(JumpHeightGuide.Dispose);
         Cleanup(() => speedometer?.Dispose());
         Cleanup(() => worldToasts?.Destroy());
+        Cleanup(() => journalArt?.Dispose());
         if (ReferenceEquals(Instance, this)) Instance = null!;
         Log.Info($"Plugin {Name} ({Id}) unloaded");
     }

@@ -16,6 +16,7 @@ internal sealed class SpeedometerOverlay : IDisposable {
     internal ConfigEntry<SpeedMeasurement> Measurement { get; }
     internal ConfigEntry<SpeedometerPosition> Position { get; }
 
+    private readonly Sprite frame;
     private SpeedTracker speeds;
     private GameObject? canvasObject;
     private RectTransform? panel;
@@ -28,7 +29,8 @@ internal sealed class SpeedometerOverlay : IDisposable {
     private bool validSample;
     private bool disposed;
 
-    internal SpeedometerOverlay(ConfigFile config) {
+    internal SpeedometerOverlay(ConfigFile config, Sprite frame) {
+        this.frame = frame;
         Enabled = config.Bind("Speedometer", "Show speedometer", false,
             "Show current and top speed in a compact corner readout. Top speed records only while enabled.");
         Measurement = config.Bind("Speedometer", "Measurement", SpeedMeasurement.Horizontal,
@@ -129,10 +131,8 @@ internal sealed class SpeedometerOverlay : IDisposable {
         panel = (RectTransform)new GameObject("Readout", typeof(RectTransform)).transform;
         panel.SetParent(canvasObject.transform, false);
         panel.sizeDelta = new Vector2(224f, 76f);
-        var backdrop = panel.gameObject.AddComponent<Image>();
-        var background = MenuPalette.Background;
-        background.a = 0.86f;
-        backdrop.color = background;
+        var backdrop = JournalArt.Frame(panel.gameObject.AddComponent<Image>(), frame);
+        backdrop.color = new Color(1, 1, 1, .86f);
         backdrop.raycastTarget = false;
 
         var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -146,9 +146,6 @@ internal sealed class SpeedometerOverlay : IDisposable {
         topLabel.alignment = TextAnchor.UpperRight;
         topValue = Label("Top speed", font, 23, MenuPalette.Accent, 148f, 33f, 62f, 30f);
         topValue.alignment = TextAnchor.MiddleRight;
-        var divider = Rect("Divider", 138f, 15f, 1f, 46f).gameObject.AddComponent<Image>();
-        divider.color = MenuPalette.Border;
-        divider.raycastTarget = false;
         OnSettingsChanged(this, EventArgs.Empty);
     }
 

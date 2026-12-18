@@ -30,7 +30,11 @@ internal sealed partial class PracticeMenu : IDisposable {
     private readonly Text coachingLabel;
     private readonly Button launcher;
     private readonly Font font;
-    private readonly Font? displayFont;
+    private readonly Font? fallbackFont;
+    private readonly JournalArt art;
+    private readonly Image crestImage;
+    private readonly List<Text> headings = [];
+    private Font? displayFont;
     private readonly ConfigEntry<KeyboardShortcut> shortcut;
     private readonly Action<bool> visibilityChanged;
     private readonly List<Tab> tabs = [];
@@ -77,19 +81,21 @@ internal sealed partial class PracticeMenu : IDisposable {
         }
     }
 
-    internal static PracticeMenu Create(ConfigEntry<KeyboardShortcut> shortcut, Action<bool> visibilityChanged) =>
-        new(shortcut, visibilityChanged);
+    internal static PracticeMenu Create(ConfigEntry<KeyboardShortcut> shortcut, Action<bool> visibilityChanged, JournalArt art) =>
+        new(shortcut, visibilityChanged, art);
 
-    private PracticeMenu(ConfigEntry<KeyboardShortcut> shortcut, Action<bool> visibilityChanged) {
+    private PracticeMenu(ConfigEntry<KeyboardShortcut> shortcut, Action<bool> visibilityChanged, JournalArt art) {
+        this.art = art;
         this.shortcut = shortcut;
         this.visibilityChanged = visibilityChanged;
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         try {
-            displayFont = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Palatino Linotype", "DejaVu Serif", "Times New Roman" }, 36);
+            fallbackFont = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Palatino Linotype", "DejaVu Serif", "Times New Roman" }, 36);
         } catch (Exception) {
             // Some platforms do not expose system fonts. Body text always uses the built-in font.
-            displayFont = null;
+            fallbackFont = null;
         }
+        displayFont = fallbackFont;
         canvasRect = CreateRect("SpeedrunGymMenu", null);
         canvasObject = canvasRect.gameObject;
         var canvas = canvasObject.AddComponent<Canvas>();
@@ -97,7 +103,7 @@ internal sealed partial class PracticeMenu : IDisposable {
         canvas.sortingOrder = 30000;
         var scaler = canvasObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1990f, 1080f);
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 1f;
         canvasObject.AddComponent<GraphicRaycaster>();
         Object.DontDestroyOnLoad(canvasObject);
@@ -108,18 +114,19 @@ internal sealed partial class PracticeMenu : IDisposable {
         AddImage(overlayRect, new Color(0.015f, 0.022f, 0.024f, 0.78f), true);
         window = CreateRect("PracticeWindow", overlayRect);
         window.anchorMin = window.anchorMax = window.pivot = new Vector2(0.5f, 0.5f);
-        AddImage(window, MenuPalette.Background, true);
+        JournalArt.Frame(AddImage(window, new Color(1, 1, 1, .95f), true), art.Window);
 
         var crest = CreateRect("Silk crest", window);
         crest.anchorMin = crest.anchorMax = crest.pivot = new Vector2(.5f, 1);
-        crest.anchoredPosition = new Vector2(0, -2);
-        crest.sizeDelta = new Vector2(208, 54);
-        JournalArt.Add(crest, "Crown");
+        crest.anchoredPosition = new Vector2(0, -7);
+        crest.sizeDelta = new Vector2(350, 46);
+        crestImage = AddImage(crest, MenuPalette.Text, false);
+        crestImage.preserveAspect = true;
+        crestImage.sprite = art.Wings;
         var title = CreateText("Title", window, "Speedrun Gym", 34, MenuPalette.Text);
         SetHeaderRect(title.rectTransform, 44f, 48f, 28f);
         title.alignment = TextAnchor.MiddleCenter;
-        closeButton = CreateButton(window, "×", out var closeLabel);
-        closeLabel.fontSize = 32;
+        closeButton = CreateIconButton(window, "Close menu", art.Close);
         var closeRect = (RectTransform)closeButton.transform;
         closeRect.anchorMin = closeRect.anchorMax = closeRect.pivot = Vector2.one;
         closeRect.anchoredPosition = new Vector2(-28f, -29f);
@@ -216,6 +223,13 @@ internal sealed partial class PracticeMenu : IDisposable {
             Close();
             return;
         }
+        try {
+            var nativeFont = art.RefreshMenu(crestImage);
+            displayFont = nativeFont ? nativeFont : fallbackFont;
+            foreach (var heading in headings) heading.font = displayFont ? displayFont! : font;
+        } catch (Exception exception) {
+            Log.Warning($"Could not read menu decorations. {exception.Message}");
+        }
         IsOpen = true;
         launcher.gameObject.SetActive(false);
         launcherVisible = false;
@@ -261,9 +275,12 @@ internal sealed partial class PracticeMenu : IDisposable {
         layout.childForceExpandWidth = true;
         layout.childForceExpandHeight = false;
         content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        var button = CreateButton(navigation, title, out var label);
-        button.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
-        if (displayFont) label.font = displayFont;
+        var button = CreateMenuItem(navigation, title, out var label);
+        var size = button.gameObject.AddComponent<LayoutElement>();
+        size.preferredWidth = 0;
+        size.flexibleWidth = 1;
+        headings.Add(label);
+        Stretch(label.rectTransform, 28, 0, 10);
         label.resizeTextForBestFit = true;
         label.resizeTextMinSize = 15;
         label.resizeTextMaxSize = 22;
@@ -320,12 +337,12 @@ internal sealed partial class PracticeMenu : IDisposable {
             if (tab == resultsTab && selectedTab.Techniques?.Selected is { } drill) performance?.SelectTechnique(drill.Definition);
             selectedTab.ScrollPosition = scroll.verticalNormalizedPosition;
             selectedTab.Content.gameObject.SetActive(false);
-            selectedTab.Button.colors = ButtonColors();
+            selectedTab.Button.colors = ButtonColors(MenuPalette.Muted);
             selectedTab.Label.fontStyle = FontStyle.Normal;
             selectedTab.SelectionMark.SetActive(false);
         }
         selectedTab = tab;
-        tab.Button.colors = ButtonColors(MenuPalette.Selected);
+        tab.Button.colors = ButtonColors(MenuPalette.Accent);
         tab.Label.fontStyle = FontStyle.Bold;
         tab.SelectionMark.SetActive(true);
         tab.Content.gameObject.SetActive(true);
@@ -542,7 +559,7 @@ internal sealed partial class PracticeMenu : IDisposable {
                 ownedViews.Clear();
                 opened.Clear();
                 if (canvasObject) Object.Destroy(canvasObject);
-                if (displayFont) Object.Destroy(displayFont);
+                if (fallbackFont) Object.Destroy(fallbackFont);
             }
         }
     }

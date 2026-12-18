@@ -16,7 +16,7 @@ public partial class SpeedrunGymPlugin {
 
         BuildPracticeTab();
         var performance = PerformanceView.Create(
-            practiceMenu.AddPerformance("Performance"), practiceMenu.Font,
+            practiceMenu.AddPerformance("Performance"), practiceMenu.Font, journalArt,
             practiceMenu.RegisterControl, practiceMenu.RefreshNavigation);
         practiceMenu.AttachPerformance(performance);
         practiceMenu.Own(performance);

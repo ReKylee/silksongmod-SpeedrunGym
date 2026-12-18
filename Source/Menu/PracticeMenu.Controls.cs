@@ -11,7 +11,7 @@ namespace SpeedrunGym.Source.Menu;
 internal sealed partial class PracticeMenu {
     internal RectTransform AddGroup(RectTransform parent, string title, string description = "") {
         var group = CreateRect(title, parent);
-        AddImage(group, MenuPalette.Surface, false);
+        JournalArt.Frame(AddImage(group, Color.white, false), art.Panel);
         var layout = group.gameObject.AddComponent<VerticalLayoutGroup>();
         layout.padding = new RectOffset(20, 20, 18, 18);
         layout.spacing = 12f;
@@ -47,19 +47,13 @@ internal sealed partial class PracticeMenu {
         var row = CreateRow(parent, title, description, out var host);
         var toggleRect = CreateRect(title, host);
         Stretch(toggleRect);
-        var background = AddImage(toggleRect, Color.white, true);
-        var indicatorRect = CreateRect("Enabled", toggleRect);
-        indicatorRect.anchorMin = Vector2.zero;
-        indicatorRect.anchorMax = Vector2.up;
-        indicatorRect.offsetMin = new Vector2(0f, 8f);
-        indicatorRect.offsetMax = new Vector2(3f, -8f);
-        var indicator = AddImage(indicatorRect, MenuPalette.Accent, false);
+        var background = JournalArt.Frame(AddImage(toggleRect, Color.white, true), art.Button);
+        var indicator = Icon(toggleRect, "Enabled", art.Checked, 26, 22);
         var label = CreateText("Value", toggleRect, "", 20, MenuPalette.Text);
         Stretch(label.rectTransform, 16f, 0f, 16f, 0f);
         label.alignment = TextAnchor.MiddleCenter;
         var toggle = toggleRect.gameObject.AddComponent<Toggle>();
         toggle.targetGraphic = background;
-        toggle.graphic = indicator;
         toggle.colors = ButtonColors();
         RegisterControl(toggle, row);
         toggle.onValueChanged.AddListener(value => {
@@ -68,6 +62,8 @@ internal sealed partial class PracticeMenu {
         });
         Bind(entry, value => {
             toggle.SetIsOnWithoutNotify(value);
+            indicator.sprite = value ? art.Checked : art.Empty;
+            indicator.color = value ? MenuPalette.Good : MenuPalette.Muted;
             label.text = value ? "On" : "Off";
             label.color = value ? MenuPalette.Good : MenuPalette.Muted;
         });
@@ -88,6 +84,8 @@ internal sealed partial class PracticeMenu {
                 size.preferredHeight = 46;
                 size.preferredWidth = 0;
                 var mark = CreateSelectionMark((RectTransform)button.transform);
+                Stretch(label.rectTransform, 26, 0, 6);
+                label.resizeTextMinSize = 13;
                 RegisterControl(button, row);
                 button.onClick.AddListener(() => entry.Value = option);
                 Bind(entry, value => {
@@ -99,7 +97,7 @@ internal sealed partial class PracticeMenu {
             }
             return;
         }
-        var dropdown = PracticeDropdown.Create(host, font);
+        var dropdown = PracticeDropdown.Create(host, font, art);
         var options = new List<Dropdown.OptionData>(labels.Length);
         foreach (string label in labels) options.Add(new Dropdown.OptionData(label));
         dropdown.AddOptions(options);
@@ -150,8 +148,7 @@ internal sealed partial class PracticeMenu {
 
         Button? clear = null;
         if (allowClear) {
-            clear = CreateButton(host, "×", out var clearLabel);
-            clearLabel.fontSize = 26;
+            clear = CreateIconButton(host, "Clear shortcut", art.Close);
             var clearRect = (RectTransform)clear.transform;
             clearRect.anchorMin = clearRect.anchorMax = clearRect.pivot = Vector2.right;
             clearRect.anchoredPosition = Vector2.zero;
@@ -200,10 +197,17 @@ internal sealed partial class PracticeMenu {
         });
     }
 
-    internal Button AddButton(RectTransform parent, string title, Action action, bool closeOnClick = false) {
-        var button = CreateButton(parent, title, out _);
+    internal Button AddButton(RectTransform parent, string title, Action action, bool closeOnClick = false,
+        Sprite? icon = null) {
+        var button = CreateButton(parent, title, out var label);
+        if (icon) {
+            Icon((RectTransform)button.transform, title, icon!, 24, 22);
+            Stretch(label.rectTransform, 38, 0, 12);
+        }
         var rect = (RectTransform)button.transform;
-        button.gameObject.AddComponent<LayoutElement>().preferredHeight = 48f;
+        var size = button.gameObject.AddComponent<LayoutElement>();
+        size.preferredHeight = 48;
+        if (icon) size.preferredWidth = 168;
         RegisterControl(button, rect);
         button.onClick.AddListener(() => {
             CancelCapture();
@@ -291,8 +295,9 @@ internal sealed partial class PracticeMenu {
         var handle = CreateRect("Handle", handleArea);
         handle.anchorMin = Vector2.zero;
         handle.anchorMax = Vector2.up;
-        handle.sizeDelta = new Vector2(16f, 0f);
+        handle.sizeDelta = new Vector2(26, 0);
         var handleImage = AddImage(handle, Color.white, true);
+        art.StyleHandle(handleImage);
         var slider = rect.gameObject.AddComponent<Slider>();
         slider.fillRect = fill;
         slider.handleRect = handle;
@@ -307,17 +312,49 @@ internal sealed partial class PracticeMenu {
 
     private Button CreateButton(RectTransform parent, string title, out Text label) {
         var rect = CreateRect(title.Length == 0 ? "Button" : title, parent);
-        var image = AddImage(rect, Color.white, true);
-        var button = rect.gameObject.AddComponent<Button>();
-        button.targetGraphic = image;
-        button.colors = ButtonColors();
+        var button = CreateButtonBase(rect);
         label = CreateText("Label", rect, title, 20, MenuPalette.Text);
-        Stretch(label.rectTransform, 12f, 0f, 12f, 0f);
+        Stretch(label.rectTransform, 12, 0, 12);
         label.alignment = TextAnchor.MiddleCenter;
         label.resizeTextForBestFit = true;
         label.resizeTextMinSize = 14;
         label.resizeTextMaxSize = 20;
         return button;
+    }
+
+    private Button CreateMenuItem(RectTransform parent, string title, out Text label) {
+        var button = CreateButton(parent, title, out label);
+        button.image.color = Color.clear;
+        button.targetGraphic = label;
+        label.color = Color.white;
+        button.colors = ButtonColors(MenuPalette.Muted);
+        return button;
+    }
+
+    private Button CreateButtonBase(RectTransform rect) {
+        var image = JournalArt.Frame(AddImage(rect, Color.white, true), art.Button);
+        var button = rect.gameObject.AddComponent<Button>();
+        button.targetGraphic = image;
+        button.colors = ButtonColors();
+        return button;
+    }
+
+    private Button CreateIconButton(RectTransform parent, string name, Sprite sprite) {
+        var rect = CreateRect(name, parent);
+        var button = CreateButtonBase(rect);
+        Icon(rect, "Icon", sprite, 30);
+        return button;
+    }
+
+    private static Image Icon(RectTransform parent, string name, Sprite sprite, float size, float? left = null) {
+        var rect = CreateRect(name, parent);
+        rect.anchorMin = rect.anchorMax = new Vector2(left.HasValue ? 0 : .5f, .5f);
+        rect.sizeDelta = new Vector2(size, size);
+        rect.anchoredPosition = new Vector2(left ?? 0, 0);
+        var image = AddImage(rect, MenuPalette.Text, false);
+        image.sprite = sprite;
+        image.preserveAspect = true;
+        return image;
     }
 
     internal void RegisterControl(Selectable control, RectTransform row) {
@@ -330,6 +367,7 @@ internal sealed partial class PracticeMenu {
         var rect = CreateRect(name, parent);
         var text = rect.gameObject.AddComponent<Text>();
         text.font = size >= 22 && displayFont ? displayFont! : font;
+        if (size >= 22) headings.Add(text);
         text.fontSize = size;
         text.color = color;
         text.text = value;
@@ -368,23 +406,19 @@ internal sealed partial class PracticeMenu {
         rect.offsetMax = new Vector2(-right, -top);
     }
 
-    private static GameObject CreateSelectionMark(RectTransform parent) {
-        var mark = CreateRect("Selected", parent);
-        mark.anchorMin = Vector2.zero;
-        mark.anchorMax = Vector2.right;
-        mark.offsetMin = new Vector2(8f, 0f);
-        mark.offsetMax = new Vector2(-8f, 2f);
-        AddImage(mark, MenuPalette.Accent, false);
+    private GameObject CreateSelectionMark(RectTransform parent) {
+        var mark = Icon(parent, "Selected", art.Star, 22, 15);
+        art.StyleCursor(mark);
         mark.gameObject.SetActive(false);
         return mark.gameObject;
     }
 
     internal static ColorBlock ButtonColors(Color? normal = null) => new() {
-        normalColor = normal ?? MenuPalette.Control,
-        highlightedColor = new Color(0.29f, 0.29f, 0.28f, 1f),
-        pressedColor = new Color(0.34f, 0.32f, 0.28f, 1f),
-        selectedColor = new Color(0.29f, 0.29f, 0.28f, 1f),
-        disabledColor = MenuPalette.Surface,
+        normalColor = normal ?? new Color(.83f, .86f, .94f, .90f),
+        highlightedColor = Color.white,
+        pressedColor = new Color(.84f, .72f, .60f),
+        selectedColor = new Color(1, .93f, .82f),
+        disabledColor = new Color(.7f, .7f, .7f, .45f),
         colorMultiplier = 1f,
         fadeDuration = 0.08f,
     };
