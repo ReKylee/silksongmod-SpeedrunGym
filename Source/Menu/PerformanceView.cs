@@ -21,7 +21,6 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
     private RectTransform techniqueHost = null!;
     private Dropdown techniqueChoice = null!;
     private Button clearResults = null!;
-    private Text inputSequence = null!;
     private Text target = null!;
     private RectTransform recentSection = null!;
     private Text summary = null!;
@@ -95,7 +94,6 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
             Refresh();
             if (EventSystem.current) EventSystem.current.SetSelectedGameObject(techniqueChoice.gameObject);
         });
-        inputSequence = Label(contentRect, "Inputs", "", 18, MenuPalette.Accent);
         target = Label(contentRect, "Target", "", 18, MenuPalette.Muted);
     }
 
@@ -171,7 +169,7 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
     private void BuildNextAttempt() {
         nextSection = Rect("Next attempt", contentRect);
         Divider(nextSection);
-        Heading(nextSection, "Next attempt", 20f);
+        Heading(nextSection, "Last attempt", 20f);
         latestVerdict = Label(nextSection, "Latest result", "", 18, MenuPalette.Text, 0, 58, 1, 26);
         guidance = Label(nextSection, "Guidance", "", 21, MenuPalette.Text);
         detail = Label(nextSection, "Attempt detail", "", 18, MenuPalette.Muted);
@@ -222,7 +220,6 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
                 selected.Enabled.SettingChanged += OnSettingsChanged;
             }
 
-            inputSequence.text = InputLabels.FormatSequence(selected.InputSequence);
             target.text = "Target: " + selected.Target;
             availableMetrics.Clear();
             var options = new List<Dropdown.OptionData>();
@@ -266,10 +263,10 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
             };
             if (history.Count > 40) summary.text += ". Latest 40 shown below.";
             emptyResults.text = !CoachFeedback.Enabled.Value
-                ? "Turn on coaching at the top of the menu, then try the sequence above."
+                ? "Turn on coaching at the top of the menu, then practice this technique."
                 : !selected.Enabled.Value
-                    ? "Enable this technique in " + CategoryName(selected.Category) + ", then try the sequence above."
-                    : "Close the menu and try the sequence above. Your results will appear here.";
+                    ? "Enable this technique in " + CategoryName(selected.Category) + ", then practice this technique."
+                    : "Try this technique to record your first attempt.";
             emptyResults.gameObject.SetActive(!hasAttempts);
             outcomeLegend.gameObject.SetActive(hasAttempts);
             outcomePlot.gameObject.SetActive(hasAttempts);
@@ -351,9 +348,18 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
             Place(techniqueHost, 0, 0, choiceRight, 44);
             Place((RectTransform)clearResults.transform, Mathf.Max(0f, 1f - 140f / width), narrow ? 56f : 0f, 1, 44);
             float top = 28f + selectorsHeight + 14f;
-            top += PlaceBody(inputSequence, top, width) + 8f;
             top += PlaceBody(target, top, width) + 26f;
 
+            if (nextSection.gameObject.activeSelf) {
+                top += 4f;
+                float nextHeight = 94f;
+                nextHeight += PlaceBody(guidance, nextHeight, width) + 10f;
+                bool hasDetail = !string.IsNullOrWhiteSpace(detail.text);
+                detail.gameObject.SetActive(hasDetail);
+                if (hasDetail) nextHeight += PlaceBody(detail, nextHeight, width);
+                Place(nextSection, 0, top, 1, nextHeight);
+                top += nextHeight + 24;
+            }
             float recentHeight = LayoutRecent(width);
             Place(recentSection, 0, top, 1, recentHeight);
             top += recentHeight;
@@ -362,16 +368,6 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
                 float timingHeight = LayoutTiming(width);
                 Place(timingSection, 0, top, 1, timingHeight);
                 top += timingHeight;
-            }
-            if (nextSection.gameObject.activeSelf) {
-                top += 24f;
-                float nextHeight = 94f;
-                nextHeight += PlaceBody(guidance, nextHeight, width) + 10f;
-                bool hasDetail = !string.IsNullOrWhiteSpace(detail.text);
-                detail.gameObject.SetActive(hasDetail);
-                if (hasDetail) nextHeight += PlaceBody(detail, nextHeight, width);
-                Place(nextSection, 0, top, 1, nextHeight);
-                top += nextHeight;
             }
             contentRect.sizeDelta = new Vector2(0f, top + 20f);
         } finally {

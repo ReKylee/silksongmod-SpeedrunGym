@@ -9,6 +9,33 @@ internal enum TechniqueCategory { Movement, Combat, InputTiming }
 internal sealed class TechniqueDefinition {
     internal string Id { get; }
     internal string Name { get; }
+    internal string OriginalName { get; }
+    internal string? Example => Id switch {
+        "neutral-pogo" => MovementClip + "npogo.gif",
+        "jump-dash" => MovementClip + "jump-dashing.gif",
+        "pogo-dash" => MovementClip + "pogo-dashing-slow.gif",
+        "coyote-jump" => MovementClip + "coyote-jump-slow.gif",
+        "lazyman-jump" => MovementClip + "lazyman-slow.gif",
+        "stepjump" => MovementClip + "stepjump-slow.gif",
+        "dash-bind" => MovementClip + "bind-dash-stalling.gif",
+        "down-dash-glide" => MovementClip + "ddg-slow.gif",
+        "clawline-dash" => MovementClip + "clawline-pogo-dash.gif",
+        "pogo-dash-through" => MovementClip + "pogo-dash-through.gif",
+        "dash-attack-dash" => MovementClip + "dash-attack-dashing.gif",
+        "brew-movement" => MovementClip + "trans-brew.gif",
+        "needle-reset" => CombatClip + "nail-dash-reset.gif",
+        "pogo-dash-slash" => CombatClip + "pogo-dash-slash.gif",
+        "clawline-combo" => CombatClip + "clawline-combo.gif",
+        "landing-spear" => CombatClip + "landing-spear.gif",
+        "turnaround-spear" => CombatClip + "turn-around-spear.gif",
+        "wall-spear" => CombatClip + "wall-cancel-spear.gif",
+        "dash-attack-spear" => CombatClip + "dash-attack-spear.gif",
+        "pogo-spear" => CombatClip + "pogo-spear.gif",
+        "sawtooth-turnaround" => CombatClip + "sawtooth-turn-arounds.gif",
+        _ => null,
+    };
+    private const string MovementClip = "https://silksong-megathread.fyi/media/gifs/movement-tech/";
+    internal const string CombatClip = "https://silksong-megathread.fyi/media/gifs/combat-tech/";
     internal TechniqueCategory Category { get; }
     internal string Group { get; }
     internal string InputSequence { get; }
@@ -26,7 +53,31 @@ internal sealed class TechniqueDefinition {
         string description, string target, bool hasTiming, float marginMs, string sourceLabel, string sourceUrl,
         string group) {
         Id = id;
-        Name = name;
+        OriginalName = name;
+        Name = id switch {
+            "neutral-pogo" => "Neutral Pogos",
+            "jump-dash" => "Jump dashing",
+            "pogo-dash" => "Pogo Dashing",
+            "coyote-jump" => "Coyote Jumps",
+            "lazyman-jump" => "Lazyman Jumps",
+            "stepjump" => "Stepjumps",
+            "dash-bind" => "Dash Bind Stalling",
+            "down-dash-glide" => "Down Dash Glide (DDG)",
+            "clawline-dash" => "Clawline Pogo Dashing",
+            "pogo-dash-through" => "Pogo / Clawline Dashing through enemies",
+            "dash-attack-dash" => "Dash Attack Dashing",
+            "brew-movement" => "Flea Brew / Trans-Brews",
+            "needle-reset" => "Nail dash resets",
+            "clawline-combo" => "Clawline Combos",
+            "spear-cancel" => "Spear Combat",
+            "landing-spear" => "Landing Spears",
+            "turnaround-spear" => "Turn-around Spears",
+            "wall-spear" => "Wall cancel Spears",
+            "dash-attack-spear" => "Dash attack Spear",
+            "pogo-spear" => "Pogo Spears",
+            "sawtooth-turnaround" => "Sawtooth turn-arounds",
+            _ => name,
+        };
         Category = category;
         Group = group;
         InputSequence = sequence;
@@ -39,7 +90,7 @@ internal sealed class TechniqueDefinition {
     }
 
     internal void Bind(ConfigFile config) {
-        string section = "Technique - " + Name;
+        string section = "Technique - " + OriginalName;
         Enabled = config.Bind(section, "Enabled", Id == "pogo-dash", Description);
         MarginMs = config.Bind(section, "Practice margin in ms", DefaultMarginMs,
             new ConfigDescription("Extra timing allowance for this drill. The target comes from the observed game event; this allowance is a practice setting, not a game buffer or published record.",
@@ -64,7 +115,7 @@ internal static class TechniqueCatalog {
             "Use a short jump. Land without horizontal input, then move and jump again.",
             "Finish the pogo at landing, then move and jump as soon as control returns.", true, OneFrame, "neutral-pogos--pogo-nils--pogo-lag-canceling", "Pogos"),
         Movement("jump-dash", "Jump dash",
-            "{Jump} + {Dash} > land > repeat",
+            "Sequential: {Jump} > {Dash} > land > repeat\nTogether: {Jump} + {Dash} > land > repeat",
             "Use a low air dash so landing refreshes the next dash.",
             "Jump and dash together, or dash on the first allowed update.", true, OneFrame, "jump-dashing"),
         Movement("pogo-dash", "Pogo dash",
@@ -80,7 +131,7 @@ internal static class TechniqueCatalog {
             "Hold the buffered jump through the peck animation for extra height.",
             "Keep Jump held through the peck. The extra height varies with execution.", false, OneFrame, "stepjumps--lazyman-jumps", "Jumps"),
         Movement("stepjump", "Stepjump",
-            "{Dash} > release {Dash} > buffer {Jump} > release during peck > hold {Jump}",
+            "{Dash} > release {Dash} > buffer {Jump} > release {Jump} during peck > hold {Jump}",
             "Release Jump during anticipation, then repress and hold it.",
             "Repress Jump on the next input update and keep holding it.", true, OneFrame, "stepjumps--lazyman-jumps", "Jumps"),
         new("walljump", "Queued walljump", TechniqueCategory.Movement,
@@ -118,11 +169,11 @@ internal static class TechniqueCatalog {
             "Use Flea Brew during downtime or just before a transition.",
             "Finish the brew in the air. Room-transition savings are not measured.", false, TwoFrames, "flea-brew--trans-brews", "Tools"),
         Combat("needle-reset", "Needle dash reset",
-            "Air: {Jump} > {Attack} > {Dash} > {Attack}\nLow jump: {Attack} > short {Jump} > {Dash} > repeat",
+            "Air: {Jump} > {Attack} > {Dash} > {Attack}\nLow jump: {Attack} > short {Jump} > {Dash} > {Attack} > repeat",
             "Dash between needle attacks. Keep jumps low so landing refreshes the next dash.",
-            "Native cooldown reset, then the first allowed needle attack. Crest and brew recovery are observed live.", true, TwoFrames, "nail-dash-resets"),
+            "Swing again before the first recovery ends. Land to refresh the air dash.", true, TwoFrames, "nail-dash-resets"),
         Combat("pogo-dash-slash", "Pogo dash slash",
-            "{Jump} > {Down} + {Attack} > {Dash} > turn + {Attack}",
+            "{Jump} > {Down} + {Attack} > {Dash} > turn {Move} + {Attack}",
             "Pass through the target after a pogo, then turn back and attack.",
             "First allowed needle attack after the dash.", true, TwoFrames, "pogo-dash-slash"),
         Combat("clawline-combo", "Clawline combo",
@@ -130,7 +181,7 @@ internal static class TechniqueCatalog {
             "Follow Clawline with a downward dash and needle attack.",
             "Attack as soon as the down dash releases control.", true, TwoFrames, "clawline-combos", "Clawline"),
         Combat("spear-cancel", "Silkspear execution",
-            "release {Up} and {Down} > {QuickCast}",
+            "release {Up} + {Down} > {QuickCast}",
             "Cast Silkspear with clear vertical input and enough silk.",
             "Cast with clear vertical input. Animation savings are not measured.", false, TwoFrames, "spear-combat", "Silkspear"),
         Combat("landing-spear", "Landing spear",
@@ -146,7 +197,7 @@ internal static class TechniqueCatalog {
             "Hit the enemy and the wall behind it with the same spear.",
             "Damage the target and shorten the spear's return against the wall.", false, TwoFrames, "wall-cancel-spears", "Silkspear"),
         Combat("dash-attack-spear", "Dash attack spear",
-            "hold {Dash} > {Attack} > release {Up}/{Down} > {QuickCast}",
+            "hold {Dash} > {Attack} > release {Up} + {Down} > {QuickCast}",
             "Buffer Silkspear after the dash attack without vertical input.",
             "Cast after the dash attack with Up and Down released.", false, TwoFrames, "dash-attack-spear", "Silkspear"),
         Combat("pogo-spear", "Pogo spear",
@@ -162,11 +213,11 @@ internal static class TechniqueCatalog {
             "Trigger Circlet with a double jump near the target.",
             "The double-jump circlet deals health damage."),
         Circlet("sawtooth-pogo", "Circlet pogo cancel",
-            "{Jump} > cloak or double jump > {Down} + {Attack}",
+            "{Jump} > hold {Jump} > {Down} + {Attack}",
             "Combine a circlet strike and a pogo on the same target.",
             "Both attacks deal damage to the same target."),
         Combat("sawtooth-turnaround", "Circlet turnaround",
-            "face away > {Jump} > cloak > turn + {Attack}",
+            "face away > {Jump} > hold {Jump} > turn {Move} + {Attack}",
             "Hit with both circlet sides and the needle. The extra hit was patched in 1.0.28891.",
             "Before 1.0.28891, both circlet sides and the needle damage one target.", false, OneFrame, "sawtooth-turn-arounds", "Sawtooth Circlet"),
         Circlet("sawtooth-retrigger", "Circlet retrigger",
@@ -188,7 +239,7 @@ internal static class TechniqueCatalog {
             "Watch for needle hits while the silk spool is full.",
             "A full spool is an observation, not an automatic mistake.", false, TwoFrames, "nail-combat"),
         new("spear-direction", "Silkspear direction", TechniqueCategory.InputTiming,
-            "release {Up} and {Down} > {QuickCast}",
+            "release {Up} + {Down} > {QuickCast}",
             "Clear vertical input so a tool selection does not delay Silkspear.",
             "Silkspear input without Up or Down held.", false, OneFrame,
             "Community combat guide", Community + "combat/#dash-attack-spear", "Skill inputs"),

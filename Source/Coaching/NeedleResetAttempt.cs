@@ -16,6 +16,20 @@ internal struct NeedleResetAttempt {
     internal double RecoveryRemovedMs { get; private set; }
 
     private CoachTime? lastAttack;
+    private double recoveryUntil;
+
+    internal readonly bool AlreadyCounted(CoachTime now) => lastAttack?.Frame == now.Frame;
+
+    // Freeze the last live estimate at dash start. A subsequent swing can replace
+    // the timer with its own cooldown before the slash notification runs.
+    internal void SampleRecovery(CoachTime now, float remaining) {
+        if (lastAttack == null || WaitingForAttack || !(remaining > 0) || float.IsInfinity(remaining)) return;
+        recoveryUntil = now.Seconds + remaining;
+    }
+
+    internal readonly bool BeatRecovery(CoachTime swing) =>
+        DashObserved && swing.Seconds >= StartedAt.Seconds && swing.Seconds < recoveryUntil;
+
 
     internal void ObserveAttack(CoachTime now) {
         this = default;
@@ -34,9 +48,10 @@ internal struct NeedleResetAttempt {
         if (DashObserved || !HasRecentAttack(now, associationMs)) return false;
         Start(now);
         if (!WaitingForAttack) StartedAt = now;
+        SampleRecovery(now, cooldownBeforeDash);
         DashObserved = true;
         DashWasAirborne = airborne;
-        RecoveryAlreadyEnded = cooldownBeforeDash <= 0 && !ResetConfirmed;
+        RecoveryAlreadyEnded = recoveryUntil > 0 && recoveryUntil <= now.Seconds && !ResetConfirmed;
         AttackRequested |= attackQueued;
         if (!ResetConfirmed) AttackWindow.Begin(now, attackAvailable);
         else AttackWindow.ObserveAvailability(now, attackAvailable);

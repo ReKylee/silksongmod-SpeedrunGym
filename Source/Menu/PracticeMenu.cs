@@ -21,7 +21,6 @@ internal sealed partial class PracticeMenu : IDisposable {
     private readonly RectTransform canvasRect;
     private readonly GameObject overlay;
     private readonly RectTransform window;
-    private readonly RectTransform sidebar;
     private readonly RectTransform navigation;
     private readonly RectTransform scrollArea;
     private readonly ScrollRect scroll;
@@ -31,6 +30,7 @@ internal sealed partial class PracticeMenu : IDisposable {
     private readonly Text coachingLabel;
     private readonly Button launcher;
     private readonly Font font;
+    private readonly Font? displayFont;
     private readonly ConfigEntry<KeyboardShortcut> shortcut;
     private readonly Action<bool> visibilityChanged;
     private readonly List<Tab> tabs = [];
@@ -84,6 +84,12 @@ internal sealed partial class PracticeMenu : IDisposable {
         this.shortcut = shortcut;
         this.visibilityChanged = visibilityChanged;
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        try {
+            displayFont = Font.CreateDynamicFontFromOSFont(new[] { "Georgia", "Palatino Linotype", "DejaVu Serif", "Times New Roman" }, 36);
+        } catch (Exception) {
+            // Some platforms do not expose system fonts. Body text always uses the built-in font.
+            displayFont = null;
+        }
         canvasRect = CreateRect("SpeedrunGymMenu", null);
         canvasObject = canvasRect.gameObject;
         var canvas = canvasObject.AddComponent<Canvas>();
@@ -91,7 +97,7 @@ internal sealed partial class PracticeMenu : IDisposable {
         canvas.sortingOrder = 30000;
         var scaler = canvasObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.referenceResolution = new Vector2(1990f, 1080f);
         scaler.matchWidthOrHeight = 1f;
         canvasObject.AddComponent<GraphicRaycaster>();
         Object.DontDestroyOnLoad(canvasObject);
@@ -104,53 +110,42 @@ internal sealed partial class PracticeMenu : IDisposable {
         window.anchorMin = window.anchorMax = window.pivot = new Vector2(0.5f, 0.5f);
         AddImage(window, MenuPalette.Background, true);
 
-        var topRule = CreateRect("Top rule", window);
-        topRule.anchorMin = Vector2.up;
-        topRule.anchorMax = Vector2.one;
-        topRule.offsetMin = new Vector2(0f, -2f);
-        topRule.offsetMax = Vector2.zero;
-        AddImage(topRule, MenuPalette.Accent, false);
-
-        var title = CreateText("Title", window, "Speedrun Gym", 30, MenuPalette.Text);
-        title.fontStyle = FontStyle.Bold;
-        SetHeaderRect(title.rectTransform, 22f, 40f, 160f);
-        var subtitle = CreateText("Subtitle", window, "Silksong technique coach", 18, MenuPalette.Muted);
-        SetHeaderRect(subtitle.rectTransform, 62f, 28f, 28f);
-        closeButton = CreateButton(window, "Close", out _);
+        var crest = CreateRect("Silk crest", window);
+        crest.anchorMin = crest.anchorMax = crest.pivot = new Vector2(.5f, 1);
+        crest.anchoredPosition = new Vector2(0, -2);
+        crest.sizeDelta = new Vector2(208, 54);
+        JournalArt.Add(crest, "Crown");
+        var title = CreateText("Title", window, "Speedrun Gym", 34, MenuPalette.Text);
+        SetHeaderRect(title.rectTransform, 44f, 48f, 28f);
+        title.alignment = TextAnchor.MiddleCenter;
+        closeButton = CreateButton(window, "×", out var closeLabel);
+        closeLabel.fontSize = 32;
         var closeRect = (RectTransform)closeButton.transform;
         closeRect.anchorMin = closeRect.anchorMax = closeRect.pivot = Vector2.one;
-        closeRect.anchoredPosition = new Vector2(-24f, -24f);
-        closeRect.sizeDelta = new Vector2(112f, 44f);
+        closeRect.anchoredPosition = new Vector2(-28f, -29f);
+        closeRect.sizeDelta = new Vector2(54f, 50f);
         closeButton.onClick.AddListener(Close);
         controls.Add(closeButton);
 
         coachingButton = CreateButton(window, "", out coachingLabel);
         var coachingRect = (RectTransform)coachingButton.transform;
-        coachingRect.anchorMin = coachingRect.anchorMax = coachingRect.pivot = Vector2.one;
-        coachingRect.anchoredPosition = new Vector2(-148f, -24f);
-        coachingRect.sizeDelta = new Vector2(184f, 44f);
+        coachingRect.anchorMin = coachingRect.anchorMax = coachingRect.pivot = Vector2.up;
+        coachingRect.anchoredPosition = new Vector2(28f, -29f);
+        coachingRect.sizeDelta = new Vector2(214f, 50f);
         controls.Add(coachingButton);
 
-        sidebar = CreateRect("Sections", window);
-        sidebar.anchorMin = new Vector2(0f, 0f);
-        sidebar.anchorMax = new Vector2(0f, 1f);
-        sidebar.pivot = Vector2.zero;
-        sidebar.offsetMin = new Vector2(16f, 64f);
-        sidebar.offsetMax = new Vector2(236f, -110f);
-        navigation = CreateRect("Navigation", sidebar);
-        Stretch(navigation);
-        var navLayout = navigation.gameObject.AddComponent<VerticalLayoutGroup>();
-        navLayout.spacing = 6f;
-        navLayout.childControlWidth = true;
-        navLayout.childControlHeight = true;
-        navLayout.childForceExpandWidth = true;
-        navLayout.childForceExpandHeight = false;
+        navigation = CreateRect("Chapters", window);
+        SetHeaderRect(navigation, 102, 54, 28);
+        var navLayout = navigation.gameObject.AddComponent<HorizontalLayoutGroup>();
+        navLayout.spacing = 5;
+        navLayout.childControlWidth = navLayout.childControlHeight = true;
+        navLayout.childForceExpandWidth = navLayout.childForceExpandHeight = true;
 
         scrollArea = CreateRect("Settings", window);
         scrollArea.anchorMin = Vector2.zero;
         scrollArea.anchorMax = Vector2.one;
-        scrollArea.offsetMin = new Vector2(260f, 70f);
-        scrollArea.offsetMax = new Vector2(-24f, -110f);
+        scrollArea.offsetMin = new Vector2(34f, 62f);
+        scrollArea.offsetMax = new Vector2(-14f, -176f);
         scroll = scrollArea.gameObject.AddComponent<ScrollRect>();
         scroll.horizontal = false;
         scroll.vertical = true;
@@ -173,8 +168,8 @@ internal sealed partial class PracticeMenu : IDisposable {
 
         launcher = CreateButton(canvasRect, "Speedrun Gym", out _);
         var launcherRect = (RectTransform)launcher.transform;
-        launcherRect.anchorMin = launcherRect.anchorMax = launcherRect.pivot = Vector2.right;
-        launcherRect.anchoredPosition = new Vector2(-28f, 28f);
+        launcherRect.anchorMin = launcherRect.anchorMax = launcherRect.pivot = Vector2.up;
+        launcherRect.anchoredPosition = new Vector2(22f, -22f);
         launcherRect.sizeDelta = new Vector2(186f, 48f);
         launcher.navigation = new Navigation { mode = Navigation.Mode.None };
         launcher.onClick.AddListener(Toggle);
@@ -189,7 +184,7 @@ internal sealed partial class PracticeMenu : IDisposable {
         if (disposed || !canvasObject) return;
         if (screenWidth != Screen.width || screenHeight != Screen.height) Resize();
         var hero = HeroController.UnsafeInstance;
-        bool showLauncher = IsOpen || !hero || hero!.cState is { isPaused: true };
+        bool showLauncher = !IsOpen && hero && hero!.cState is { isPaused: true };
         if (showLauncher != launcherVisible) {
             launcherVisible = showLauncher;
             launcher.gameObject.SetActive(showLauncher);
@@ -199,13 +194,16 @@ internal sealed partial class PracticeMenu : IDisposable {
             CaptureShortcut();
             return;
         }
-        if (ShortcutPressed()) {
+        if (ShortcutPressed() && !(IsOpen && selectedTab?.Techniques?.Search.isFocused == true)) {
             Toggle();
             return;
         }
         if (!IsOpen) return;
         if (Input.GetKeyDown(KeyCode.Escape)) {
-            if (!CloseExpandedChoice()) Close();
+            if (selectedTab?.Techniques?.Search is { isFocused: true } search) {
+                search.DeactivateInputField();
+                if (EventSystem.current) EventSystem.current.SetSelectedGameObject(selectedTab.Button.gameObject);
+            } else if (!CloseExpandedChoice()) Close();
         } else if (Input.GetKeyDown(KeyCode.Tab)) {
             CloseExpandedChoice();
             MoveFocus(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
@@ -219,6 +217,8 @@ internal sealed partial class PracticeMenu : IDisposable {
             return;
         }
         IsOpen = true;
+        launcher.gameObject.SetActive(false);
+        launcherVisible = false;
         overlay.SetActive(true);
         try {
             visibilityChanged(true);
@@ -247,7 +247,7 @@ internal sealed partial class PracticeMenu : IDisposable {
         visibilityChanged(false);
     }
 
-    internal RectTransform AddTab(string title, string description) {
+    internal RectTransform AddTab(string title) {
         var content = CreateRect(title, scroll.viewport);
         content.anchorMin = new Vector2(0f, 1f);
         content.anchorMax = Vector2.one;
@@ -261,12 +261,12 @@ internal sealed partial class PracticeMenu : IDisposable {
         layout.childForceExpandWidth = true;
         layout.childForceExpandHeight = false;
         content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        var heading = CreateLabelGroup(content, title, description, 26);
-        heading.gameObject.AddComponent<LayoutElement>().minHeight = 72f;
         var button = CreateButton(navigation, title, out var label);
-        button.gameObject.AddComponent<LayoutElement>().preferredHeight = 48f;
-        label.alignment = TextAnchor.MiddleLeft;
-        label.rectTransform.offsetMin = new Vector2(18f, 0f);
+        button.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+        if (displayFont) label.font = displayFont;
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 15;
+        label.resizeTextMaxSize = 22;
         var selectionMark = CreateSelectionMark((RectTransform)button.transform);
         var tab = new Tab(content, button, label, selectionMark);
         tabs.Add(tab);
@@ -277,13 +277,6 @@ internal sealed partial class PracticeMenu : IDisposable {
         return content;
     }
 
-    internal void AddNavigationGroup(string title) {
-        var label = CreateText("Navigation group", navigation, title, 16, MenuPalette.Muted);
-        label.fontStyle = FontStyle.Bold;
-        label.alignment = TextAnchor.LowerLeft;
-        label.gameObject.AddComponent<LayoutElement>().preferredHeight = 34f;
-    }
-
     internal void BindCoachingToggle(ConfigEntry<bool> entry) {
         coachingButton.onClick.AddListener(() => entry.Value = !entry.Value);
         Bind(entry, enabled => {
@@ -292,8 +285,8 @@ internal sealed partial class PracticeMenu : IDisposable {
         });
     }
 
-    internal RectTransform AddPerformance(string title, string description) {
-        var content = AddTab(title, description);
+    internal RectTransform AddPerformance(string title) {
+        var content = AddTab(title);
         return CreateFittedBody(content, "Performance");
     }
 
@@ -324,6 +317,7 @@ internal sealed partial class PracticeMenu : IDisposable {
         CloseExpandedChoice();
         if (selectedTab == tab) return;
         if (selectedTab != null) {
+            if (tab == resultsTab && selectedTab.Techniques?.Selected is { } drill) performance?.SelectTechnique(drill.Definition);
             selectedTab.ScrollPosition = scroll.verticalNormalizedPosition;
             selectedTab.Content.gameObject.SetActive(false);
             selectedTab.Button.colors = ButtonColors();
@@ -363,27 +357,28 @@ internal sealed partial class PracticeMenu : IDisposable {
         closeButton.navigation = new Navigation {
             mode = Navigation.Mode.Explicit,
             selectOnLeft = coachingButton,
-            selectOnDown = firstControl ?? selectedTab.Button,
+            selectOnDown = selectedTab.Button,
         };
         coachingButton.navigation = new Navigation {
             mode = Navigation.Mode.Explicit,
             selectOnRight = closeButton,
             selectOnLeft = selectedTab.Button,
-            selectOnDown = firstControl ?? selectedTab.Button,
+            selectOnDown = selectedTab.Button,
         };
         for (int i = 0; i < tabs.Count; i++) {
             tabs[i].Button.navigation = new Navigation {
                 mode = Navigation.Mode.Explicit,
-                selectOnUp = i > 0 ? tabs[i - 1].Button : closeButton,
-                selectOnDown = i + 1 < tabs.Count ? tabs[i + 1].Button : null,
-                selectOnRight = firstControl,
+                selectOnLeft = i > 0 ? tabs[i - 1].Button : coachingButton,
+                selectOnRight = i + 1 < tabs.Count ? tabs[i + 1].Button : closeButton,
+                selectOnUp = coachingButton,
+                selectOnDown = firstControl,
             };
         }
         for (int i = 0; i < pageControls.Count; i++) {
             var control = pageControls[i];
             control.navigation = new Navigation {
                 mode = Navigation.Mode.Explicit,
-                selectOnUp = i > 0 ? pageControls[i - 1] : closeButton,
+                selectOnUp = i > 0 ? pageControls[i - 1] : selectedTab.Button,
                 selectOnDown = i + 1 < pageControls.Count ? pageControls[i + 1] : null,
                 // A slider uses horizontal keys to adjust its value when no horizontal link exists.
                 selectOnLeft = control is Slider ? null : selectedTab.Button,
@@ -416,14 +411,13 @@ internal sealed partial class PracticeMenu : IDisposable {
         screenWidth = Screen.width;
         screenHeight = Screen.height;
         // The height-matched scaler makes the available reference height constant, including before its first update.
-        var available = new Vector2(1080f * screenWidth / Mathf.Max(1, screenHeight), 1080f);
-        float width = Mathf.Min(1480f, Mathf.Max(1f, available.x - 48f));
-        float height = Mathf.Min(920f, Mathf.Max(1f, available.y - 64f));
+        float aspect = screenWidth / (float)Mathf.Max(1, screenHeight);
+        canvasObject.GetComponent<CanvasScaler>().matchWidthOrHeight = aspect < 1.2f ? 0 : 1;
+        var available = new Vector2(aspect < 1.2f ? 1920 : 1080f * aspect, 1080f);
+        float width = Mathf.Min(1520f, Mathf.Max(1f, available.x - 48f));
+        float height = Mathf.Min(990f, Mathf.Max(1f, available.y - 64f));
         window.sizeDelta = new Vector2(width, height);
-        float navWidth = Mathf.Min(212f, width * 0.18f);
-        sidebar.offsetMax = new Vector2(navWidth + 16f, -110f);
-        scrollArea.offsetMin = new Vector2(navWidth + 40f, 70f);
-        for (int i = 0; i < fittedBodies.Count; i++) fittedBodies[i].preferredHeight = height - 296f;
+        for (int i = 0; i < fittedBodies.Count; i++) fittedBodies[i].preferredHeight = height - 254f;
         for (int i = 0; i < tabs.Count; i++)
             if (tabs[i].Techniques is { } page) LayoutTechniquePanes(page);
     }
@@ -503,11 +497,9 @@ internal sealed partial class PracticeMenu : IDisposable {
 
     private void UpdateFooter() {
         if (!footer) return;
-        footer.text = IsCapturingShortcut
-            ? "Press a key with any modifiers. Escape cancels."
-            : shortcut.Value.MainKey == KeyCode.None
-                ? "Tab: move focus    Space or Enter: select    Esc: close"
-                : $"Tab: move focus    Space or Enter: select    Esc: close    {FormatShortcut(shortcut.Value)}: menu";
+        footer.alignment = TextAnchor.MiddleCenter;
+        footer.text = IsCapturingShortcut ? "Press a key or chord      Esc   Cancel"
+            : "Tab   Next control        Space   Select        Esc   Close";
     }
 
     private static bool IsModifier(KeyCode key) {
@@ -550,6 +542,7 @@ internal sealed partial class PracticeMenu : IDisposable {
                 ownedViews.Clear();
                 opened.Clear();
                 if (canvasObject) Object.Destroy(canvasObject);
+                if (displayFont) Object.Destroy(displayFont);
             }
         }
     }

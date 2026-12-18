@@ -42,13 +42,25 @@ internal static class TechniqueReference {
         }
     }
 
+    private static bool IsExample(string path) {
+        const string movement = "/media/gifs/movement-tech/";
+        const string combat = "/media/gifs/combat-tech/";
+        int start = path.StartsWith(movement, StringComparison.Ordinal) ? movement.Length
+            : path.StartsWith(combat, StringComparison.Ordinal) ? combat.Length : -1;
+        if (start < 0 || !path.EndsWith(".gif", StringComparison.Ordinal) || path.Length <= start + 4) return false;
+        for (int i = start; i < path.Length - 4; i++)
+            if (path[i] is not (>= 'a' and <= 'z' or >= '0' and <= '9' or '-')) return false;
+        return true;
+    }
+
     internal static bool TryGetUri(string? url, out Uri? uri) {
         if (!Uri.TryCreate(url, UriKind.Absolute, out uri)
             || uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort
             || uri.UserInfo.Length != 0 || uri.Query.Length != 0) return false;
 
         return uri.Host switch {
-            "silksong-megathread.fyi" => uri.AbsolutePath is "/tech/movement/" or "/tech/combat/",
+            "silksong-megathread.fyi" => uri.AbsolutePath is "/tech/movement/" or "/tech/combat/"
+                || IsExample(uri.AbsolutePath),
             "github.com" => uri.AbsolutePath is "/jakobhellermann/silksongmod-SpeedrunGym" or "/jakobhellermann/hk-fsms",
             _ => false,
         };

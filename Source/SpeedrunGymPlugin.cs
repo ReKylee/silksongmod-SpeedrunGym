@@ -7,6 +7,7 @@ using HutongGames.PlayMaker;
 using SpeedrunGym.Coaching;
 using SpeedrunGym.Source.Menu;
 using SpeedrunGym.Source.Moves;
+using SpeedrunGym.Source.Speedometer;
 using SpeedrunGym.Source.WorldToasts;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -25,6 +26,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     private ConfigEntry<KeyboardShortcut> menuShortcut = null!;
     private PreHeroUpdate preHeroUpdate = null!;
     private WorldToastManager worldToasts = null!;
+    private SpeedometerOverlay speedometer = null!;
     private ConfigEntry<float> toastDuration = null!;
     private ConfigEntry<ToastPlacement> toastPlacement = null!;
     private HeroController? observedHero;
@@ -54,10 +56,14 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         UnhittableTint.BindConfig(Config);
         trainingDummy.BindConfig(Config);
         SkipWait.SkipWaitFeature.BindConfig(Config);
+        speedometer = new SpeedometerOverlay(Config);
 
         menuShortcut = Config.Bind("Menu", "Open menu shortcut",
-            new KeyboardShortcut(KeyCode.G, KeyCode.LeftControl),
+            new KeyboardShortcut(KeyCode.F8),
             "Open or close the Speedrun Gym menu. Escape closes the menu or cancels shortcut recording.");
+
+        if (menuShortcut.Value.Equals(new KeyboardShortcut(KeyCode.G, KeyCode.LeftControl)))
+            menuShortcut.Value = new KeyboardShortcut(KeyCode.F8);
 
         toastDuration = Config.Bind("Feedback", "Display time in seconds", 3f,
             new ConfigDescription("How long each feedback card remains visible, including its fade.",
@@ -114,6 +120,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     private void OnMenuVisibilityChanged(bool open) {
         ResetCoaching();
         if (open) {
+            speedometer.Suspend();
             menuSession.Open();
             restoreAutomaticSave = Config.SaveOnConfigSet;
             Config.SaveOnConfigSet = false;
@@ -147,11 +154,13 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     }
 
     internal bool PrepareCoaching(HeroController? hero) {
-        if (!initialized || MenuCapturesInput || hero is null || !hero || !TechniqueCoach.CanObserve(hero)) {
+        if (!initialized || MenuCapturesInput || hero is null || !hero || !TechniqueCoach.HasPlayableHero(hero)) {
             if (!ReferenceEquals(observedHero, null)) ResetCoaching();
             return false;
         }
 
+        // Hit stop freezes game time between swings. Only a real interruption cancels the attempt.
+        if (Time.timeScale <= 0f) return false;
         if (!ReferenceEquals(observedHero, hero)) {
             ResetCoaching();
             observedHero = hero;
@@ -184,8 +193,9 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
 
     private void LateUpdate() {
         if (!initialized) return;
+        var hero = HeroController.UnsafeInstance;
         try {
-            if (PrepareCoaching(HeroController.UnsafeInstance)) {
+            if (PrepareCoaching(hero)) {
                 TechniqueCoach.LateUpdate();
                 JumpHeightGuide.LateUpdate();
                 PogoEndlagDetector.LateUpdate();
@@ -203,6 +213,11 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
 
         // Feedback must still expire if a detector fails.
         worldToasts.Update();
+        speedometer.LateUpdate(hero, MenuCapturesInput);
+    }
+
+    private void FixedUpdate() {
+        if (initialized) speedometer.Sample(HeroController.UnsafeInstance, MenuCapturesInput);
     }
 
     private void OnDestroy() {
@@ -219,6 +234,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         Cleanup(trainingDummy.Dispose);
         Cleanup(UnhittableTint.Dispose);
         Cleanup(JumpHeightGuide.Dispose);
+        Cleanup(() => speedometer?.Dispose());
         Cleanup(() => worldToasts?.Destroy());
         if (ReferenceEquals(Instance, this)) Instance = null!;
         Log.Info($"Plugin {Name} ({Id}) unloaded");
@@ -234,6 +250,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode loadMode) {
         try {
+            if (Instance) Instance.speedometer?.Suspend();
             if (Instance) Instance.practiceMenu?.Close();
             ResetCoaching();
             JumpHeightGuide.OnSceneLoaded();
@@ -246,6 +263,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     }
 
     internal void PrepareSceneTransition() {
+        Cleanup(() => speedometer?.Suspend());
         Cleanup(() => practiceMenu?.Close());
         Cleanup(ResetCoaching);
         Cleanup(trainingDummy.CancelPendingSpawns);

@@ -43,7 +43,10 @@ internal static class TechniqueCoach {
     private static CoachInterval? pendingPogoAttackDelay;
     private static CoachInterval? pendingPogoDashDelay;
     private static CoachInterval? pendingJumpDashDelay;
-    private static bool pendingAttackReported;
+    private static bool wasSlashing;
+    private static bool wasDashing;
+    private static int lastSwingFrame = -1;
+    internal static string NeedleTrace { get; private set; } = "";
     private static PogoAttempt pogo;
     private static JumpDashAttempt jumpDash;
     private static NeedleResetAttempt needle;
@@ -87,12 +90,14 @@ internal static class TechniqueCoach {
         AdvancedTechniqueDetector.BindConfig(config);
     }
 
-    internal static bool CanObserve(HeroController? hero) {
+    internal static bool CanObserve(HeroController? hero) => Time.timeScale > 0 && HasPlayableHero(hero);
+
+    internal static bool HasPlayableHero(HeroController? hero) {
         if (!hero || !hero!.isActiveAndEnabled || !CoachFeedback.Enabled.Value) return false;
         var state = hero.cState;
         return state is not null && !state.dead && !state.hazardDeath && !state.hazardRespawning
             && !state.transitioning && !state.isPaused && !state.isInCutsceneMovement
-            && !state.recoiling && !state.recoilFrozen && Time.timeScale > 0;
+            && !state.recoiling && !state.recoilFrozen;
     }
 
     internal static void PreHeroUpdate(HeroController hero) {
@@ -101,6 +106,7 @@ internal static class TechniqueCoach {
         if (sampledFrame == now.Frame) return;
         sampledFrame = now.Frame;
 
+        ObserveNeedleState(hero, now);
         var actions = hero.inputHandler.inputActions;
         PhysicalJumpHeld = PhysicalInput.Read(actions.Jump);
         physicalDashHeld = PhysicalInput.Read(actions.Dash);
@@ -160,6 +166,7 @@ internal static class TechniqueCoach {
         if (!CanObserve(hero)) return;
         var now = CoachTime.Now;
 
+        ObserveNeedleState(hero, now);
         // Sprint may resume through its FSM without another HeroDash call.
         bool sprinting = hero.cState.isSprinting;
         if (pogo.Attacked && sprinting && !wasSprinting && !hero.cState.downSpiking
@@ -312,8 +319,30 @@ internal static class TechniqueCoach {
         AdvancedTechniqueDetector.BeforeDash(hero, now);
     }
 
+    // Crest actions can enter a slash or dash without going through Attack or HeroDash.
+    // Observe rising edges as well as callbacks. A held button alone is never a swing.
+    private static void ObserveNeedleState(HeroController hero, CoachTime now) {
+        if (!NeedleDashResets.Value) return;
+        var state = hero.cState;
+        bool dashing = state.airDashing || state.dashing;
+        bool attacking = state.attacking && !state.downSpiking && !state.downSpikeAntic;
+        if (dashing && !wasDashing)
+            StartNeedleDash(hero, now, state.airDashing || !state.onGround, hero.attack_cooldown);
+        if (attacking && !wasSlashing && !needle.AlreadyCounted(now))
+            ObserveSwing(now, null);
+        wasDashing = dashing;
+        wasSlashing = attacking;
+        if (!dashing) needle.SampleRecovery(now, hero.attack_cooldown);
+    }
+
+    private static void StartNeedleDash(HeroController hero, CoachTime now, bool airborne, float cooldown) {
+        wasDashing = true;
+        if (needle.BeginDash(now, AttemptTimeoutMs, airborne, cooldown, hero.CanAttack(), hero.attackQueuing))
+            NeedleTrace = "Swing   /   Dash   /   Waiting for a second swing";
+    }
+
     internal static void OnDash(HeroController hero, bool startedAirborne, float cooldownBeforeDash) {
-        if (!CanObserve(hero) || lastDashFrame == Time.frameCount) return;
+        if (!HasPlayableHero(hero) || lastDashFrame == Time.frameCount) return;
         var now = CoachTime.Now;
         lastDashFrame = now.Frame;
         if (pogo.Active && pogo.Attacked) CompletePogo(now, pendingPogoDashDelay);
@@ -321,20 +350,28 @@ internal static class TechniqueCoach {
         pendingPogoDashDelay = pendingJumpDashDelay = null;
 
         if (NeedleDashResets.Value)
-            needle.BeginDash(now, AttemptTimeoutMs, startedAirborne, cooldownBeforeDash,
-                hero.CanAttack(), hero.attackQueuing);
+            StartNeedleDash(hero, now, startedAirborne, cooldownBeforeDash);
         AdvancedTechniqueDetector.OnDash(hero);
     }
 
-    internal static void OnAttack(HeroController hero, AttackDirection direction) {
-        if (!CanObserve(hero)) return;
-        if (pendingAttackAt is not null && pendingAttackReported) return;
-        var now = pendingAttackAt ?? CoachTime.Now;
-        pendingAttackReported = true;
-        if (NeedleDashResets.Value && needle.Active && now.Frame >= needle.StartedAt.Frame)
-            ReportNeedleAttempt(followUpExecuted: true,
-                pendingAttackDelay ?? needle.AttackWindow.Complete(now));
+    private static void ObserveSwing(CoachTime now, CoachInterval? delay) {
+        if (needle.AlreadyCounted(now)) return;
+        if (needle.Active && (now - needle.StartedAt).Milliseconds <= AttemptTimeoutMs) {
+            ReportNeedleAttempt(true, delay ?? needle.AttackWindow.Complete(now), needle.BeatRecovery(now));
+        } else {
+            NeedleTrace = "Swing   /   Waiting for a dash";
+        }
         needle.ObserveAttack(now);
+        wasSlashing = true;
+    }
+
+    internal static void OnAttack(HeroController hero, AttackDirection direction) {
+        if (!HasPlayableHero(hero)) return;
+        var now = CoachTime.Now;
+        if (lastSwingFrame == now.Frame) return;
+        lastSwingFrame = now.Frame;
+        if (NeedleDashResets.Value)
+            ObserveSwing(now, pendingAttackAt?.Frame == now.Frame ? pendingAttackDelay : null);
         AdvancedTechniqueDetector.OnAttack(hero, direction, now);
     }
 
@@ -342,13 +379,12 @@ internal static class TechniqueCoach {
         if (!CanObserve(hero)) return;
         pendingAttackAt = CoachTime.Now;
         pendingAttackDelay = needle.WaitingForAttack ? needle.AttackWindow.Complete(pendingAttackAt.Value) : null;
-        pendingAttackReported = false;
         AdvancedTechniqueDetector.BeforeAttack(hero, pendingAttackAt.Value);
     }
 
     internal static void OnNeedleSlash(NailAttackBase slash) {
         var hero = HeroController.UnsafeInstance;
-        if (!CanObserve(hero) || pendingAttackAt is null || pendingAttackReported) return;
+        if (!HasPlayableHero(hero) || lastSwingFrame == Time.frameCount) return;
         if (slash == hero.normalSlash || slash == hero.alternateSlash || slash == hero.wallSlash)
             OnAttack(hero, AttackDirection.normal);
         else if (slash == hero.upSlash || slash == hero.altUpSlash)
@@ -358,7 +394,7 @@ internal static class TechniqueCoach {
     }
 
     internal static void OnCooldownReset(HeroController hero, float before, float after) {
-        if (!CanObserve(hero) || !NeedleDashResets.Value) return;
+        if (!HasPlayableHero(hero) || !NeedleDashResets.Value) return;
         needle.ObserveCooldownReset(CoachTime.Now, AttemptTimeoutMs, before, after);
     }
 
@@ -402,11 +438,16 @@ internal static class TechniqueCoach {
         if (physicalAttackHeld is null) attackButton.IgnoreLogicalReset();
     }
 
-    private static void ReportNeedleAttempt(bool followUpExecuted, CoachInterval? delay) {
-        if (needle.ResetConfirmed) {
+    private static void ReportNeedleAttempt(bool followUpExecuted, CoachInterval? delay, bool beatRecovery = false) {
+        NeedleTrace = !needle.WaitingForAttack ? "Swing   /   Dash input only"
+            : !followUpExecuted ? "Swing   /   Dash   /   No second swing"
+            : needle.ResetConfirmed ? "Swing   /   Dash   /   Swing     Cooldown shortened"
+            : beatRecovery ? "Swing   /   Dash   /   Swing     Before recovery ended"
+            : "Swing   /   Dash   /   Swing     Recovery unverified";
+        if (needle.ResetConfirmed || beatRecovery) {
             if (followUpExecuted) {
                 CoachFeedback.ReportDelay("needle-reset", "Needle dash reset", delay,
-                    "Reset confirmed", "Attack sooner after the dash.");
+                    needle.ResetConfirmed ? "Reset confirmed" : "Attacked before recovery ended", "Attack sooner after the dash.");
             } else {
                 CoachFeedback.Report("needle-reset", "Needle dash reset",
                     needle.AttackRequested ? CoachVerdict.Missed : CoachVerdict.Almost,
@@ -414,7 +455,10 @@ internal static class TechniqueCoach {
                     $"Recovery reduced by {needle.RecoveryRemovedMs:0} ms");
             }
         } else if (needle.DashObserved) {
-            if (!needle.DashWasAirborne) {
+            if (followUpExecuted && !needle.RecoveryAlreadyEnded) {
+                CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Observed,
+                    "Swing, dash and swing connected", "No measured recovery gain");
+            } else if (!needle.DashWasAirborne) {
                 CoachFeedback.Report("needle-reset", "Needle dash reset", CoachVerdict.Almost,
                     "Jump before dashing.", "The dash started on the ground");
             } else if (needle.RecoveryAlreadyEnded) {
@@ -525,9 +569,10 @@ internal static class TechniqueCoach {
         pendingAttackAt = null;
         pendingAttackDelay = null;
         pendingPogoAttackDelay = pendingPogoDashDelay = pendingJumpDashDelay = null;
-        pendingAttackReported = false;
         pogo = default;
         jumpDash = default;
+        lastSwingFrame = -1;
+        wasSlashing = wasDashing = false;
         needle = default;
         step = default;
         AdvancedTechniqueDetector.Reset();
@@ -634,6 +679,11 @@ internal static class TechniqueCoachPatches {
         try {
             if (__instance.cState.attacking) TechniqueCoach.OnAttack(__instance, attackDir);
         } catch (Exception e) { Log.Error(e); }
+    }
+
+    [HarmonyPostfix, HarmonyPatch(typeof(NailSlash), nameof(NailSlash.PlaySlash))]
+    private static void SlashPlayed(NailSlash __instance) {
+        try { TechniqueCoach.OnNeedleSlash(__instance); } catch (Exception e) { Log.Error(e); }
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(NailAttackBase), nameof(NailAttackBase.OnPlaySlash))]

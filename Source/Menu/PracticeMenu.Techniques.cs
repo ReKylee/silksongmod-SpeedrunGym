@@ -9,7 +9,8 @@ using UnityEngine.UI;
 namespace SpeedrunGym.Source.Menu;
 
 internal sealed partial class PracticeMenu {
-    private Action<TechniqueDefinition>? reviewTechnique;
+    private PerformanceView? performance;
+    private Tab? resultsTab;
 
     private sealed class TechniquePage {
         internal readonly Tab Tab;
@@ -43,37 +44,32 @@ internal sealed partial class PracticeMenu {
         internal readonly Text Label;
         internal readonly GameObject SelectionMark;
         internal readonly RectTransform Content;
-        internal readonly Text Inputs;
-        internal readonly InputStrip Glyphs;
+        internal readonly Button Switch;
+        internal InputStrip? Glyphs;
         internal float ScrollPosition = 1f;
 
         internal TechniqueCard(TechniqueDefinition definition, Button button, Text label,
-            GameObject selectionMark, RectTransform content, Text inputs, InputStrip glyphs) {
+            GameObject selectionMark, RectTransform content, Button toggle) {
             Definition = definition;
             Button = button;
             Label = label;
             SelectionMark = selectionMark;
             Content = content;
-            Inputs = inputs;
-            Glyphs = glyphs;
+            Switch = toggle;
         }
     }
 
     private sealed class InputStrip {
-        internal readonly GameObject Root;
         internal readonly List<InputGlyph> Glyphs = [];
-        internal InputStrip(GameObject root) => Root = root;
     }
 
     private sealed class InputGlyph {
         internal readonly string Token;
-        internal readonly GameObject Root;
         internal readonly Image Image;
         internal readonly Text Symbol;
 
-        internal InputGlyph(string token, GameObject root, Image image, Text symbol) {
+        internal InputGlyph(string token, Image image, Text symbol) {
             Token = token;
-            Root = root;
             Image = image;
             Symbol = symbol;
         }
@@ -82,16 +78,12 @@ internal sealed partial class PracticeMenu {
     internal void AttachPerformance(PerformanceView performance) {
         var tab = tabs.Find(candidate => performance.transform.IsChildOf(candidate.Content))
             ?? throw new ArgumentException("The performance view must belong to a menu tab.", nameof(performance));
-        reviewTechnique = definition => {
-            SelectTab(tab);
-            performance.SelectTechnique(definition);
-            RebuildNavigation();
-            if (EventSystem.current) EventSystem.current.SetSelectedGameObject(tab.Button.gameObject);
-        };
+        this.performance = performance;
+        resultsTab = tab;
     }
 
-    internal void AddTechniqueCategory(string title, string description, TechniqueCategory category) {
-        var content = AddTab(title, description);
+    internal void AddTechniqueCategory(string title, TechniqueCategory category) {
+        var content = AddTab(title);
         var tab = tabs[tabs.Count - 1];
         var body = CreateFittedBody(content, title);
         var listRoot = CreateRect("Technique browser", body);
@@ -101,12 +93,17 @@ internal sealed partial class PracticeMenu {
         listRoot.offsetMax = new Vector2(264f, 0f);
         var search = CreateTechniqueSearch(listRoot, out var clearSearch);
         var list = CreateScrollPane(listRoot, "Techniques", false);
-        Stretch((RectTransform)list.transform, top: 58f);
+        var legend = CreateText("List labels", listRoot, "Technique", 17, MenuPalette.Muted);
+        SetHeaderRect(legend.rectTransform, 58, 26, 80);
+        var coach = CreateText("Coaching column", listRoot, "Coach", 17, MenuPalette.Accent);
+        SetHeaderRect(coach.rectTransform, 58, 26, 19);
+        coach.alignment = TextAnchor.UpperRight;
+        Stretch((RectTransform)list.transform, top: 90f);
         list.content = CreateVerticalContent(list.viewport, "Technique list", 6f);
         var detail = CreateScrollPane(body, "Technique detail");
         Stretch((RectTransform)detail.transform, 284f);
         var empty = CreateText("No matches", detail.viewport,
-            "No matching techniques.\nTry a shorter search or choose Clear.", 20, MenuPalette.Muted);
+            "No matching techniques.\nTry a shorter search.", 20, MenuPalette.Muted);
         Stretch(empty.rectTransform, 24f, 24f, 24f, 24f);
         empty.alignment = TextAnchor.MiddleCenter;
         empty.gameObject.SetActive(false);
@@ -166,8 +163,9 @@ internal sealed partial class PracticeMenu {
         field.characterLimit = 64;
         field.lineType = InputField.LineType.SingleLine;
         RegisterControl(field, root);
-        clear = CreateButton(parent, "Clear", out var label);
-        label.fontSize = 16;
+        clear = CreateButton(parent, "×", out var label);
+        label.resizeTextForBestFit = false;
+        label.fontSize = 26;
         var clearRect = (RectTransform)clear.transform;
         clearRect.anchorMin = clearRect.anchorMax = clearRect.pivot = Vector2.one;
         clearRect.anchoredPosition = Vector2.zero;
@@ -187,6 +185,7 @@ internal sealed partial class PracticeMenu {
             for (int j = 0; j < terms.Length; j++) {
                 string term = terms[j];
                 if (card.Definition.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0
+                    || card.Definition.OriginalName.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0
                     || card.Definition.Group.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0
                     || card.Definition.Description.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 visible = false;
@@ -217,93 +216,95 @@ internal sealed partial class PracticeMenu {
     private void AddTechniqueCard(TechniquePage page, TechniqueDefinition definition) {
         var button = CreateButton(page.Selector.content, definition.Name, out var label);
         var buttonRect = (RectTransform)button.transform;
-        button.gameObject.AddComponent<LayoutElement>().preferredHeight = 76f;
-        label.fontSize = 18;
-        label.alignment = TextAnchor.UpperLeft;
-        label.rectTransform.anchorMin = Vector2.up;
-        label.rectTransform.anchorMax = Vector2.one;
-        label.rectTransform.offsetMin = new Vector2(14f, -52f);
-        label.rectTransform.offsetMax = new Vector2(-12f, -10f);
-        var state = CreateText("Coaching state", buttonRect, "", 16, MenuPalette.Muted);
-        state.rectTransform.anchorMin = Vector2.zero;
-        state.rectTransform.anchorMax = Vector2.right;
-        state.rectTransform.offsetMin = new Vector2(14f, 7f);
-        state.rectTransform.offsetMax = new Vector2(-12f, 27f);
+        button.gameObject.AddComponent<LayoutElement>().preferredHeight = 56;
+        label.alignment = TextAnchor.MiddleLeft;
+        label.rectTransform.offsetMax = new Vector2(-78, 0);
         var selectionMark = CreateSelectionMark(buttonRect);
         RegisterControl(button, buttonRect);
-
-        var detail = CreateVerticalContent(page.Detail.viewport, definition.Id, 16f);
-        var heading = CreateText("Technique", detail, definition.Name, 28, MenuPalette.Text);
-        heading.fontStyle = FontStyle.Bold;
-        var inputs = CreateText("Input sequence", detail, "", 20, MenuPalette.Accent);
-        var glyphs = CreateInputStrip(detail, definition.InputSequence);
-        CreateText("Description", detail, definition.Description, 19, MenuPalette.Text);
-        var actions = CreateActionRow(detail);
-        AddButton(actions, "Start practice", () => {
-            if (!HeroController.UnsafeInstance) {
-                footer.text = "Load a save, then start practice.";
-                return;
-            }
-            CoachFeedback.Enabled.Value = true;
-            definition.Enabled.Value = true;
-            Close();
+        var toggle = CreateButton(buttonRect, "", out _);
+        toggle.name = "Coach " + definition.Name;
+        var check = CreateRect("Check", (RectTransform)toggle.transform);
+        Stretch(check);
+        var indicator = JournalArt.Add(check, "Check");
+        var rect = (RectTransform)toggle.transform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1, .5f);
+        rect.sizeDelta = new Vector2(60, 48);
+        rect.anchoredPosition = new Vector2(-4, 0);
+        RegisterControl(toggle, buttonRect);
+        toggle.onClick.AddListener(() => definition.Enabled.Value = !definition.Enabled.Value);
+        Bind(definition.Enabled, enabled => {
+            indicator.SetChecked(enabled);
+            toggle.colors = ButtonColors(enabled ? MenuPalette.Selected : MenuPalette.Control);
         });
-        AddButton(actions, "Review results", () => reviewTechnique?.Invoke(definition));
-        AddToggle(detail, "Coach this technique", "", definition.Enabled);
-        if (!string.IsNullOrWhiteSpace(definition.Target)) AddSection(detail, "Aim for", definition.Target);
-        if (definition.HasTiming) {
-            var timing = AddDisclosure(detail, "Timing settings");
-            var range = definition.MarginMs.Description.AcceptableValues as AcceptableValueRange<float>;
-            AddSlider(timing, "Practice margin", "Extra time allowed after the target.",
-                definition.MarginMs, range?.MinValue ?? 0f, range?.MaxValue ?? 250f, "ms");
-            AddButton(timing, "Restore default margin", () => definition.MarginMs.Value = definition.DefaultMarginMs);
-        }
-        AddTechniqueReference(detail, definition);
-        var card = new TechniqueCard(definition, button, label, selectionMark, detail, inputs, glyphs);
+
+        var detail = CreateVerticalContent(page.Detail.viewport, definition.Id, 14f);
+        detail.gameObject.SetActive(false);
+        var card = new TechniqueCard(definition, button, label, selectionMark, detail, toggle);
         page.Cards.Add(card);
         button.onClick.AddListener(() => SelectTechnique(page, card));
-        Bind(definition.Enabled, enabled => {
-            state.text = enabled ? "Coaching on" : "Coaching off";
-            state.color = enabled ? MenuPalette.Good : MenuPalette.Muted;
-        });
-        detail.gameObject.SetActive(false);
+    }
+
+    private void BuildDetail(TechniqueCard card) {
+        var definition = card.Definition;
+        var detail = card.Content;
+        var art = CreateRect("Insignia", detail);
+        art.gameObject.AddComponent<LayoutElement>().preferredHeight = 92;
+        JournalArt.Add(art, definition.Group);
+        var heading = CreateText("Technique", detail, definition.Name, 32, MenuPalette.Text);
+        heading.alignment = TextAnchor.MiddleCenter;
+        card.Glyphs = CreateInputStrip(detail, definition.InputSequence);
+        var description = CreateText("Description", detail, definition.Description, 21, MenuPalette.Text);
+        description.alignment = TextAnchor.MiddleCenter;
+        var aim = CreateText("Target", detail, definition.Target, 18, MenuPalette.Muted);
+        aim.alignment = TextAnchor.MiddleCenter;
+        if (definition.Id == "needle-reset") {
+            var trace = CreateText("Last sequence", detail, "", 18, MenuPalette.Accent);
+            trace.alignment = TextAnchor.MiddleCenter;
+            trace.text = TechniqueCoach.NeedleTrace;
+            OnOpened(() => trace.text = TechniqueCoach.NeedleTrace);
+        }
+        if (definition.HasTiming) {
+            var timing = CreateActionRow(detail);
+            var controlsHost = CreateRect("Timing", timing);
+            var layout = controlsHost.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.childControlWidth = layout.childControlHeight = true;
+            controlsHost.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+            var range = (AcceptableValueRange<float>)definition.MarginMs.Description.AcceptableValues;
+            AddSlider(controlsHost, "Timing margin", "", definition.MarginMs, range.MinValue, range.MaxValue, "ms");
+            var reset = AddButton(timing, "Default", () => definition.MarginMs.Value = definition.DefaultMarginMs);
+            reset.GetComponent<LayoutElement>().preferredWidth = 106;
+            timing.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+        }
+        AddTechniqueReference(detail, definition);
     }
 
     private void AddTechniqueReference(RectTransform detail, TechniqueDefinition definition) {
-        if (string.IsNullOrWhiteSpace(definition.SourceUrl)) return;
-        AddSection(detail, "Reference", definition.SourceLabel);
         var row = CreateActionRow(detail);
-        var open = CreateButton(row, "Open reference", out _);
-        open.gameObject.AddComponent<LayoutElement>().preferredHeight = 44f;
-        RegisterControl(open, (RectTransform)open.transform);
-        var copy = CreateButton(row, "Copy link", out _);
-        copy.gameObject.AddComponent<LayoutElement>().preferredHeight = 44f;
-        RegisterControl(copy, (RectTransform)copy.transform);
-        var status = CreateText("Link status", detail, "Opens in your browser.", 17, MenuPalette.Muted);
-        open.onClick.AddListener(async () => {
-            open.interactable = false;
-            status.text = "Requesting browser";
-            RebuildNavigation();
-            string message = await TechniqueReference.OpenAsync(definition.SourceUrl);
-            if (disposed || !status || !open) return;
-            status.text = message;
-            open.interactable = true;
-            LayoutRebuilder.ForceRebuildLayoutImmediate(detail);
-            if (IsOpen) RebuildNavigation();
-        });
-        copy.onClick.AddListener(() => {
-            status.text = TechniqueReference.Copy(definition.SourceUrl, value => GUIUtility.systemCopyBuffer = value);
-            LayoutRebuilder.ForceRebuildLayoutImmediate(detail);
-        });
+        var status = CreateText("Link status", detail, "", 16, MenuPalette.Muted);
+        status.alignment = TextAnchor.MiddleCenter;
+        void Link(string title, string url) {
+            AddButton(row, title, async () => {
+                string result = await TechniqueReference.OpenAsync(url);
+                if (!disposed && status) status.text = result;
+            });
+        }
+        Link("Guide", definition.SourceUrl);
+        if (definition.Example is { } example)
+            Link(definition.Id == "needle-reset" ? "Watch air" : "Watch", example);
+        if (definition.Id == "needle-reset")
+            Link("Watch low jump", TechniqueDefinition.CombatClip + "nail-jump-dash-slow.gif");
+        AddButton(row, "Copy link", () => status.text = TechniqueReference.Copy(definition.SourceUrl,
+            value => GUIUtility.systemCopyBuffer = value));
     }
 
-    private static RectTransform CreateActionRow(RectTransform parent) {
+    internal RectTransform CreateActionRow(RectTransform parent) {
         var row = CreateRect("Actions", parent);
         var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
         layout.spacing = 10f;
         layout.childControlWidth = layout.childControlHeight = true;
         layout.childForceExpandWidth = true;
         layout.childForceExpandHeight = false;
+        layout.childAlignment = TextAnchor.MiddleCenter;
         return row;
     }
 
@@ -322,6 +323,7 @@ internal sealed partial class PracticeMenu {
             page.Detail.content = card?.Content;
             page.Detail.StopMovement();
             if (card == null) return;
+            if (card.Glyphs == null) BuildDetail(card);
             card.Button.colors = ButtonColors(MenuPalette.Selected);
             card.Label.fontStyle = FontStyle.Bold;
             card.SelectionMark.SetActive(true);
@@ -339,65 +341,95 @@ internal sealed partial class PracticeMenu {
     }
 
     private static void RefreshTechniqueInputs(TechniqueCard card) {
-        card.Inputs.text = InputLabels.FormatSequence(card.Definition.InputSequence);
-        bool anyGlyph = false;
+
+        if (card.Glyphs == null) return;
         for (int i = 0; i < card.Glyphs.Glyphs.Count; i++) {
             var glyph = card.Glyphs.Glyphs[i];
             bool available = InputLabels.TryGetGlyph(glyph.Token, out var sprite, out var symbol);
-            glyph.Root.SetActive(available);
-            if (!available) continue;
-            anyGlyph = true;
+            if (!available) symbol = InputLabels.Binding(InputHandler.UnsafeInstance, glyph.Token);
             glyph.Image.sprite = sprite;
             glyph.Image.color = sprite ? Color.white : MenuPalette.Control;
             glyph.Symbol.text = symbol;
         }
-        card.Glyphs.Root.SetActive(anyGlyph);
+
     }
 
     private InputStrip CreateInputStrip(RectTransform parent, string sequence) {
         var root = CreateRect("Bound inputs", parent);
-        var grid = root.gameObject.AddComponent<GridLayoutGroup>();
-        grid.cellSize = new Vector2(80f, 68f);
-        grid.spacing = new Vector2(8f, 8f);
-        grid.childAlignment = TextAnchor.UpperLeft;
-        var strip = new InputStrip(root.gameObject);
-        int start = 0;
-        while (start < sequence.Length) {
-            int open = sequence.IndexOf('{', start);
-            if (open < 0) break;
-            int close = sequence.IndexOf('}', open + 1);
-            if (close < 0) break;
-            string token = sequence.Substring(open + 1, close - open - 1);
-            if (token == "Move") {
-                AddInputGlyph(strip, root, "Left");
-                AddInputGlyph(strip, root, "Right");
-            } else {
-                AddInputGlyph(strip, root, token);
+        var layout = root.gameObject.AddComponent<VerticalLayoutGroup>();
+        layout.spacing = 8;
+        layout.childControlWidth = layout.childControlHeight = true;
+        layout.childForceExpandHeight = false;
+        var strip = new InputStrip();
+        foreach (string variant in sequence.Split('\n')) {
+            int colon = variant.IndexOf(':');
+            if (colon >= 0 && !variant.Substring(0, colon).Contains("{")) {
+                var name = CreateText("Variation", root, variant.Substring(0, colon), 17, MenuPalette.Accent);
+                name.alignment = TextAnchor.MiddleCenter;
+            } else colon = -1;
+            var steps = variant.Substring(colon + 1).Split('>');
+            var row = CreateActionRow(root);
+            row.gameObject.AddComponent<LayoutElement>().preferredHeight = 90;
+            var flow = row.GetComponent<HorizontalLayoutGroup>();
+            flow.spacing = 2;
+            flow.childForceExpandWidth = false;
+            for (int i = 0; i < steps.Length; i++) {
+                if (i > 0) Separator(row, "›");
+                var chord = steps[i].Split('+');
+                for (int j = 0; j < chord.Length; j++) {
+                    if (j > 0) Separator(row, "+");
+                    AddStep(strip, row, chord[j].Trim());
+                }
             }
-            start = close + 1;
         }
         return strip;
     }
 
-    private void AddInputGlyph(InputStrip strip, RectTransform parent, string token) {
-        for (int i = 0; i < strip.Glyphs.Count; i++)
-            if (strip.Glyphs[i].Token == token) return;
-        var cell = CreateRect(token, parent);
-        var graphicRect = CreateRect("Glyph", cell);
-        graphicRect.anchorMin = graphicRect.anchorMax = graphicRect.pivot = new Vector2(0.5f, 1f);
-        graphicRect.sizeDelta = new Vector2(72f, 40f);
-        var graphic = AddImage(graphicRect, Color.white, false);
-        graphic.preserveAspect = true;
-        var symbol = CreateText("Symbol", graphicRect, "", 18, MenuPalette.Text);
-        symbol.alignment = TextAnchor.MiddleCenter;
-        Stretch(symbol.rectTransform, 2f, 0f, 2f);
-        var label = CreateText("Action", cell, InputLabels.ActionName(token), 17, MenuPalette.Muted);
+    private void Separator(RectTransform row, string value) {
+        var separator = CreateText("Sequence", row, value, 24, MenuPalette.Accent);
+        separator.alignment = TextAnchor.MiddleCenter;
+        separator.gameObject.AddComponent<LayoutElement>().preferredWidth = 20;
+    }
+
+    private void AddStep(InputStrip strip, RectTransform row, string step) {
+        var cell = CreateRect("Input", row);
+        var size = cell.gameObject.AddComponent<LayoutElement>();
+        size.minWidth = 48;
+        size.preferredWidth = 116;
+        size.preferredHeight = 90;
+        int start = step.IndexOf('{');
+        int end = step.IndexOf('}');
+        bool keyed = start >= 0 && end > start;
+        string token = keyed ? step.Substring(start + 1, end - start - 1) : "";
+        var label = CreateText("Action", cell, keyed ? step.Replace("{" + token + "}", InputLabels.ActionName(token)) : step,
+            17, keyed ? MenuPalette.Text : MenuPalette.Accent);
         label.alignment = TextAnchor.MiddleCenter;
-        label.rectTransform.anchorMin = Vector2.zero;
-        label.rectTransform.anchorMax = Vector2.right;
-        label.rectTransform.offsetMin = Vector2.zero;
-        label.rectTransform.offsetMax = new Vector2(0f, 24f);
-        strip.Glyphs.Add(new InputGlyph(token, cell.gameObject, graphic, symbol));
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 13;
+        label.resizeTextMaxSize = 17;
+        Stretch(label.rectTransform, top: keyed ? 46 : 0);
+        if (!keyed) return;
+        if (token == "Move") {
+            Glyph("Left", 0, .5f);
+            Glyph("Right", .5f, 1);
+        } else Glyph(token, 0, 1);
+
+        void Glyph(string action, float left, float right) {
+            var graphic = CreateRect(action, cell);
+            graphic.anchorMin = new Vector2(left, 1);
+            graphic.anchorMax = new Vector2(right, 1);
+            graphic.offsetMin = new Vector2(2, -44);
+            graphic.offsetMax = new Vector2(-2, 0);
+            var icon = AddImage(graphic, MenuPalette.Control, false);
+            icon.preserveAspect = true;
+            var symbol = CreateText("Binding", graphic, "", 19, MenuPalette.Text);
+            symbol.alignment = TextAnchor.MiddleCenter;
+            symbol.resizeTextForBestFit = true;
+            symbol.resizeTextMinSize = 11;
+            symbol.resizeTextMaxSize = 19;
+            Stretch(symbol.rectTransform, 2, 0, 2);
+            strip.Glyphs.Add(new InputGlyph(action, icon, symbol));
+        }
     }
 
     private void ConfigureTechniqueNavigation(TechniquePage page) {
@@ -434,16 +466,26 @@ internal sealed partial class PracticeMenu {
             if (!card.Button.gameObject.activeSelf) continue;
             firstVisible ??= card;
             focusOrder.Add(card.Button);
+            focusOrder.Add(card.Switch);
+            card.Switch.navigation = new Navigation {
+                mode = Navigation.Mode.Explicit,
+                selectOnLeft = card.Button,
+                selectOnUp = previousCard?.Switch ?? (Selectable)page.Search,
+                selectOnRight = firstDetail,
+            };
             card.Button.navigation = new Navigation {
                 mode = Navigation.Mode.Explicit,
                 selectOnUp = previousCard?.Button ?? (Selectable)page.Search,
                 selectOnLeft = page.Tab.Button,
-                selectOnRight = firstDetail,
+                selectOnRight = card.Switch,
             };
             if (previousCard != null) {
                 var links = previousCard.Button.navigation;
                 links.selectOnDown = card.Button;
                 previousCard.Button.navigation = links;
+                links = previousCard.Switch.navigation;
+                links.selectOnDown = card.Switch;
+                previousCard.Switch.navigation = links;
             }
             previousCard = card;
         }
@@ -453,21 +495,21 @@ internal sealed partial class PracticeMenu {
         }
         page.Search.navigation = new Navigation {
             mode = Navigation.Mode.Explicit,
-            selectOnUp = closeButton,
+            selectOnUp = page.Tab.Button,
             selectOnDown = firstVisible?.Button,
             selectOnLeft = page.Tab.Button,
             selectOnRight = page.ClearSearch.interactable ? page.ClearSearch : firstDetail,
         };
         page.ClearSearch.navigation = new Navigation {
             mode = Navigation.Mode.Explicit,
-            selectOnUp = closeButton,
+            selectOnUp = page.Tab.Button,
             selectOnDown = firstVisible?.Button,
             selectOnLeft = page.Search,
             selectOnRight = firstDetail,
         };
         for (int i = 0; i < tabs.Count; i++) {
             var links = tabs[i].Button.navigation;
-            links.selectOnRight = page.Selected?.Button ?? (Selectable)page.Search;
+            links.selectOnDown = page.Search;
             tabs[i].Button.navigation = links;
         }
         var closeLinks = closeButton.navigation;
@@ -478,14 +520,14 @@ internal sealed partial class PracticeMenu {
     private RectTransform CreateFittedBody(RectTransform parent, string name) {
         var body = CreateRect(name, parent);
         var size = body.gameObject.AddComponent<LayoutElement>();
-        size.preferredHeight = window.sizeDelta.y - 296f;
+        size.preferredHeight = window.sizeDelta.y - 254f;
         fittedBodies.Add(size);
         return body;
     }
 
     private void LayoutTechniquePanes(TechniquePage page) {
         float contentWidth = window.sizeDelta.x - scrollArea.offsetMin.x + scrollArea.offsetMax.x - 20f;
-        float listWidth = Mathf.Clamp(contentWidth * 0.28f, 248f, 292f);
+        float listWidth = Mathf.Clamp(contentWidth * 0.32f, 340f, 460f);
         page.SelectorRect.offsetMax = new Vector2(listWidth, 0f);
         page.DetailRect.offsetMin = new Vector2(listWidth + 18f, 0f);
     }

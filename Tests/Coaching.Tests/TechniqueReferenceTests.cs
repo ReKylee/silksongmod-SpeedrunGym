@@ -12,6 +12,8 @@ public sealed class TechniqueReferenceTests {
 
     [Theory]
     [InlineData(Guide)]
+    [InlineData("https://silksong-megathread.fyi/media/gifs/combat-tech/nail-jump-dash-slow.gif")]
+    [InlineData("https://silksong-megathread.fyi/media/gifs/movement-tech/npogo.gif")]
     [InlineData("https://silksong-megathread.fyi/tech/movement/#neutral-pogos--pogo-nils--pogo-lag-canceling")]
     [InlineData("https://github.com/jakobhellermann/silksongmod-SpeedrunGym")]
     [InlineData("https://github.com/jakobhellermann/hk-fsms")]
@@ -21,6 +23,8 @@ public sealed class TechniqueReferenceTests {
     }
 
     [Theory]
+    [InlineData("https://silksong-megathread.fyi/media/gifs/combat-tech/other/file.gif")]
+    [InlineData("https://silksong-megathread.fyi/media/gifs/combat-tech/file.exe")]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("/tech/combat/#nail-dash-resets")]

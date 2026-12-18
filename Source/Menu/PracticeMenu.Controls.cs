@@ -22,37 +22,26 @@ internal sealed partial class PracticeMenu {
         return group;
     }
 
-    internal RectTransform AddDisclosure(RectTransform parent, string title) {
-        var header = CreateButton(parent, title + " +", out var label);
-        header.gameObject.AddComponent<LayoutElement>().preferredHeight = 44f;
-        label.fontSize = 18;
-        label.alignment = TextAnchor.MiddleLeft;
-        RegisterControl(header, (RectTransform)header.transform);
-        var content = CreateRect(title, parent);
-        var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
-        layout.spacing = 8f;
-        layout.childControlWidth = layout.childControlHeight = true;
-        layout.childForceExpandWidth = true;
-        layout.childForceExpandHeight = false;
-        content.gameObject.SetActive(false);
-        header.onClick.AddListener(() => {
-            bool expanded = !content.gameObject.activeSelf;
-            content.gameObject.SetActive(expanded);
-            label.text = title + (expanded ? " -" : " +");
-            LayoutRebuilder.ForceRebuildLayoutImmediate(parent);
-            RebuildNavigation();
-        });
-        return content;
+    internal (RectTransform, RectTransform) AddColumns(RectTransform parent) {
+        var pair = CreateActionRow(parent);
+        pair.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
+        RectTransform Column() {
+            var column = CreateRect("Column", pair);
+            var layout = column.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            layout.spacing = 16;
+            var size = column.gameObject.AddComponent<LayoutElement>();
+            size.preferredWidth = 0;
+            size.flexibleWidth = 1;
+            return column;
+        }
+        return (Column(), Column());
     }
 
     internal Text AddNotice(RectTransform parent, string text) =>
         CreateText("Notice", parent, text, 18, MenuPalette.Muted);
-
-    internal void AddSection(RectTransform parent, string title, string description = "") {
-        var section = CreateLabelGroup(parent, title, description, 22);
-        var layout = section.gameObject.GetComponent<VerticalLayoutGroup>();
-        layout.padding = new RectOffset(0, 0, 14, 0);
-    }
 
     internal void AddToggle(RectTransform parent, string title, string description, ConfigEntry<bool> entry) {
         var row = CreateRow(parent, title, description, out var host);
@@ -89,6 +78,27 @@ internal sealed partial class PracticeMenu {
         if (labels.Length == 0 || labels.Length != values.Length)
             throw new ArgumentException("Each choice needs a label and a value.", nameof(labels));
         var row = CreateRow(parent, title, description, out var host);
+        if (values.Length == 2) {
+            var pair = CreateActionRow(host);
+            Stretch(pair);
+            for (int i = 0; i < values.Length; i++) {
+                T option = values[i];
+                var button = CreateButton(pair, labels[i], out var label);
+                var size = button.gameObject.AddComponent<LayoutElement>();
+                size.preferredHeight = 46;
+                size.preferredWidth = 0;
+                var mark = CreateSelectionMark((RectTransform)button.transform);
+                RegisterControl(button, row);
+                button.onClick.AddListener(() => entry.Value = option);
+                Bind(entry, value => {
+                    bool active = EqualityComparer<T>.Default.Equals(value, option);
+                    mark.SetActive(active);
+                    label.color = active ? MenuPalette.Accent : MenuPalette.Muted;
+                    button.colors = ButtonColors(active ? MenuPalette.Selected : Color.clear);
+                });
+            }
+            return;
+        }
         var dropdown = PracticeDropdown.Create(host, font);
         var options = new List<Dropdown.OptionData>(labels.Length);
         foreach (string label in labels) options.Add(new Dropdown.OptionData(label));
@@ -120,32 +130,32 @@ internal sealed partial class PracticeMenu {
         });
         Bind(entry, value => {
             slider.SetValueWithoutNotify(value * scale);
-            label.text = value.ToString(scale > 1f ? "0.0" : "0", CultureInfo.InvariantCulture) + " " + unit;
+            label.text = value.ToString(scale > 1f ? "0.0" : "0.#", CultureInfo.InvariantCulture) + " " + unit;
         });
     }
 
     internal void AddShortcut(RectTransform parent, string title, string description,
         ConfigEntry<KeyboardShortcut> entry, bool allowClear = true) {
-        var row = CreateRow(parent, title, description, out var host, allowClear ? 104f : 56f);
+        var row = CreateRow(parent, title, description, out var host, 56f);
         var button = CreateButton(host, "", out var label);
         var buttonRect = (RectTransform)button.transform;
         buttonRect.anchorMin = Vector2.up;
         buttonRect.anchorMax = Vector2.one;
         buttonRect.pivot = Vector2.up;
         buttonRect.offsetMin = new Vector2(0f, -56f);
-        buttonRect.offsetMax = Vector2.zero;
+        buttonRect.offsetMax = new Vector2(allowClear ? -54 : 0, 0);
         label.fontSize = 18;
         RegisterControl(button, row);
         button.onClick.AddListener(() => BeginCapture(entry, label));
 
         Button? clear = null;
         if (allowClear) {
-            clear = CreateButton(host, "Clear", out var clearLabel);
-            clearLabel.fontSize = 18;
+            clear = CreateButton(host, "×", out var clearLabel);
+            clearLabel.fontSize = 26;
             var clearRect = (RectTransform)clear.transform;
             clearRect.anchorMin = clearRect.anchorMax = clearRect.pivot = Vector2.right;
             clearRect.anchoredPosition = Vector2.zero;
-            clearRect.sizeDelta = new Vector2(88f, 40f);
+            clearRect.sizeDelta = new Vector2(48f, 56f);
             RegisterControl(clear, row);
             clear.onClick.AddListener(() => {
                 CancelCapture();
@@ -234,7 +244,7 @@ internal sealed partial class PracticeMenu {
         host = CreateRect("Control", row);
         var controlSize = host.gameObject.AddComponent<LayoutElement>();
         controlSize.minWidth = 176f;
-        controlSize.preferredWidth = 230f;
+        controlSize.preferredWidth = 270f;
         controlSize.preferredHeight = controlHeight;
         return row;
     }
@@ -304,6 +314,9 @@ internal sealed partial class PracticeMenu {
         label = CreateText("Label", rect, title, 20, MenuPalette.Text);
         Stretch(label.rectTransform, 12f, 0f, 12f, 0f);
         label.alignment = TextAnchor.MiddleCenter;
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 14;
+        label.resizeTextMaxSize = 20;
         return button;
     }
 
@@ -316,7 +329,7 @@ internal sealed partial class PracticeMenu {
     private Text CreateText(string name, RectTransform parent, string value, int size, Color color) {
         var rect = CreateRect(name, parent);
         var text = rect.gameObject.AddComponent<Text>();
-        text.font = font;
+        text.font = size >= 22 && displayFont ? displayFont! : font;
         text.fontSize = size;
         text.color = color;
         text.text = value;
@@ -358,9 +371,9 @@ internal sealed partial class PracticeMenu {
     private static GameObject CreateSelectionMark(RectTransform parent) {
         var mark = CreateRect("Selected", parent);
         mark.anchorMin = Vector2.zero;
-        mark.anchorMax = Vector2.up;
-        mark.offsetMin = new Vector2(0f, 8f);
-        mark.offsetMax = new Vector2(3f, -8f);
+        mark.anchorMax = Vector2.right;
+        mark.offsetMin = new Vector2(8f, 0f);
+        mark.offsetMax = new Vector2(-8f, 2f);
         AddImage(mark, MenuPalette.Accent, false);
         mark.gameObject.SetActive(false);
         return mark.gameObject;
