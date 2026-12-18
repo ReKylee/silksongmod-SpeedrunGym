@@ -244,7 +244,7 @@ internal static class PogoEndlagPatches {
     private static void StartPogo(Downspike __instance) {
         try {
             var hero = HeroController.UnsafeInstance;
-            if (hero && __instance.heroCtrl == hero) PogoEndlagDetector.OnDownspike(hero);
+            if (hero && __instance == hero.currentDownspike) PogoEndlagDetector.OnDownspike(hero);
         } catch (Exception e) { Log.Error(e); }
     }
 
