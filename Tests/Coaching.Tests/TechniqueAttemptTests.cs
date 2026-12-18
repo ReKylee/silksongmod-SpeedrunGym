@@ -171,6 +171,7 @@ public sealed class TechniqueAttemptTests {
     public void DashAfterRecoveryEndedKeepsEvidenceForTheTimingCorrection() {
         var attempt = new NeedleResetAttempt();
         attempt.ObserveAttack(new(10, 1));
+        attempt.SampleRecovery(new(11, 1.02), 0.22f);
         attempt.BeginDash(new(30, 1.5), 1500, true, 0, false, false);
 
         Assert.True(attempt.DashObserved);
@@ -237,5 +238,44 @@ public sealed class TechniqueAttemptTests {
         attempt.ObserveCooldownReset(new(12, 1.04), 1500, before, after);
 
         Assert.False(attempt.ResetConfirmed);
+    }
+
+    [Theory]
+    [InlineData(0.21f)]
+    [InlineData(0f)]
+    public void AnExecutedSlashCanBeatRecoveryWithoutAnObservedTimerWrite(float dashCooldown) {
+        var attempt = new NeedleResetAttempt();
+        attempt.ObserveAttack(new(10, 1));
+        attempt.SampleRecovery(new(11, 1.02), 0.24f);
+        attempt.BeginDash(new(12, 1.05), 1500, true, dashCooldown, false, false);
+        attempt.SampleRecovery(new(16, 1.2), 0.5f);
+
+        Assert.True(attempt.BeatRecovery(new(16, 1.2)));
+        Assert.False(attempt.ResetConfirmed);
+        Assert.False(attempt.BeatRecovery(new(20, 1.31)));
+    }
+
+    [Fact]
+    public void BufferedInputAndAnUnknownTimerCannotProveAFasterSwing() {
+        var attempt = new NeedleResetAttempt();
+        attempt.ObserveAttack(new(10, 1));
+        attempt.RequestDash(new(11, 1.01), 1500, false, false);
+        Assert.False(attempt.BeatRecovery(new(12, 1.02)));
+        attempt.BeginDash(new(13, 1.03), 1500, true, 0, false, true);
+        Assert.False(attempt.RecoveryAlreadyEnded);
+        Assert.False(attempt.BeatRecovery(new(14, 1.04)));
+    }
+
+    [Fact]
+    public void DuplicateNotificationsAndRepeatedLoopsKeepDistinctSwingEvidence() {
+        var attempt = new NeedleResetAttempt();
+        attempt.ObserveAttack(new(10, 1));
+        Assert.True(attempt.AlreadyCounted(new(10, 1)));
+        attempt.BeginDash(new(12, 1.05), 1500, true, 0.2f, false, false);
+        Assert.False(attempt.AlreadyCounted(new(15, 1.15)));
+        Assert.True(attempt.BeatRecovery(new(15, 1.15)));
+        attempt.ObserveAttack(new(15, 1.15));
+        Assert.False(attempt.BeatRecovery(new(16, 1.16)));
+        Assert.False(attempt.Active);
     }
 }

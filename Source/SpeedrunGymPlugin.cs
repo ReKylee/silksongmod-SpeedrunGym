@@ -151,11 +151,13 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     }
 
     internal bool PrepareCoaching(HeroController? hero) {
-        if (!initialized || MenuCapturesInput || hero is null || !hero || !TechniqueCoach.CanObserve(hero)) {
+        if (!initialized || MenuCapturesInput || hero is null || !hero || !TechniqueCoach.HasPlayableHero(hero)) {
             if (!ReferenceEquals(observedHero, null)) ResetCoaching();
             return false;
         }
 
+        // Hit stop freezes game time between swings. Only a real interruption cancels the attempt.
+        if (Time.timeScale <= 0f) return false;
         if (!ReferenceEquals(observedHero, hero)) {
             ResetCoaching();
             observedHero = hero;
