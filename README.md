@@ -10,9 +10,9 @@ Install [BepInEx for Silksong](https://thunderstore.io/c/hollow-knight-silksong/
 
 Replace an existing SpeedrunGym DLL when upgrading. Keep only one copy installed: the fork retains the original plugin ID.
 
-Speedrun Gym includes its own menu. Press **Left Ctrl + G** or choose **Speedrun Gym** on the main menu or pause screen. Change the menu shortcut in the **Controls** tab.
+Speedrun Gym includes its own menu. Press **Left Ctrl + G** or choose **Speedrun Gym** on the main menu or pause screen. Change the menu shortcut in the **Shortcuts** tab.
 
-To summon a dummy, load a save, open **Practice** and choose **Spawn training dummy**. The menu closes and the dummy appears beside Hornet. **Remove training dummies** clears them. You can assign shortcuts for these actions in **Controls**; both start unbound.
+To summon a dummy, load a save, open **Practice tools** and choose **Spawn training dummy**. The menu closes and the dummy appears beside Hornet. **Remove training dummies** clears them. You can assign shortcuts for these actions in **Shortcuts**; both start unbound.
 
 ## Practice setup
 
@@ -23,16 +23,20 @@ Pogo dash coaching starts enabled. Other drills are opt-in so ordinary movement 
 | Movement | Select a movement technique, read its inputs and target, enable coaching and adjust its timing margin |
 | Combat | Select individual needle, spear and Circlet drills |
 | Input timing | Practice releases, represses, sprint height and Silkspear direction |
-| Practice | Use height guides and training dummies, choose craw timing, skip waits and edit enemy tint |
+| Practice tools | Set up training dummies, height guides, encounter timing and enemy tint |
 | Performance | Review recent outcomes, timing trends, the current margin and complete feedback |
-| Settings | Enable coaching, choose visible verdicts, adjust feedback placement and display duration |
-| Controls | Rebind the menu, dummy and wait-skipping shortcuts |
+| Feedback | Choose visible verdicts, feedback placement, display duration and timing details |
+| Shortcuts | Rebind the menu, dummy and wait-skipping actions |
 
-Select a technique to see its input sequence before its explanation. Inputs use the current keyboard or controller bindings, with native game glyphs when available. They refresh when the menu opens or another technique is selected.
+The sidebar separates techniques, session tools and preferences. Technique lists are grouped by type and searchable by name, group or description. Select a technique to see its input sequence before its explanation. Inputs use the current keyboard or controller bindings, with native game glyphs when available. They refresh when the menu opens or another technique is selected. **Start practice** enables that drill and coaching, then closes the menu. **Review results** opens Performance for the same drill. The header button pauses or resumes all coaching without changing selected drills.
+
+Each technique has **Open reference** and **Copy link** actions. Browser requests run without blocking gameplay and display a status. Community references open the live guide at the relevant section.
+
+Expand **Timing settings** to adjust a drill's practice margin or restore its default. Settings choices show a dropdown list; tint channels and bulk technique selection stay collapsed until needed.
 
 Feedback beside Hornet shows one compact card with the technique, verdict and a short result or correction. Full feedback remains in the corner view and Performance. Further attempts replace the current card.
 
-Choose a drill, repeat it against the same obstacle or dummy, and use the correction before adjusting your timing. Circlet variants have separate entries in **Combat** and require Sawtooth Circlet to be equipped. Technique toggles are now independent; select the drills you want after upgrading.
+Choose a drill, repeat it against the same obstacle or dummy, and use the correction before adjusting your timing. Circlet variants have separate entries in **Combat** and require Sawtooth Circlet to be equipped. Technique toggles are independent; enable the drills you want to practice.
 
 ## Reading the feedback
 
@@ -51,15 +55,15 @@ Pending attempts are discarded on scene changes, damage, death, pauses, disabled
 
 ## Performance
 
-Performance keeps the latest 128 attempts per technique for the current session. Hiding good or observed toasts does not stop recording. **Clear drill** removes only the selected technique's history.
+Performance keeps the latest 128 attempts per technique for the current session. Hiding good or observed toasts does not stop recording. **Clear results** removes only the selected technique's history.
 
-The outcome strip shows recent good, almost, missed and observed attempts. The timing graph shows measured offsets from the target, with early inputs below the center and late inputs above it. The shaded band is the selected technique's current practice margin. Choose an input phase to avoid mixing jump timing with attack or direction timing.
+Named Good, Almost, Missed and Observed counts describe the retained session history. The outcome strip shows the latest 40 attempts, labeled from earlier attempts to latest. The timing graph shows measured offsets from the target, with early inputs below the center and late inputs above it. The shaded band is the selected technique's current practice margin. Choose an input phase to avoid mixing jump timing with attack or direction timing.
 
 Changing the margin updates the timing comparison without rewriting the recorded verdicts. Unknown timing is excluded from the graph and timing score. A confirmed sequence without a reliable optimum remains an observation. Complete feedback for the latest attempt appears below the graphs.
 
 ## Jump height guide
 
-Open **Practice**, enable **Show height guide**, and select **Neutral pogo** or **Sprint jump**. The ruler follows Hornet and shows current height, the previous attempt and the measured target band.
+Open **Practice tools**, enable **Show height guide**, and select **Neutral pogo** or **Sprint jump**. The ruler follows Hornet and shows current height, the previous attempt and the measured target band.
 
 For neutral pogos, first make a high jump and let a complete pogo finish above flat stationary ground. The guide measures the native pogo's vertical travel. Later attempts compare their active-pogo start height with that travel and their finish time with landing. Reaching the floor too soon shortens the pogo; finishing high leaves a fall before the next jump.
 
@@ -82,7 +86,7 @@ References account for the gap between physics samples. Changing the crest, rele
 | Down-dash glides | Requires a confirmed pogo hit followed by an actual downward dash. Reports the sequence; glide distance and speed are not graded. |
 | Clawline chains | Coaches Clawline into dash and Clawline into down dash and needle attack. Distinguishes confirmed hit protection. |
 | Brew movement | Recognizes Flea Brew completed in the air. Room-transition time savings are not measured. |
-| Needle dash resets | Requires the native attack cooldown reset before coaching the next executed needle attack. Uses the current attack availability. |
+| Needle dash resets | Starts from a measured cooldown reset, including resets without a separate dash notification. Supports airborne and short-jump loops, using current attack availability for the follow-up. |
 | Pogo dash follow-ups | Checks whether the dash began during confirmed pogo protection and coaches a turnaround needle after the dash. |
 | Dash attack dashing | Measures the next executed dash after a dash attack. |
 | Spear cancels | Observes landing, turnaround, pogo and dash-attack spear sequences. Confirms shortened wall returns and whether the spear damaged a target. |
@@ -121,7 +125,7 @@ Live game behavior has not been tested. These checks establish reference compati
 
 Historical bind dash refresh and tool or Voltvessel pogo exploits are not graded. The movement guide records fixes in 1.0.28891 and 1.0.29242 respectively. A confirmed action sequence also does not establish that a route was faster, a glide had maximum speed or a hitbox crossed an enemy safely.
 
-Technique descriptions and version boundaries follow the [movement guide](https://github.com/Noslepivy/The-Silksong-Speedrunning-Mega-Thread/blob/main/content/tech/movement.md) and [combat guide](https://github.com/Noslepivy/The-Silksong-Speedrunning-Mega-Thread/blob/main/content/tech/combat.md) in The Silksong Speedrunning Mega Thread. Native state checks use the game API and [Jakob Hellermann's versioned FSM data](https://github.com/jakobhellermann/hk-fsms/tree/main/static/data), including 1.1.33339. The repository's text pseudocode export corresponds to 1.0.30000.
+Technique descriptions and version boundaries follow the [movement guide](https://silksong-megathread.fyi/tech/movement/) and [combat guide](https://silksong-megathread.fyi/tech/combat/) in The Silksong Speedrunning Mega Thread. Native state checks use the game API and [Jakob Hellermann's versioned FSM data](https://github.com/jakobhellermann/hk-fsms/tree/main/static/data), including 1.1.33339. The repository's text pseudocode export corresponds to 1.0.30000.
 
 ## Building
 

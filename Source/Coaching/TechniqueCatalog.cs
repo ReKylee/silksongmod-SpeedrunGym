@@ -10,6 +10,7 @@ internal sealed class TechniqueDefinition {
     internal string Id { get; }
     internal string Name { get; }
     internal TechniqueCategory Category { get; }
+    internal string Group { get; }
     internal string InputSequence { get; }
     internal string Description { get; }
     internal string Target { get; }
@@ -22,10 +23,12 @@ internal sealed class TechniqueDefinition {
     internal AttemptHistory History { get; } = new();
 
     internal TechniqueDefinition(string id, string name, TechniqueCategory category, string sequence,
-        string description, string target, bool hasTiming, float marginMs, string sourceLabel, string sourceUrl) {
+        string description, string target, bool hasTiming, float marginMs, string sourceLabel, string sourceUrl,
+        string group) {
         Id = id;
         Name = name;
         Category = category;
+        Group = group;
         InputSequence = sequence;
         Description = description;
         Target = target;
@@ -46,7 +49,7 @@ internal sealed class TechniqueDefinition {
 }
 
 internal static class TechniqueCatalog {
-    private const string Community = "https://github.com/Noslepivy/The-Silksong-Speedrunning-Mega-Thread/blob/main/content/tech/";
+    private const string Community = "https://silksong-megathread.fyi/tech/";
     private const string Original = "https://github.com/jakobhellermann/silksongmod-SpeedrunGym";
     private const string Native = "https://github.com/jakobhellermann/hk-fsms";
 
@@ -59,7 +62,7 @@ internal static class TechniqueCatalog {
         Movement("neutral-pogo", "Neutral pogo",
             "{Jump} > {Down} + {Attack} > release {Move} > land > {Move} + {Jump}",
             "Use a short jump. Land without horizontal input, then move and jump again.",
-            "Pogo ends at landing; move and jump on their first allowed update.", true, OneFrame, "neutral-pogos--pogo-nils--pogo-lag-canceling"),
+            "Finish the pogo at landing, then move and jump as soon as control returns.", true, OneFrame, "neutral-pogos--pogo-nils--pogo-lag-canceling", "Pogos"),
         Movement("jump-dash", "Jump dash",
             "{Jump} + {Dash} > land > repeat",
             "Use a low air dash so landing refreshes the next dash.",
@@ -67,29 +70,29 @@ internal static class TechniqueCatalog {
         Movement("pogo-dash", "Pogo dash",
             "hold {Dash} > {Jump} > release {Dash} > {Down} + {Attack} > {Dash}",
             "Buffer each transition. Release Sprint only for the pogo.",
-            "No added delay after the down attack or next dash becomes available.", true, TwoFrames, "pogo-dashing--dive-dashing--wave-dashing"),
+            "Start the pogo and next dash as soon as each becomes available.", true, TwoFrames, "pogo-dashing--dive-dashing--wave-dashing", "Pogos"),
         Movement("coyote-jump", "Coyote jump",
             "near a ledge: {Dash} > buffer {Jump} > leave the ledge",
             "Queue Jump during the dash to launch beyond the ledge.",
-            "An airborne ground jump inside the native grace window. Distance depends on the ledge.", false, OneFrame, "coyote-jumps"),
+            "Jump just beyond the ledge while the ground-jump grace period is still open.", false, OneFrame, "coyote-jumps", "Jumps"),
         Movement("lazyman-jump", "Lazyman jump",
             "{Dash} > release {Dash} > buffer and hold {Jump}",
             "Hold the buffered jump through the peck animation for extra height.",
-            "Hold through anticipation. The guide reports roughly 0.3 extra units, not a fixed height.", false, OneFrame, "stepjumps--lazyman-jumps"),
+            "Keep Jump held through the peck. The extra height varies with execution.", false, OneFrame, "stepjumps--lazyman-jumps", "Jumps"),
         Movement("stepjump", "Stepjump",
             "{Dash} > release {Dash} > buffer {Jump} > release during peck > hold {Jump}",
             "Release Jump during anticipation, then repress and hold it.",
-            "Repress on the next input update. Roughly 0.6 extra units depends on execution and FPS.", true, OneFrame, "stepjumps--lazyman-jumps"),
+            "Repress Jump on the next input update and keep holding it.", true, OneFrame, "stepjumps--lazyman-jumps", "Jumps"),
         new("walljump", "Queued walljump", TechniqueCategory.Movement,
             "toward wall: {Move} > buffer {Jump} before contact",
             "Queue the jump as the wall enters reach while holding a direction.",
             "First native walljump opportunity; accepted queue time is excluded.", true, OneFrame,
-            "Original SpeedrunGym checks", Original),
+            "Original SpeedrunGym checks", Original, "Jumps"),
         new("vault", "Dash vault", TechniqueCategory.Movement,
             "approach low ledge > {Dash}",
             "Let the dash lift Hornet over a low ledge.",
             "Feet clear the measured ledge top. There is no fixed timing target.", false, OneFrame,
-            "Native vault checks", Native),
+            "Native vault checks", Native, "Dashes"),
         Movement("dash-bind", "Dash bind",
             "in air: {Dash} > hold {Cast}",
             "Bind after an air dash to keep horizontal movement.",
@@ -97,15 +100,15 @@ internal static class TechniqueCatalog {
         Movement("down-dash-glide", "Down dash glide",
             "{Jump} > {Down} + {Attack} > hit > {Down} + {Dash}",
             "Down dash after a pogo hit to carry movement near the floor.",
-            "A confirmed pogo hit followed by a native downward dash.", false, TwoFrames, "down-dash-glide-ddg"),
+            "Hit with the pogo, then dash downward.", false, TwoFrames, "down-dash-glide-ddg", "Pogos"),
         Movement("clawline-dash", "Clawline dash",
             "{Harpoon} > {Dash}",
             "Follow Clawline with a dash as control returns.",
-            "First allowed dash after Clawline.", true, TwoFrames, "clawline-pogo-dashing"),
+            "Dash as soon as Clawline releases control.", true, TwoFrames, "clawline-pogo-dashing", "Clawline"),
         Movement("pogo-dash-through", "Pogo dash through",
             "{Jump} > {Down} + {Attack} > hit > {Dash}",
             "Use the protection from a pogo hit to dash through an enemy.",
-            "Dash while native pogo protection remains active.", false, OneFrame, "pogo--clawline-dashing-through-enemies"),
+            "Dash while the pogo hit still protects Hornet.", false, OneFrame, "pogo--clawline-dashing-through-enemies", "Pogos"),
         Movement("dash-attack-dash", "Dash attack dashing",
             "hold {Dash} > {Attack} > release {Dash} > brief pause > {Dash}",
             "Chain a dash attack into the next dash.",
@@ -113,10 +116,10 @@ internal static class TechniqueCatalog {
         Movement("brew-movement", "Brew movement",
             "{Dash} > {Jump} > near transition: Brew > {Dash}",
             "Use Flea Brew during downtime or just before a transition.",
-            "Confirm the brew completed in the air. Transition savings are not inferred.", false, TwoFrames, "flea-brew--trans-brews"),
+            "Finish the brew in the air. Room-transition savings are not measured.", false, TwoFrames, "flea-brew--trans-brews", "Tools"),
         Combat("needle-reset", "Needle dash reset",
-            "{Jump} > {Attack} > {Dash} > {Attack}",
-            "Dash between needle attacks to reset the attack cooldown.",
+            "Air: {Jump} > {Attack} > {Dash} > {Attack}\nLow jump: {Attack} > short {Jump} > {Dash} > repeat",
+            "Dash between needle attacks. Keep jumps low so landing refreshes the next dash.",
             "Native cooldown reset, then the first allowed needle attack. Crest and brew recovery are observed live.", true, TwoFrames, "nail-dash-resets"),
         Combat("pogo-dash-slash", "Pogo dash slash",
             "{Jump} > {Down} + {Attack} > {Dash} > turn + {Attack}",
@@ -125,31 +128,31 @@ internal static class TechniqueCatalog {
         Combat("clawline-combo", "Clawline combo",
             "{Harpoon} > {Down} + {Dash} > {Attack}",
             "Follow Clawline with a downward dash and needle attack.",
-            "First allowed needle attack after the down dash.", true, TwoFrames, "clawline-combos"),
+            "Attack as soon as the down dash releases control.", true, TwoFrames, "clawline-combos", "Clawline"),
         Combat("spear-cancel", "Silkspear execution",
             "release {Up} and {Down} > {QuickCast}",
             "Cast Silkspear with clear vertical input and enough silk.",
-            "Confirm an executed spear. A shorter animation needs separate evidence.", false, TwoFrames, "spear-combat"),
+            "Cast with clear vertical input. Animation savings are not measured.", false, TwoFrames, "spear-combat", "Silkspear"),
         Combat("landing-spear", "Landing spear",
             "{Jump} > land + {QuickCast}",
             "Cast Silkspear as Hornet lands.",
-            "Confirm a landing cast. No published fixed timing window.", false, OneFrame, "landing-spears"),
+            "Cast as Hornet lands. This sequence is observed without a timing grade.", false, OneFrame, "landing-spears", "Silkspear"),
         Combat("turnaround-spear", "Turnaround spear",
             "face away > turn {Move} > {QuickCast}",
             "Cast during the turn toward the target.",
-            "Confirm a cast during the turn. Animation savings remain ungraded.", false, OneFrame, "turn-around-spears"),
+            "Cast during the turn. Animation savings are not measured.", false, OneFrame, "turn-around-spears", "Silkspear"),
         Combat("wall-spear", "Wall-cancel spear",
             "enemy before wall > {QuickCast}",
             "Hit the enemy and the wall behind it with the same spear.",
-            "Confirm target damage and the native wall return.", false, TwoFrames, "wall-cancel-spears"),
+            "Damage the target and shorten the spear's return against the wall.", false, TwoFrames, "wall-cancel-spears", "Silkspear"),
         Combat("dash-attack-spear", "Dash attack spear",
             "hold {Dash} > {Attack} > release {Up}/{Down} > {QuickCast}",
             "Buffer Silkspear after the dash attack without vertical input.",
-            "Confirm the follow-up cast. Spacing changes the result.", false, TwoFrames, "dash-attack-spear"),
+            "Cast after the dash attack with Up and Down released.", false, TwoFrames, "dash-attack-spear", "Silkspear"),
         Combat("pogo-spear", "Pogo spear",
             "{Down} + {Attack} > hit > release {Down} > {QuickCast}",
             "Cast Silkspear just after a pogo hit.",
-            "Confirm the follow-up cast with vertical input released.", false, TwoFrames, "pogo-spears"),
+            "Cast just after the hit with Up and Down released.", false, TwoFrames, "pogo-spears", "Silkspear"),
         Circlet("sawtooth-float", "Float circlet",
             "in air: hold {Jump} to open the cloak near target",
             "Open the cloak with Circlet equipped. An available double jump may trigger first.",
@@ -165,7 +168,7 @@ internal static class TechniqueCatalog {
         Combat("sawtooth-turnaround", "Circlet turnaround",
             "face away > {Jump} > cloak > turn + {Attack}",
             "Hit with both circlet sides and the needle. The extra hit was patched in 1.0.28891.",
-            "On supported versions, both sides and the needle damage one target.", false, OneFrame, "sawtooth-turn-arounds"),
+            "Before 1.0.28891, both circlet sides and the needle damage one target.", false, OneFrame, "sawtooth-turn-arounds", "Sawtooth Circlet"),
         Circlet("sawtooth-retrigger", "Circlet retrigger",
             "cloak strike > release {Jump} > slash ends > hold {Jump}",
             "Open the cloak again once the previous slash has ended.",
@@ -174,12 +177,12 @@ internal static class TechniqueCatalog {
             "hold {Dash} > hold {Jump} > finish the native jump extension",
             "Keep Jump held through the full sprint-jump extension.",
             "Compare height with a matching full-hold jump; the apex alone does not prove a full jump.", false, TwoFrames,
-            "Native jump extension and original readout", Original),
+            "Native jump extension and original readout", Original, "Jump inputs"),
         new("jump-repress", "Air jump repress", TechniqueCategory.InputTiming,
             "in air: release {Jump} > hold {Jump}",
             "Repress Jump promptly for the next available air action.",
             "Next input update after release. The available action depends on equipment.", true, OneFrame,
-            "Original SpeedrunGym readout", Original),
+            "Original SpeedrunGym readout", Original, "Jump inputs"),
         Combat("silk-capacity", "Silk capacity",
             "spend silk with {QuickCast} > {Attack} to refill",
             "Watch for needle hits while the silk spool is full.",
@@ -188,7 +191,7 @@ internal static class TechniqueCatalog {
             "release {Up} and {Down} > {QuickCast}",
             "Clear vertical input so a tool selection does not delay Silkspear.",
             "Silkspear input without Up or Down held.", false, OneFrame,
-            "Community combat guide", Community + "combat.md#dash-attack-spear"),
+            "Community combat guide", Community + "combat/#dash-attack-spear", "Skill inputs"),
     ];
 
     private static readonly Dictionary<string, TechniqueDefinition> byId = BuildIndex();
@@ -212,16 +215,16 @@ internal static class TechniqueCatalog {
     }
 
     private static TechniqueDefinition Movement(string id, string name, string sequence, string description,
-        string target, bool timed, float margin, string anchor) =>
+        string target, bool timed, float margin, string anchor, string group = "Dashes") =>
         new(id, name, TechniqueCategory.Movement, sequence, description, target, timed, margin,
-            "Community movement guide", Community + "movement.md#" + anchor);
+            "Community movement guide", Community + "movement/#" + anchor, group);
 
     private static TechniqueDefinition Combat(string id, string name, string sequence, string description,
-        string target, bool timed, float margin, string anchor) =>
+        string target, bool timed, float margin, string anchor, string group = "Needle") =>
         new(id, name, TechniqueCategory.Combat, sequence, description, target, timed, margin,
-            "Community combat guide", Community + "combat.md#" + anchor);
+            "Community combat guide", Community + "combat/#" + anchor, group);
 
     private static TechniqueDefinition Circlet(string id, string name, string sequence, string description, string target) =>
         new(id, name, TechniqueCategory.Combat, sequence, description, target, false, OneFrame,
-            "Native circlet activation and damage", Native);
+            "Native circlet activation and damage", Native, "Sawtooth Circlet");
 }

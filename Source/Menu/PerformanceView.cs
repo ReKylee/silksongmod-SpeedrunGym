@@ -3,39 +3,55 @@ using System.Collections.Generic;
 using System.Globalization;
 using SpeedrunGym.Coaching;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace SpeedrunGym.Source.Menu;
 
 internal sealed class PerformanceView : MonoBehaviour, IDisposable {
-    private static readonly Color Ink = new(0.94f, 0.93f, 0.87f);
-    private static readonly Color Muted = new(0.70f, 0.75f, 0.73f);
+    private static readonly CoachMetric[] Metrics = (CoachMetric[])Enum.GetValues(typeof(CoachMetric));
+    private readonly List<CoachMetric> availableMetrics = [];
+    private readonly Text[] outcomeCounts = new Text[4];
     private Font font = null!;
     private RectTransform contentRect = null!;
     private ScrollRect scroll = null!;
     private Action? navigationChanged;
+    private RectTransform selectorRow = null!;
+    private RectTransform techniqueHost = null!;
     private Dropdown techniqueChoice = null!;
-    private Dropdown metricChoice = null!;
-    private Text summary = null!;
-    private Text guidance = null!;
+    private Button clearResults = null!;
+    private Text inputSequence = null!;
     private Text target = null!;
-    private Text timingTitle = null!;
-    private Text timingSummary = null!;
+    private RectTransform recentSection = null!;
+    private Text summary = null!;
+    private Text emptyResults = null!;
+    private RectTransform outcomeLegend = null!;
+    private RectTransform outcomeAxis = null!;
+    private PerformancePlot outcomePlot = null!;
+    private RectTransform timingSection = null!;
+    private RectTransform metricHost = null!;
+    private Dropdown metricChoice = null!;
+    private RectTransform chart = null!;
     private Text lateLabel = null!;
     private Text earlyLabel = null!;
-    private Text marginLabel = null!;
-    private Text empty = null!;
-    private Text detail = null!;
+    private Text targetLabel = null!;
+    private RectTransform timingAxis = null!;
+    private PerformancePlot timingPlot = null!;
+    private Text emptyTiming = null!;
+    private Text timingSummary = null!;
+    private RectTransform marginRow = null!;
     private Slider marginSlider = null!;
     private Text marginValue = null!;
-    private GameObject marginRow = null!;
-    private PerformancePlot timingPlot = null!;
-    private PerformancePlot outcomePlot = null!;
+    private RectTransform nextSection = null!;
+    private Text latestVerdict = null!;
+    private Text guidance = null!;
+    private Text detail = null!;
     private TechniqueDefinition selected = null!;
-    private readonly List<CoachMetric> availableMetrics = [];
     private bool refreshing;
+    private bool layingOut;
     private bool userSelectedTechnique;
+    private bool listening;
     private bool disposed;
     private float lastContentWidth;
 
@@ -47,16 +63,22 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         view.font = font;
         view.navigationChanged = navigationChanged;
         view.CreateScroll(root);
-        view.Build(register);
+        view.BuildSelectors(register);
+        view.BuildRecentResults();
+        view.BuildTiming(register);
+        view.BuildNextAttempt();
+        CoachFeedback.Enabled.SettingChanged += view.OnSettingsChanged;
+        view.listening = true;
         view.Refresh();
         return view;
     }
 
-    private void Build(Action<Selectable, RectTransform> register) {
-        var root = contentRect;
-        var choices = Rect("Selectors", root);
-        Place(choices, 0, 0, 1, 44);
-        techniqueChoice = Choice(choices, 0, 0.52f, register);
+    private void BuildSelectors(Action<Selectable, RectTransform> register) {
+        Label(contentRect, "Technique", "Technique", 18, MenuPalette.Muted, 0, 0, 1, 24);
+        selectorRow = Rect("Technique selection", contentRect);
+        techniqueHost = Rect("Technique choice", selectorRow);
+        techniqueChoice = PracticeDropdown.Create(techniqueHost, font);
+        register(techniqueChoice, techniqueHost);
         var names = new List<Dropdown.OptionData>(TechniqueCatalog.All.Count);
         foreach (var technique in TechniqueCatalog.All) names.Add(new Dropdown.OptionData(technique.Name));
         techniqueChoice.AddOptions(names);
@@ -66,65 +88,93 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
             SelectTechnique();
         });
 
-        metricChoice = Choice(choices, 0.54f, 0.82f, register);
-        metricChoice.onValueChanged.AddListener(_ => RefreshCharts());
-        var clear = Button(choices, "Clear results", 0.84f, 1f, register);
-        clear.onClick.AddListener(() => {
+        clearResults = Button(selectorRow, "Clear results", register);
+        clearResults.onClick.AddListener(() => {
             userSelectedTechnique = true;
             selected.History.Clear();
             Refresh();
+            if (EventSystem.current) EventSystem.current.SetSelectedGameObject(techniqueChoice.gameObject);
         });
+        inputSequence = Label(contentRect, "Inputs", "", 18, MenuPalette.Accent);
+        target = Label(contentRect, "Target", "", 18, MenuPalette.Muted);
+    }
 
-        target = Label(root, "Target", 0, 56, 1, 42, 18, Muted);
-        summary = Label(root, "Results", 0, 104, 1, 32, 23, Ink);
-        outcomePlot = Plot(root, "Recent attempts", 0, 147, 1, 28, strip: true);
-        Label(root, "Outcome legend", 0, 180, 1, 24, 18, Muted).text =
-            "Green: good     Amber: adjust     Red: missed     Blue: observed";
+    private void BuildRecentResults() {
+        recentSection = Rect("Recent results", contentRect);
+        Heading(recentSection, "Recent results");
+        summary = Label(recentSection, "Attempt count", "", 18, MenuPalette.Muted);
+        emptyResults = Label(recentSection, "Start practicing", "", 20, MenuPalette.Text);
+        outcomeLegend = Rect("Outcome counts", recentSection);
+        outcomeCounts[0] = Label(outcomeLegend, "Good", "", 20, MenuPalette.Good);
+        outcomeCounts[1] = Label(outcomeLegend, "Almost", "", 20, MenuPalette.Almost);
+        outcomeCounts[2] = Label(outcomeLegend, "Missed", "", 20, MenuPalette.Missed);
+        outcomeCounts[3] = Label(outcomeLegend, "Observed", "", 20, MenuPalette.Observed);
+        outcomePlot = Plot(recentSection, "Recent attempts", strip: true);
+        outcomeAxis = Timeline(recentSection);
+    }
 
-        timingTitle = Label(root, "Timing title", 0, 218, 1, 30, 21, Ink);
-        lateLabel = Label(root, "Late", 0, 258, 0.15f, 48, 18, Muted);
-        marginLabel = Label(root, "Within margin", 0, 330, 0.15f, 48, 18, Muted);
-        earlyLabel = Label(root, "Early", 0, 402, 0.15f, 48, 18, Muted);
-        timingPlot = Plot(root, "Timing plot", 0.17f, 258, 1, 190, strip: false);
-        empty = Label(root, "No measurements", 0.20f, 315, 0.96f, 80, 19, Ink);
-        empty.alignment = TextAnchor.MiddleCenter;
-        timingSummary = Label(root, "Timing summary", 0.17f, 456, 1, 40, 18, Muted);
+    private void BuildTiming(Action<Selectable, RectTransform> register) {
+        timingSection = Rect("Timing", contentRect);
+        Divider(timingSection);
+        Heading(timingSection, "Timing", 20f);
+        metricHost = Rect("Input phase", timingSection);
+        metricChoice = PracticeDropdown.Create(metricHost, font);
+        register(metricChoice, metricHost);
+        metricChoice.onValueChanged.AddListener(_ => RefreshCharts());
 
-        marginRow = Rect("Practice margin", root).gameObject;
-        Place((RectTransform)marginRow.transform, 0, 496, 1, 38);
-        Label((RectTransform)marginRow.transform, "Margin label", 0, 6, 0.24f, 28, 18, Ink).text = "Practice margin";
-        var sliderRect = Rect("Margin slider", marginRow.transform);
-        Place(sliderRect, 0.25f, 4, 0.72f, 26);
+        chart = Rect("Timing chart", timingSection);
+        lateLabel = Label(chart, "Late", "", 18, MenuPalette.Muted);
+        targetLabel = Label(chart, "Target", "Target\n0 ms", 18, MenuPalette.Accent);
+        earlyLabel = Label(chart, "Early", "", 18, MenuPalette.Muted);
+        timingPlot = Plot(chart, "Measured timing", strip: false);
+        timingAxis = Timeline(timingSection);
+        emptyTiming = Label(timingSection, "No timing", "", 20, MenuPalette.Text);
+        timingSummary = Label(timingSection, "Timing summary", "", 18, MenuPalette.Muted);
+
+        marginRow = Rect("Practice margin", timingSection);
+        Label(marginRow, "Margin label", "Practice margin", 18, MenuPalette.Text, 0, 0, 0.65f, 26);
+        marginValue = Label(marginRow, "Margin value", "", 18, MenuPalette.Accent, 0.65f, 0, 1, 26);
+        marginValue.alignment = TextAnchor.UpperRight;
+        var sliderRect = Rect("Margin slider", marginRow);
+        Place(sliderRect, 0, 32, 1, 28);
         Image(sliderRect, Color.clear).raycastTarget = true;
         var track = Rect("Track", sliderRect);
         track.anchorMin = new Vector2(0f, 0.5f);
         track.anchorMax = new Vector2(1f, 0.5f);
         track.sizeDelta = new Vector2(-16f, 4f);
-        Image(track, new Color(0.20f, 0.26f, 0.25f));
+        Image(track, MenuPalette.Border);
+        var fill = Rect("Fill", track);
+        Stretch(fill);
+        Image(fill, MenuPalette.Accent);
         var handleArea = Rect("Handle area", sliderRect);
         Stretch(handleArea);
         handleArea.offsetMin = new Vector2(8f, 0f);
         handleArea.offsetMax = new Vector2(-8f, 0f);
         var handle = Rect("Handle", handleArea);
-        handle.sizeDelta = new Vector2(14, 26);
+        handle.sizeDelta = new Vector2(14, 28);
         var handleImage = Image(handle, Color.white);
         handleImage.raycastTarget = true;
         marginSlider = sliderRect.gameObject.AddComponent<Slider>();
         marginSlider.minValue = 0;
         marginSlider.maxValue = 250;
         marginSlider.wholeNumbers = true;
+        marginSlider.fillRect = fill;
         marginSlider.handleRect = handle;
         marginSlider.targetGraphic = handleImage;
-        marginSlider.colors = PracticeMenu.ButtonColors(new Color(0.48f, 0.69f, 0.62f));
-        register(marginSlider, (RectTransform)marginRow.transform);
+        marginSlider.colors = PracticeMenu.ButtonColors(MenuPalette.Accent);
+        register(marginSlider, marginRow);
         marginSlider.onValueChanged.AddListener(value => {
-            if (refreshing) return;
-            selected.MarginMs.Value = value;
-            RefreshCharts();
+            if (!refreshing) selected.MarginMs.Value = value;
         });
-        marginValue = Label((RectTransform)marginRow.transform, "Margin value", 0.76f, 6, 1, 28, 18, Ink);
-        guidance = Label(root, "Next attempt", 0, 540, 1, 34, 21, Ink);
-        detail = Label(root, "Attempt detail", 0, 579, 1, 44, 18, Muted);
+    }
+
+    private void BuildNextAttempt() {
+        nextSection = Rect("Next attempt", contentRect);
+        Divider(nextSection);
+        Heading(nextSection, "Next attempt", 20f);
+        latestVerdict = Label(nextSection, "Latest result", "", 18, MenuPalette.Text, 0, 58, 1, 26);
+        guidance = Label(nextSection, "Guidance", "", 21, MenuPalette.Text);
+        detail = Label(nextSection, "Attempt detail", "", 18, MenuPalette.Muted);
     }
 
     private void OnEnable() { if (techniqueChoice) Refresh(); }
@@ -145,32 +195,56 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         SelectTechnique();
     }
 
+    internal void SelectTechnique(TechniqueDefinition technique) {
+        if (disposed || !techniqueChoice) return;
+        for (int i = 0; i < TechniqueCatalog.All.Count; i++) {
+            if (!ReferenceEquals(TechniqueCatalog.All[i], technique)) continue;
+            userSelectedTechnique = true;
+            techniqueChoice.SetValueWithoutNotify(i);
+            scroll.verticalNormalizedPosition = 1f;
+            SelectTechnique();
+            return;
+        }
+    }
+
     private void SelectTechnique() {
         if (refreshing || disposed) return;
         refreshing = true;
-        var nextTechnique = TechniqueCatalog.All[techniqueChoice.value];
-        CoachMetric? previousMetric = selected == nextTechnique && availableMetrics.Count > 0
-            ? availableMetrics[Mathf.Clamp(metricChoice.value, 0, availableMetrics.Count - 1)] : null;
-        selected = nextTechnique;
-        availableMetrics.Clear();
-        var options = new List<Dropdown.OptionData>();
-        foreach (CoachMetric metric in Enum.GetValues(typeof(CoachMetric))) {
-            if (!selected.History.HasMetric(metric)) continue;
-            availableMetrics.Add(metric);
-            options.Add(new Dropdown.OptionData(MetricName(metric)));
+        bool controlsChanged;
+        try {
+            var nextTechnique = TechniqueCatalog.All[techniqueChoice.value];
+            CoachMetric? previousMetric = selected == nextTechnique && availableMetrics.Count > 0
+                ? availableMetrics[Mathf.Clamp(metricChoice.value, 0, availableMetrics.Count - 1)] : null;
+            if (selected != nextTechnique) {
+                UnsubscribeTechnique();
+                selected = nextTechnique;
+                selected.MarginMs.SettingChanged += OnSettingsChanged;
+                selected.Enabled.SettingChanged += OnSettingsChanged;
+            }
+
+            inputSequence.text = InputLabels.FormatSequence(selected.InputSequence);
+            target.text = "Target: " + selected.Target;
+            availableMetrics.Clear();
+            var options = new List<Dropdown.OptionData>();
+            foreach (var metric in Metrics) {
+                if (!selected.History.HasMetric(metric)) continue;
+                availableMetrics.Add(metric);
+                options.Add(new Dropdown.OptionData(MetricName(metric)));
+            }
+            if (availableMetrics.Count == 0) {
+                availableMetrics.Add(CoachMetric.FollowUp);
+                options.Add(new Dropdown.OptionData("No timing recorded"));
+            }
+            metricChoice.ClearOptions();
+            metricChoice.AddOptions(options);
+            int metricIndex = previousMetric is { } previous ? availableMetrics.IndexOf(previous) : 0;
+            metricChoice.SetValueWithoutNotify(Mathf.Max(0, metricIndex));
+            bool interactive = options.Count > 1;
+            controlsChanged = metricChoice.interactable != interactive;
+            metricChoice.interactable = interactive;
+        } finally {
+            refreshing = false;
         }
-        if (availableMetrics.Count == 0) {
-            availableMetrics.Add(CoachMetric.FollowUp);
-            options.Add(new Dropdown.OptionData("Timing"));
-        }
-        metricChoice.ClearOptions();
-        metricChoice.AddOptions(options);
-        int metricIndex = previousMetric is { } previous ? availableMetrics.IndexOf(previous) : 0;
-        metricChoice.SetValueWithoutNotify(Mathf.Max(0, metricIndex));
-        bool interactive = options.Count > 1;
-        bool controlsChanged = metricChoice.interactable != interactive;
-        metricChoice.interactable = interactive;
-        refreshing = false;
         RefreshCharts();
         if (controlsChanged) navigationChanged?.Invoke();
     }
@@ -178,81 +252,182 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
     private void RefreshCharts() {
         if (refreshing || selected == null || disposed) return;
         refreshing = true;
-        var history = selected.History;
-        var metric = availableMetrics[Mathf.Clamp(metricChoice.value, 0, availableMetrics.Count - 1)];
-        float margin = selected.MarginMs.Value;
-        var counts = history.Summarize(metric, margin);
-        int graded = counts.Good + counts.Almost + counts.Missed;
-        summary.text = history.Count == 0 ? "No attempts yet" : graded == 0
-            ? $"{counts.Observed} observed, without a grade"
-            : $"{counts.Good} of {graded} recent graded attempts were good";
-        target.text = selected.Target;
-        outcomePlot.SetData(history, metric, margin);
-        timingPlot.SetData(history, metric, margin);
-        timingTitle.text = counts.Measured == 0 ? "Timing" : MetricName(metric) + " timing";
-        string range = timingPlot.RangeMs.ToString("0", CultureInfo.InvariantCulture);
-        lateLabel.text = "Late\n+" + range + " ms";
-        marginLabel.text = "Margin\n+/- " + margin.ToString("0.#", CultureInfo.InvariantCulture) + " ms";
-        earlyLabel.text = "Early\n-" + range + " ms";
-        bool measured = counts.Measured > 0;
-        empty.enabled = !measured;
-        empty.text = history.Count == 0
-            ? selected.Enabled.Value ? "Try the input sequence shown in the technique menu."
-                : "Enable this technique, then try its input sequence."
-            : "These attempts have no measured timing target.\nTheir outcomes still appear above.";
-        timingPlot.enabled = measured;
-        lateLabel.enabled = earlyLabel.enabled = marginLabel.enabled = measured;
-        timingSummary.text = measured
-            ? $"{counts.InMargin} of {counts.Measured} timings within your margin. Latest 40 attempts shown."
-            : "Unknown timing is never counted as zero delay.";
-        bool showMargin = selected.HasTiming || measured;
-        bool controlsChanged = marginRow.activeSelf != showMargin;
-        marginRow.SetActive(showMargin);
-        marginSlider.SetValueWithoutNotify(margin);
-        marginValue.text = "+/- " + margin.ToString("0.#", CultureInfo.InvariantCulture) + " ms";
+        bool controlsChanged;
+        try {
+            var history = selected.History;
+            var metric = availableMetrics[Mathf.Clamp(metricChoice.value, 0, availableMetrics.Count - 1)];
+            float margin = selected.MarginMs.Value;
+            var counts = history.Summarize(metric, margin);
+            bool hasAttempts = history.Count > 0;
+            summary.text = history.Count switch {
+                0 => "No attempts yet",
+                1 => "1 recent attempt",
+                _ => history.Count.ToString(CultureInfo.InvariantCulture) + " recent attempts",
+            };
+            if (history.Count > 40) summary.text += ". Latest 40 shown below.";
+            emptyResults.text = !CoachFeedback.Enabled.Value
+                ? "Turn on coaching at the top of the menu, then try the sequence above."
+                : !selected.Enabled.Value
+                    ? "Enable this technique in " + CategoryName(selected.Category) + ", then try the sequence above."
+                    : "Close the menu and try the sequence above. Your results will appear here.";
+            emptyResults.gameObject.SetActive(!hasAttempts);
+            outcomeLegend.gameObject.SetActive(hasAttempts);
+            outcomePlot.gameObject.SetActive(hasAttempts);
+            outcomeAxis.gameObject.SetActive(hasAttempts);
+            outcomeCounts[0].text = counts.Good + " Good";
+            outcomeCounts[1].text = counts.Almost + " Almost";
+            outcomeCounts[2].text = counts.Missed + " Missed";
+            outcomeCounts[3].text = counts.Observed + " Observed";
+            outcomePlot.SetData(history, metric, margin);
 
-        if (history.Count == 0) {
-            guidance.text = selected.Enabled.Value ? "Ready to record" : "Enable this technique in its menu";
-            detail.text = "Session history keeps the latest 128 attempts per technique, even when good-result toasts are hidden.";
-        } else {
-            var last = history[history.Count - 1];
-            guidance.text = (last.Verdict == CoachVerdict.Good ? "Last success: " : "Last attempt: ") + last.Message;
-            detail.text = last.Detail ?? "";
-            if (measured && counts.Measured >= 3) {
-                string trend = Math.Abs(counts.AverageOffsetMs) <= margin ? "Average timing is within your margin."
-                    : counts.AverageOffsetMs > 0 ? "Your measured inputs tend to be late."
-                    : "Your measured inputs tend to be early.";
-                detail.text = trend + (detail.text.Length > 0 ? "\n" + detail.text : "");
+            controlsChanged = clearResults.interactable != hasAttempts;
+            clearResults.interactable = hasAttempts;
+            bool hasTiming = counts.Measured > 0;
+            bool showTiming = selected.HasTiming || hasTiming;
+            controlsChanged |= timingSection.gameObject.activeSelf != showTiming;
+            timingSection.gameObject.SetActive(showTiming);
+            controlsChanged |= metricHost.gameObject.activeSelf != hasTiming;
+            metricHost.gameObject.SetActive(hasTiming);
+            timingPlot.SetData(history, metric, margin);
+            bool showChart = timingPlot.DisplayedMeasurements > 0;
+            chart.gameObject.SetActive(showChart);
+            timingAxis.gameObject.SetActive(showChart);
+            emptyTiming.gameObject.SetActive(!showChart);
+            emptyTiming.text = hasTiming
+                ? "The latest 40 attempts have no recorded timing for this input phase."
+                : "Timing will appear after a measured attempt.";
+            string range = timingPlot.RangeMs.ToString("0.#", CultureInfo.InvariantCulture);
+            lateLabel.text = "Late\n+" + range + " ms";
+            earlyLabel.text = "Early\n-" + range + " ms";
+            timingSummary.text = hasTiming
+                ? $"{counts.InMargin} of {counts.Measured} measured timings are within your margin."
+                : "";
+            if (counts.Measured >= 3) {
+                double average = counts.AverageOffsetMs;
+                timingSummary.text += Math.Abs(average) <= margin
+                    ? "\nAverage timing is within your margin."
+                    : "\nAverage timing is " + Math.Abs(average).ToString("0.#", CultureInfo.InvariantCulture)
+                        + (average > 0 ? " ms late." : " ms early.");
             }
+            marginSlider.SetValueWithoutNotify(margin);
+            marginValue.text = "+/- " + margin.ToString("0.#", CultureInfo.InvariantCulture) + " ms";
+
+            nextSection.gameObject.SetActive(hasAttempts);
+            if (hasAttempts) {
+                var last = history[history.Count - 1];
+                latestVerdict.text = "Latest result: " + OutcomeName(last.Verdict);
+                latestVerdict.color = PerformancePlot.OutcomeColor(last.Verdict);
+                guidance.text = last.Message;
+                detail.text = last.Detail ?? "";
+            }
+        } finally {
+            refreshing = false;
         }
-        refreshing = false;
-        LayoutAttemptText();
+        LayoutContent();
         if (controlsChanged) navigationChanged?.Invoke();
+    }
+
+    private void OnSettingsChanged(object sender, EventArgs args) {
+        if (!disposed && isActiveAndEnabled) RefreshCharts();
     }
 
     private void OnRectTransformDimensionsChange() {
         if (!contentRect || !guidance) return;
         float width = contentRect.rect.width;
         if (width <= 0f || Mathf.Approximately(width, lastContentWidth)) return;
-        lastContentWidth = width;
-        LayoutAttemptText();
+        LayoutContent();
     }
 
-    private void LayoutAttemptText() {
-        if (!guidance || contentRect.rect.width <= 0f) return;
-        float timingHeight = Mathf.Max(28f, Mathf.Ceil(timingSummary.preferredHeight));
-        Place(timingSummary.rectTransform, 0.17f, 456f, 1f, timingHeight);
-        float top = 456f + timingHeight + 12f;
-        Place((RectTransform)marginRow.transform, 0f, top, 1f, 38f);
-        if (marginRow.activeSelf) top += 50f;
-        float guidanceHeight = Mathf.Max(32f, Mathf.Ceil(guidance.preferredHeight));
-        Place(guidance.rectTransform, 0f, top, 1f, guidanceHeight);
-        top += guidanceHeight + 8f;
-        bool hasDetail = !string.IsNullOrWhiteSpace(detail.text);
-        detail.enabled = hasDetail;
-        float detailHeight = hasDetail ? Mathf.Ceil(detail.preferredHeight) : 0f;
-        Place(detail.rectTransform, 0f, top, 1f, detailHeight);
-        contentRect.sizeDelta = new Vector2(0f, Mathf.Max(624f, top + detailHeight + 16f));
+    private void LayoutContent() {
+        if (layingOut || selected == null || !guidance || contentRect.rect.width <= 0f) return;
+        layingOut = true;
+        try {
+            float width = contentRect.rect.width;
+            lastContentWidth = width;
+            bool narrow = width < 520f;
+            float selectorsHeight = narrow ? 100f : 44f;
+            Place(selectorRow, 0, 28, 1, selectorsHeight);
+            float choiceRight = narrow ? 1f : 1f - 152f / width;
+            Place(techniqueHost, 0, 0, choiceRight, 44);
+            Place((RectTransform)clearResults.transform, Mathf.Max(0f, 1f - 140f / width), narrow ? 56f : 0f, 1, 44);
+            float top = 28f + selectorsHeight + 14f;
+            top += PlaceBody(inputSequence, top, width) + 8f;
+            top += PlaceBody(target, top, width) + 26f;
+
+            float recentHeight = LayoutRecent(width);
+            Place(recentSection, 0, top, 1, recentHeight);
+            top += recentHeight;
+            if (timingSection.gameObject.activeSelf) {
+                top += 22f;
+                float timingHeight = LayoutTiming(width);
+                Place(timingSection, 0, top, 1, timingHeight);
+                top += timingHeight;
+            }
+            if (nextSection.gameObject.activeSelf) {
+                top += 24f;
+                float nextHeight = 94f;
+                nextHeight += PlaceBody(guidance, nextHeight, width) + 10f;
+                bool hasDetail = !string.IsNullOrWhiteSpace(detail.text);
+                detail.gameObject.SetActive(hasDetail);
+                if (hasDetail) nextHeight += PlaceBody(detail, nextHeight, width);
+                Place(nextSection, 0, top, 1, nextHeight);
+                top += nextHeight;
+            }
+            contentRect.sizeDelta = new Vector2(0f, top + 20f);
+        } finally {
+            layingOut = false;
+        }
+    }
+
+    private float LayoutRecent(float width) {
+        float top = 34f + PlaceBody(summary, 34f, width) + 12f;
+        if (selected.History.Count == 0) return top + PlaceBody(emptyResults, top, width);
+        int columns = width >= 640f ? 4 : width >= 320f ? 2 : 1;
+        float legendHeight = Mathf.Ceil(4f / columns) * 32f;
+        Place(outcomeLegend, 0, top, 1, legendHeight);
+        for (int i = 0; i < outcomeCounts.Length; i++) {
+            int column = i % columns;
+            Place(outcomeCounts[i].rectTransform, (float)column / columns, i / columns * 32f,
+                (float)(column + 1) / columns, 28);
+        }
+        float plotTop = top + legendHeight + 8f;
+        Place(outcomePlot.rectTransform, 0, plotTop, 1, 24);
+        Place(outcomeAxis, 0, plotTop + 30f, 1, 24);
+        return plotTop + 54f;
+    }
+
+    private float LayoutTiming(float width) {
+        float top = 76f;
+        bool narrow = width < 520f;
+        if (metricHost.gameObject.activeSelf) {
+            float left = narrow ? 0f : Mathf.Max(0.36f, 1f - 280f / width);
+            Place(metricHost, left, narrow ? 58f : 14f, 1, 44);
+            if (narrow) top = 116f;
+        }
+        if (chart.gameObject.activeSelf) {
+            Place(chart, 0, top, 1, 190);
+            float plotLeft = Mathf.Min(0.36f, 116f / width);
+            Place(lateLabel.rectTransform, 0, 0, plotLeft, 48);
+            Place(targetLabel.rectTransform, 0, 72, plotLeft, 48);
+            Place(earlyLabel.rectTransform, 0, 142, plotLeft, 48);
+            Place(timingPlot.rectTransform, plotLeft, 0, 1, 190);
+            Place(timingAxis, plotLeft, top + 198f, 1, 24);
+            top += 234f;
+        } else {
+            top += PlaceBody(emptyTiming, top, width) + 16f;
+        }
+        bool hasSummary = !string.IsNullOrEmpty(timingSummary.text);
+        timingSummary.gameObject.SetActive(hasSummary);
+        if (hasSummary) top += PlaceBody(timingSummary, top, width) + 18f;
+        Place(marginRow, 0, top, 1, 60);
+        return top + 60f;
+    }
+
+    private static float PlaceBody(Text text, float top, float width) {
+        text.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+        float height = Mathf.Ceil(Mathf.Max(text.fontSize * 1.4f, text.preferredHeight));
+        Place(text.rectTransform, 0, top, 1, height);
+        return height;
     }
 
     private void CreateScroll(RectTransform root) {
@@ -271,7 +446,7 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         contentRect = Rect("Content", viewport);
         contentRect.anchorMin = contentRect.pivot = Vector2.up;
         contentRect.anchorMax = Vector2.one;
-        contentRect.sizeDelta = new Vector2(0f, 624f);
+        contentRect.sizeDelta = new Vector2(0f, 640f);
         scroll.content = contentRect;
         AttachScrollbar(scroll, root);
     }
@@ -282,10 +457,10 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         track.anchorMax = Vector2.one;
         track.offsetMin = new Vector2(-8f, 0f);
         track.offsetMax = Vector2.zero;
-        Image(track, new Color(0.10f, 0.13f, 0.13f)).raycastTarget = true;
+        Image(track, MenuPalette.Control).raycastTarget = true;
         var handle = Rect("Handle", track);
         Stretch(handle);
-        var graphic = Image(handle, new Color(0.48f, 0.69f, 0.62f));
+        var graphic = Image(handle, MenuPalette.Accent);
         graphic.raycastTarget = true;
         var scrollbar = track.gameObject.AddComponent<Scrollbar>();
         scrollbar.direction = Scrollbar.Direction.BottomToTop;
@@ -297,81 +472,30 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
     }
 
     private static string MetricName(CoachMetric metric) => metric switch {
-        CoachMetric.FollowUp => "Follow-up",
+        CoachMetric.FollowUp => "Follow-up input",
         CoachMetric.HeightAlignment => "Landing alignment",
         CoachMetric.Coyote => "Ledge jump",
-        _ => metric.ToString(),
+        _ => metric + " input",
     };
 
-    private Dropdown Choice(RectTransform parent, float left, float right, Action<Selectable, RectTransform> register) {
-        var rect = Rect("Choice", parent);
-        Place(rect, left, 0, right, 44);
-        var background = Image(rect, Color.white);
-        background.raycastTarget = true;
-        var caption = Label(rect, "Current choice", 0, 0, 1, 44, 18, Ink);
-        caption.rectTransform.offsetMin += new Vector2(12, 0);
-        caption.rectTransform.offsetMax -= new Vector2(28, 0);
-        caption.alignment = TextAnchor.MiddleLeft;
-        var arrow = Label(rect, "Open list", 0.93f, 0, 1, 44, 18, Muted);
-        arrow.text = "v";
-        arrow.alignment = TextAnchor.MiddleCenter;
-        var dropdown = rect.gameObject.AddComponent<PracticeDropdown>();
-        dropdown.targetGraphic = background;
-        dropdown.colors = PracticeMenu.ButtonColors();
-        dropdown.captionText = caption;
+    private static string CategoryName(TechniqueCategory category) => category switch {
+        TechniqueCategory.Movement => "Movement",
+        TechniqueCategory.Combat => "Combat",
+        _ => "Input timing",
+    };
 
-        var template = Rect("Options", rect);
-        template.anchorMin = Vector2.zero;
-        template.anchorMax = Vector2.right;
-        template.pivot = Vector2.up;
-        template.sizeDelta = new Vector2(0, 256);
-        template.anchoredPosition = new Vector2(0, -4);
-        Image(template, new Color(0.07f, 0.10f, 0.10f)).raycastTarget = true;
-        var viewport = Rect("Viewport", template);
-        Stretch(viewport);
-        viewport.offsetMax = new Vector2(-12f, 0f);
-        viewport.gameObject.AddComponent<RectMask2D>();
-        var content = Rect("Content", viewport);
-        content.anchorMin = Vector2.up;
-        content.anchorMax = Vector2.one;
-        content.pivot = Vector2.up;
-        content.sizeDelta = new Vector2(0, 36);
-        var item = Rect("Option", content);
-        Place(item, 0, 0, 1, 36);
-        var itemBackground = Image(item, Color.white);
-        itemBackground.raycastTarget = true;
-        var check = Rect("Selected", item);
-        Place(check, 0, 2, 0.012f, 32);
-        var checkImage = Image(check, new Color(0.55f, 0.75f, 0.66f));
-        var toggle = item.gameObject.AddComponent<Toggle>();
-        toggle.targetGraphic = itemBackground;
-        toggle.graphic = checkImage;
-        toggle.colors = PracticeMenu.ButtonColors();
-        toggle.navigation = new Navigation { mode = Navigation.Mode.Explicit };
-        var itemLabel = Label(item, "Name", 0.04f, 0, 0.98f, 36, 18, Ink);
-        itemLabel.alignment = TextAnchor.MiddleLeft;
-        var scroll = template.gameObject.AddComponent<ScrollRect>();
-        scroll.content = content;
-        scroll.viewport = viewport;
-        scroll.horizontal = false;
-        scroll.inertia = false;
-        scroll.movementType = ScrollRect.MovementType.Clamped;
-        scroll.scrollSensitivity = 36;
-        AttachScrollbar(scroll, template);
-        dropdown.template = template;
-        dropdown.itemText = itemLabel;
-        template.gameObject.SetActive(false);
-        register(dropdown, rect);
-        return dropdown;
-    }
+    private static string OutcomeName(CoachVerdict verdict) => verdict switch {
+        CoachVerdict.Good => "Good",
+        CoachVerdict.Almost => "Almost",
+        CoachVerdict.Missed => "Missed",
+        _ => "Observed",
+    };
 
-    private Button Button(RectTransform parent, string title, float left, float right, Action<Selectable, RectTransform> register) {
+    private Button Button(RectTransform parent, string title, Action<Selectable, RectTransform> register) {
         var rect = Rect(title, parent);
-        Place(rect, left, 0, right, 44);
         var background = Image(rect, Color.white);
         background.raycastTarget = true;
-        var label = Label(rect, "Label", 0, 0, 1, 44, 18, Ink);
-        label.text = title;
+        var label = Label(rect, "Label", title, 18, MenuPalette.Text, 0, 0, 1, 44);
         label.alignment = TextAnchor.MiddleCenter;
         var button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = background;
@@ -380,21 +504,41 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         return button;
     }
 
-    private PerformancePlot Plot(RectTransform parent, string name, float left, float top, float right, float height, bool strip) {
+    private void Heading(RectTransform parent, string title, float top = 0f) {
+        var label = Label(parent, title, title, 23, MenuPalette.Text, 0, top, 1, 32);
+        label.fontStyle = FontStyle.Bold;
+    }
+
+    private static void Divider(RectTransform parent) {
+        var line = Rect("Divider", parent);
+        Place(line, 0, 0, 1, 1);
+        Image(line, MenuPalette.Border);
+    }
+
+    private RectTransform Timeline(RectTransform parent) {
+        var axis = Rect("Attempt order", parent);
+        Label(axis, "Earlier", "Earlier attempts", 18, MenuPalette.Muted, 0, 0, 0.7f, 24);
+        var latest = Label(axis, "Latest", "Latest", 18, MenuPalette.Muted, 0.7f, 0, 1, 24);
+        latest.alignment = TextAnchor.UpperRight;
+        return axis;
+    }
+
+    private static PerformancePlot Plot(RectTransform parent, string name, bool strip) {
         var rect = Rect(name, parent);
-        Place(rect, left, top, right, height);
         var plot = rect.gameObject.AddComponent<PerformancePlot>();
         plot.raycastTarget = false;
         plot.IsOutcomeStrip = strip;
         return plot;
     }
 
-    private Text Label(RectTransform parent, string name, float left, float top, float right, float height, int size, Color color) {
+    private Text Label(RectTransform parent, string name, string value, int size, Color color,
+        float left = 0f, float top = 0f, float right = 1f, float height = 28f) {
         var rect = Rect(name, parent);
         Place(rect, left, top, right, height);
         var label = rect.gameObject.AddComponent<Text>();
         label.font = font;
         label.fontSize = size;
+        label.text = value;
         label.color = color;
         label.alignment = TextAnchor.UpperLeft;
         label.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -432,9 +576,22 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         return image;
     }
 
+    private void UnsubscribeTechnique() {
+        if (selected == null) return;
+        selected.MarginMs.SettingChanged -= OnSettingsChanged;
+        selected.Enabled.SettingChanged -= OnSettingsChanged;
+    }
+
+    private void OnDestroy() {
+        UnsubscribeTechnique();
+        if (listening) CoachFeedback.Enabled.SettingChanged -= OnSettingsChanged;
+        listening = false;
+    }
+
     public void Dispose() {
         if (disposed) return;
         disposed = true;
+        OnDestroy();
         if (this) Object.Destroy(gameObject);
     }
 }
@@ -445,7 +602,7 @@ internal sealed class PerformancePlot : MaskableGraphic {
     private float margin;
     private int timingStart;
     private int timingEnd;
-    private int timingPoints;
+    internal int DisplayedMeasurements { get; private set; }
     internal double RangeMs { get; private set; } = 50;
     internal bool IsOutcomeStrip { private get; set; }
 
@@ -455,12 +612,12 @@ internal sealed class PerformancePlot : MaskableGraphic {
         margin = marginMs;
         timingStart = Math.Max(0, history.Count - 40);
         timingEnd = history.Count;
-        timingPoints = 0;
+        DisplayedMeasurements = 0;
         RangeMs = Math.Max(50, margin * 3);
         if (!IsOutcomeStrip) {
             for (int i = timingStart; i < timingEnd; i++) {
                 if (!history[i].TryGetMeasurement(metric, out var measured)) continue;
-                timingPoints++;
+                DisplayedMeasurements++;
                 RangeMs = Math.Max(RangeMs, Math.Abs(measured.OffsetMs) * 1.15);
             }
         }
@@ -470,25 +627,30 @@ internal sealed class PerformancePlot : MaskableGraphic {
     protected override void OnPopulateMesh(VertexHelper vertices) {
         vertices.Clear();
         var bounds = rectTransform.rect;
-        Quad(vertices, bounds.xMin, bounds.yMin, bounds.xMax, bounds.yMax, new Color(0.07f, 0.10f, 0.10f));
+        Quad(vertices, bounds.xMin, bounds.yMin, bounds.xMax, bounds.yMax, MenuPalette.Surface);
         if (history == null || history.Count == 0) return;
         if (IsOutcomeStrip) { DrawOutcomes(vertices, bounds); return; }
 
-        if (timingPoints == 0) return;
+        if (DisplayedMeasurements == 0) return;
         float middle = bounds.center.y;
         float scale = (bounds.height / 2f - 10f) / (float)RangeMs;
         float band = Mathf.Max(1f, margin * scale);
-        Quad(vertices, bounds.xMin, middle - band, bounds.xMax, middle + band, new Color(0.22f, 0.39f, 0.31f, 0.65f));
-        Quad(vertices, bounds.xMin, middle - 0.5f, bounds.xMax, middle + 0.5f, new Color(0.63f, 0.75f, 0.68f));
+        var bandColor = MenuPalette.Good;
+        bandColor.a = 0.16f;
+        Quad(vertices, bounds.xMin, middle - band, bounds.xMax, middle + band, bandColor);
+        Quad(vertices, bounds.xMin, middle - 0.5f, bounds.xMax, middle + 0.5f, MenuPalette.Accent);
+        Quad(vertices, bounds.xMin, bounds.yMin, bounds.xMax, bounds.yMin + 1f, MenuPalette.Border);
+        Quad(vertices, bounds.xMin, bounds.yMax - 1f, bounds.xMax, bounds.yMax, MenuPalette.Border);
         int index = 0;
         Vector2 previous = default;
         for (int i = timingStart; i < timingEnd; i++) {
             var attempt = history[i];
             if (!attempt.TryGetMeasurement(metric, out var measured)) continue;
-            float x = bounds.xMin + 8f + (bounds.width - 16f) * (timingPoints == 1 ? 0.5f : (float)index / (timingPoints - 1));
+            float x = bounds.xMin + 8f + (bounds.width - 16f)
+                * (DisplayedMeasurements == 1 ? 1f : (float)index / (DisplayedMeasurements - 1));
             float y = middle + (float)measured.OffsetMs * scale;
             var point = new Vector2(x, y);
-            if (index > 0) Line(vertices, previous, point, new Color(0.43f, 0.51f, 0.50f));
+            if (index > 0) Line(vertices, previous, point, MenuPalette.Muted);
             Quad(vertices, x - 4, y - 4, x + 4, y + 4, OutcomeColor(attempt.Verdict));
             previous = point;
             index++;
@@ -497,19 +659,20 @@ internal sealed class PerformancePlot : MaskableGraphic {
 
     private void DrawOutcomes(VertexHelper vertices, Rect bounds) {
         int count = Math.Min(40, history!.Count);
-        float width = bounds.width / 40f;
+        float width = bounds.width / count;
+        float gap = Mathf.Min(4f, width * 0.2f);
         for (int i = 0; i < count; i++) {
             float left = bounds.xMin + width * i;
-            Quad(vertices, left, bounds.yMin + 2, left + width - 3, bounds.yMax - 2,
+            Quad(vertices, left + gap / 2f, bounds.yMin + 2, left + width - gap / 2f, bounds.yMax - 2,
                 OutcomeColor(history[history.Count - count + i].Verdict));
         }
     }
 
-    private static Color OutcomeColor(CoachVerdict verdict) => verdict switch {
-        CoachVerdict.Good => new(0.53f, 0.75f, 0.61f),
-        CoachVerdict.Almost => new(0.88f, 0.70f, 0.40f),
-        CoachVerdict.Missed => new(0.84f, 0.46f, 0.43f),
-        _ => new(0.57f, 0.70f, 0.79f),
+    internal static Color OutcomeColor(CoachVerdict verdict) => verdict switch {
+        CoachVerdict.Good => MenuPalette.Good,
+        CoachVerdict.Almost => MenuPalette.Almost,
+        CoachVerdict.Missed => MenuPalette.Missed,
+        _ => MenuPalette.Observed,
     };
 
     private static void Quad(VertexHelper vertices, float left, float bottom, float right, float top, Color color) {
