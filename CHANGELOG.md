@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.2
+
+- Keep the last attack opening when a slash consumes it in the same frame. Show dash to swing time separately from input delay.
+- Show ability unlock artwork from the game. Align technique names, bound inputs, action buttons and coaching switches. Place larger cursors on both sides of the selection.
+- Show the last attempt under each technique and in Performance. Use a short cue beside Hornet and a detailed card in the corner. Preview both in Feedback.
+- Match the installer dependency to AssetHelper 1.3.2.
+
 ## 0.11.1
 
 - Use the game's menu ornaments, font, cursor and slider handle when available.

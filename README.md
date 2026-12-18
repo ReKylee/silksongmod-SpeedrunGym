@@ -6,11 +6,11 @@ This fork extends [Jakob Hellermann's SpeedrunGym](https://github.com/jakobhelle
 
 ## Installation
 
-Install [BepInEx for Silksong](https://thunderstore.io/c/hollow-knight-silksong/p/BepInEx/BepInExPack_Silksong/) and [AssetHelper](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/), then place `SpeedrunGym.dll` in a folder under `BepInEx/plugins`.
+Install [BepInEx for Silksong](https://thunderstore.io/c/hollow-knight-silksong/p/BepInEx/BepInExPack_Silksong/) and [AssetHelper 1.3.2](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/), then place `SpeedrunGym.dll` in a folder under `BepInEx/plugins`.
 
 Keep one copy of `SpeedrunGym.dll` installed. The fork uses the original plugin ID, so replace the previous DLL when upgrading.
 
-The journal uses Silksong's menu decorations, input symbols and inventory icons when available. Controls and fallback artwork are included in the DLL. See [artwork credits](https://github.com/ReKylee/silksongmod-SpeedrunGym/blob/main/Assets/UI/NOTICES.txt) for sources and licenses.
+The journal uses Silksong's menu decorations, bound inputs and ability unlock illustrations. Tool drills use their corresponding tool artwork. Controls and fallback artwork are included in the DLL. See [artwork credits](https://github.com/ReKylee/silksongmod-SpeedrunGym/blob/main/Assets/UI/NOTICES.txt) for sources and licenses.
 
 Press **F8** or choose **Speedrun Gym** in the upper left while paused. Change or clear the binding in **Shortcuts**. Upgrading replaces the old Left Ctrl + G binding with F8. Other custom bindings stay intact.
 
@@ -22,7 +22,7 @@ Pogo dash coaching starts enabled. Other drills are opt-in so ordinary movement 
 
 | Tab | Controls |
 | --- | --- |
-| Movement | Select a movement technique, read its inputs and target, enable coaching and adjust its timing margin |
+| Movement | Select a movement technique, review its inputs and last result, enable coaching and adjust its timing margin |
 | Combat | Select individual needle, spear and Circlet drills |
 | Input timing | Practice releases, represses, sprint height and Silkspear direction |
 | Practice tools | Set up training dummies, height guides, encounter timing and enemy tint |
@@ -34,9 +34,11 @@ Check a technique in the **Coach** column to track it. Select its name to see th
 
 Read each variation left to right. A plus means simultaneous inputs. Each step shows the current binding and action. **Guide** opens the source and **Watch** opens the demonstration in a browser when available. **Copy link** copies the guide address.
 
-Timed drills show their margin directly below the target. **Default** restores that drill's original allowance.
+Timed drills have a margin slider above the reference links. **Default** restores that drill's original allowance.
 
-Feedback beside Hornet shows one compact card with the technique, verdict and a short result or correction. Full feedback remains in the corner view and Performance. Further attempts replace the current card.
+Open **Feedback** to preview both layouts. Beside Hornet, each attempt replaces the previous verdict and short cue. Corner cards show the technique, advice and optional timing. Select the technique or open **Performance** to review the full result.
+
+In **Combat**, enable **Nail dash resets**. **Dash to swing** measures the time from the dash or reset event to the next attack. **Follow-up input** measures how late the attack was relative to the first observed opening. If the swing bypasses the normal attack check, the coach still shows the elapsed time. Only the input delay uses your practice margin.
 
 Choose a drill, repeat it against the same obstacle or dummy, and use the correction before adjusting your timing. Circlet variants have separate entries in **Combat** and require Sawtooth Circlet to be equipped. Technique toggles are independent; enable the drills you want to practice.
 
