@@ -43,10 +43,7 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
     private RectTransform marginRow = null!;
     private Slider marginSlider = null!;
     private Text marginValue = null!;
-    private RectTransform nextSection = null!;
-    private Text latestVerdict = null!;
-    private Text guidance = null!;
-    private Text detail = null!;
+    private ResultCard lastResult = null!;
     private TechniqueDefinition selected = null!;
     private bool refreshing;
     private bool layingOut;
@@ -67,7 +64,7 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         view.BuildSelectors(register);
         view.BuildRecentResults();
         view.BuildTiming(register);
-        view.BuildNextAttempt();
+        view.lastResult = new ResultCard(Rect("Last attempt", view.contentRect), font, art);
         CoachFeedback.Enabled.SettingChanged += view.OnSettingsChanged;
         view.listening = true;
         view.Refresh();
@@ -167,15 +164,6 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         marginSlider.onValueChanged.AddListener(value => {
             if (!refreshing) selected.MarginMs.Value = value;
         });
-    }
-
-    private void BuildNextAttempt() {
-        nextSection = Rect("Next attempt", contentRect);
-        Divider(nextSection);
-        Heading(nextSection, "Last attempt", 20f);
-        latestVerdict = Label(nextSection, "Latest result", "", 18, MenuPalette.Text, 0, 58, 1, 26);
-        guidance = Label(nextSection, "Guidance", "", 21, MenuPalette.Text);
-        detail = Label(nextSection, "Attempt detail", "", 18, MenuPalette.Muted);
     }
 
     private void OnEnable() { if (techniqueChoice) Refresh(); }
@@ -315,15 +303,6 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
             }
             marginSlider.SetValueWithoutNotify(margin);
             marginValue.text = "+/- " + margin.ToString("0.#", CultureInfo.InvariantCulture) + " ms";
-
-            nextSection.gameObject.SetActive(hasAttempts);
-            if (hasAttempts) {
-                var last = history[history.Count - 1];
-                latestVerdict.text = "Latest result: " + OutcomeName(last.Verdict);
-                latestVerdict.color = PerformancePlot.OutcomeColor(last.Verdict);
-                guidance.text = last.Message;
-                detail.text = last.Detail ?? "";
-            }
         } finally {
             refreshing = false;
         }
@@ -336,14 +315,14 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
     }
 
     private void OnRectTransformDimensionsChange() {
-        if (!contentRect || !guidance) return;
+        if (!contentRect || lastResult == null) return;
         float width = contentRect.rect.width;
         if (width <= 0f || Mathf.Approximately(width, lastContentWidth)) return;
         LayoutContent();
     }
 
     private void LayoutContent() {
-        if (layingOut || selected == null || !guidance || contentRect.rect.width <= 0f) return;
+        if (layingOut || selected == null || lastResult == null || contentRect.rect.width <= 0f) return;
         layingOut = true;
         try {
             float width = contentRect.rect.width;
@@ -357,15 +336,10 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
             float top = 28f + selectorsHeight + 14f;
             top += PlaceBody(target, top, width) + 26f;
 
-            if (nextSection.gameObject.activeSelf) {
-                top += 4f;
-                float nextHeight = 94f;
-                nextHeight += PlaceBody(guidance, nextHeight, width) + 10f;
-                bool hasDetail = !string.IsNullOrWhiteSpace(detail.text);
-                detail.gameObject.SetActive(hasDetail);
-                if (hasDetail) nextHeight += PlaceBody(detail, nextHeight, width);
-                Place(nextSection, 0, top, 1, nextHeight);
-                top += nextHeight + 24;
+            float resultHeight = lastResult.ShowLatest(width, selected.History);
+            if (resultHeight > 0) {
+                Place(lastResult.Rect, 0, top, 1, resultHeight);
+                top += resultHeight + 24;
             }
             float recentHeight = LayoutRecent(width);
             Place(recentSection, 0, top, 1, recentHeight);
@@ -487,13 +461,6 @@ internal sealed class PerformanceView : MonoBehaviour, IDisposable {
         TechniqueCategory.Movement => "Movement",
         TechniqueCategory.Combat => "Combat",
         _ => "Input timing",
-    };
-
-    private static string OutcomeName(CoachVerdict verdict) => verdict switch {
-        CoachVerdict.Good => "Good",
-        CoachVerdict.Almost => "Almost",
-        CoachVerdict.Missed => "Missed",
-        _ => "Observed",
     };
 
     private Button Button(RectTransform parent, string title, Action<Selectable, RectTransform> register) {
@@ -659,7 +626,7 @@ internal sealed class PerformancePlot : MaskableGraphic {
             float y = zero + (float)measured.OffsetMs * scale;
             var point = new Vector2(x, y);
             if (index > 0) Line(vertices, previous, point, MenuPalette.Muted);
-            Quad(vertices, x - 4, y - 4, x + 4, y + 4, OutcomeColor(attempt.Verdict));
+            Quad(vertices, x - 4, y - 4, x + 4, y + 4, MenuPalette.Outcome(attempt.Verdict));
             previous = point;
             index++;
         }
@@ -672,16 +639,9 @@ internal sealed class PerformancePlot : MaskableGraphic {
         for (int i = 0; i < count; i++) {
             float left = bounds.xMin + width * i;
             Quad(vertices, left + gap / 2f, bounds.yMin + 2, left + width - gap / 2f, bounds.yMax - 2,
-                OutcomeColor(history[history.Count - count + i].Verdict));
+                MenuPalette.Outcome(history[history.Count - count + i].Verdict));
         }
     }
-
-    internal static Color OutcomeColor(CoachVerdict verdict) => verdict switch {
-        CoachVerdict.Good => MenuPalette.Good,
-        CoachVerdict.Almost => MenuPalette.Almost,
-        CoachVerdict.Missed => MenuPalette.Missed,
-        _ => MenuPalette.Observed,
-    };
 
     private static void Quad(VertexHelper vertices, float left, float bottom, float right, float top, Color color) {
         int index = vertices.currentVertCount;

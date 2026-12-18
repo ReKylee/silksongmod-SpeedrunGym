@@ -13,8 +13,6 @@ internal enum ToastPlacement {
 // The plugin owns this canvas and calls Update from LateUpdate.
 internal sealed class WorldToastManager {
     private const int Capacity = 3;
-    private const int CompactMessageLimit = 68;
-    private const int DefaultFontSize = 18;
     private const float FadeFraction = 0.2f;
     private const float ScreenMargin = 28f;
     private const float StackGap = 8f;
@@ -33,15 +31,15 @@ internal sealed class WorldToastManager {
     private long sequence;
     private bool destroyed;
 
-    private WorldToastManager(Canvas canvas, RectTransform canvasRect, Sprite frame) {
+    private WorldToastManager(Canvas canvas, RectTransform canvasRect, JournalArt art) {
         this.canvas = canvas;
         this.canvasRect = canvasRect;
         var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         for (int i = 0; i < entries.Length; i++)
-            entries[i] = new ToastView(canvasRect, font, frame);
+            entries[i] = new ToastView(canvasRect, font, art);
     }
 
-    internal static WorldToastManager Create(Sprite frame) {
+    internal static WorldToastManager Create(JournalArt art) {
         if (instance != null) instance.Destroy();
 
         var go = new GameObject("SpeedrunGymToastCanvas", typeof(RectTransform));
@@ -54,7 +52,7 @@ internal sealed class WorldToastManager {
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
         scaler.matchWidthOrHeight = 1f;
         Object.DontDestroyOnLoad(go);
-        return instance = new WorldToastManager(canvas, (RectTransform)go.transform, frame);
+        return instance = new WorldToastManager(canvas, (RectTransform)go.transform, art);
     }
 
     internal static void ClearAll() => instance?.ClearAllInner();
@@ -86,11 +84,8 @@ internal sealed class WorldToastManager {
 
         var hero = HeroController.UnsafeInstance;
         var entry = instance.Acquire(techniqueId);
-        bool compact = Placement == ToastPlacement.NearHero;
-        string message = compact ? compactMessage ?? correction : correction;
-        if (compact && message.Length > CompactMessageLimit) message = "";
-        entry.SetContent(techniqueName, VerdictLabel(verdict), message,
-            timingDetail, VerdictColor(verdict), compact);
+        entry.Rect.sizeDelta = entry.Card.ShowFeedback(Placement, techniqueName, verdict,
+            correction, timingDetail, compactMessage);
         instance.Activate(entry, hero ? hero!.transform : null);
     }
 
@@ -198,37 +193,8 @@ internal sealed class WorldToastManager {
         Mathf.Clamp(position.x, bounds.xMin + ScreenMargin + size.x / 2f, bounds.xMax - ScreenMargin - size.x / 2f),
         Mathf.Clamp(position.y, bounds.yMin + ScreenMargin + size.y / 2f, bounds.yMax - ScreenMargin - size.y / 2f));
 
-    private static string VerdictLabel(CoachVerdict verdict) => verdict switch {
-        CoachVerdict.Good => "Good",
-        CoachVerdict.Almost => "Almost",
-        CoachVerdict.Missed => "Missed",
-        CoachVerdict.Observed => "Observed",
-        CoachVerdict.Interrupted => "Interrupted",
-        _ => "Observed",
-    };
-
-    private static Color VerdictColor(CoachVerdict verdict) => verdict switch {
-        CoachVerdict.Good => MenuPalette.Good,
-        CoachVerdict.Almost => MenuPalette.Almost,
-        CoachVerdict.Missed => MenuPalette.Missed,
-        CoachVerdict.Interrupted => new(0.69f, 0.64f, 0.75f),
-        _ => MenuPalette.Observed,
-    };
-
     private sealed class ToastView {
-        private const float CornerWidth = 400f;
-        private const float CompactWidth = 320f;
-        private const float VerdictWidth = 90f;
-        private readonly Image backdrop;
-        private readonly Text title;
-        private readonly Text verdict;
-        private readonly Text correction;
-        private readonly Text detail;
-        private readonly RectTransform titleRect;
-        private readonly RectTransform verdictRect;
-        private readonly RectTransform correctionRect;
-        private readonly RectTransform detailRect;
-
+        internal readonly ResultCard Card;
         internal readonly GameObject GameObject;
         internal readonly RectTransform Rect;
         internal readonly CanvasGroup Opacity;
@@ -238,7 +204,7 @@ internal sealed class WorldToastManager {
         internal float StartedAt;
         internal Transform? Anchor;
 
-        internal ToastView(RectTransform parent, Font font, Sprite frame) {
+        internal ToastView(RectTransform parent, Font font, JournalArt art) {
             GameObject = new GameObject("PracticeToast", typeof(RectTransform));
             Rect = (RectTransform)GameObject.transform;
             Rect.SetParent(parent, false);
@@ -247,83 +213,8 @@ internal sealed class WorldToastManager {
             Opacity.interactable = false;
             Opacity.blocksRaycasts = false;
 
-            backdrop = JournalArt.Frame(GameObject.AddComponent<Image>(), frame);
-            backdrop.raycastTarget = false;
-
-            title = CreateText("Technique", font, 18, MenuPalette.Text, out titleRect);
-            title.fontStyle = FontStyle.Bold;
-            verdict = CreateText("Verdict", font, 17, Color.white, out verdictRect);
-            verdict.fontStyle = FontStyle.Bold;
-            verdict.alignment = TextAnchor.UpperRight;
-            correction = CreateText("Correction", font, DefaultFontSize, MenuPalette.Text, out correctionRect);
-            detail = CreateText("Timing", font, 16, MenuPalette.Muted, out detailRect);
+            Card = new ResultCard(Rect, font, art);
             GameObject.SetActive(false);
-        }
-
-        private Text CreateText(string name, Font font, int fontSize, Color color, out RectTransform rect) {
-            var go = new GameObject(name, typeof(RectTransform));
-            rect = (RectTransform)go.transform;
-            rect.SetParent(Rect, false);
-            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.up;
-            var text = go.AddComponent<Text>();
-            text.font = font;
-            text.fontSize = fontSize;
-            text.color = color;
-            text.alignment = TextAnchor.UpperLeft;
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Truncate;
-            text.supportRichText = false;
-            text.raycastTarget = false;
-            return text;
-        }
-
-        internal void SetContent(string technique, string verdictText, string message, string? timing, Color color, bool compact) {
-            title.text = technique;
-            verdict.text = verdictText;
-            correction.text = message;
-            detail.text = timing ?? "";
-            verdict.color = color;
-            var tint = Color.Lerp(Color.white, color, .65f);
-            tint.a = .94f;
-            backdrop.color = tint;
-
-            float width = compact ? CompactWidth : CornerWidth;
-            float padding = compact ? 10f : 14f;
-            float contentWidth = width - padding * 2f;
-            float top = padding;
-            bool hasTitle = !string.IsNullOrEmpty(technique);
-            bool hasVerdict = !string.IsNullOrEmpty(verdictText);
-            bool hasMessage = !string.IsNullOrWhiteSpace(message);
-            title.enabled = hasTitle;
-            verdict.enabled = hasVerdict;
-            correction.enabled = hasMessage;
-            if (hasTitle || hasVerdict) {
-                float titleWidth = hasVerdict ? contentWidth - VerdictWidth - StackGap : contentWidth;
-                float titleHeight = SetTextRect(title, titleRect, padding, top, titleWidth, 2);
-                float verdictHeight = SetTextRect(verdict, verdictRect, width - padding - VerdictWidth, top + 1f, VerdictWidth, 1);
-                top += Mathf.Max(titleHeight, verdictHeight);
-                if (hasMessage) top += compact ? 4f : StackGap;
-            }
-
-            if (hasMessage) top += SetTextRect(correction, correctionRect, padding, top, contentWidth);
-            bool hasDetail = !compact && !string.IsNullOrWhiteSpace(timing);
-            detail.enabled = hasDetail;
-            if (hasDetail) {
-                top += StackGap;
-                top += SetTextRect(detail, detailRect, padding, top, contentWidth);
-            }
-            Rect.sizeDelta = new Vector2(width, top + padding);
-        }
-
-        private static float SetTextRect(Text text, RectTransform rect, float left, float top, float width, int maxLines = 0) {
-            rect.anchoredPosition = new Vector2(left, -top);
-            rect.sizeDelta = new Vector2(width, 200f);
-            float lineHeight = text.fontSize * 1.35f;
-            float height = Mathf.Max(text.preferredHeight, lineHeight);
-            if (maxLines > 0) height = Mathf.Min(height, lineHeight * maxLines);
-            height = Mathf.Ceil(height);
-            rect.sizeDelta = new Vector2(width, height);
-            return height;
         }
 
         internal void Hide() {

@@ -75,7 +75,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         ApplyToastSettings();
         Config.SettingChanged += OnSettingChanged;
 
-        worldToasts = WorldToastManager.Create(journalArt.Readout);
+        worldToasts = WorldToastManager.Create(journalArt);
         preHeroUpdate = gameObject.AddComponent<PreHeroUpdate>();
         SceneManager.sceneLoaded += OnSceneLoaded;
 

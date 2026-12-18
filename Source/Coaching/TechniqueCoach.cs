@@ -179,16 +179,17 @@ internal static class TechniqueCoach {
             if (!pogo.Attacked && pogo.AttackRequested)
                 CoachFeedback.Report("pogo-dash", "Pogo dash", CoachVerdict.Missed,
                     pogo.DashHeldAtAttack ? "Release Sprint before the down attack."
-                        : "Press Down and Attack sooner.");
+                        : "Press Down and Attack sooner.",
+                    compactMessage: pogo.DashHeldAtAttack ? "Release Sprint" : "Attack sooner");
             else if (pogo.Attacked && pogo.DashRequested)
                 CoachFeedback.Report("pogo-dash", "Pogo dash", CoachVerdict.Missed,
-                    "Repress Sprint as the pogo finishes.");
+                    "Repress Sprint as the pogo finishes.", compactMessage: "Repress Sprint");
             pogo = default;
         }
         if (jumpDash.Active && (landed || (now - jumpDash.JumpedAt).Milliseconds > AttemptTimeoutMs)) {
             if (jumpDash.Requested)
                 CoachFeedback.Report("jump-dash", "Jump dash", CoachVerdict.Missed,
-                    "Press Jump and Dash together.");
+                    "Press Jump and Dash together.", compactMessage: "Jump + Dash");
             jumpDash = default;
         }
         if (needle.Active && (now - needle.StartedAt).Milliseconds > AttemptTimeoutMs) {
@@ -203,7 +204,8 @@ internal static class TechniqueCoach {
                     "Buffer Jump before leaving the ledge.",
                     late is { } measured ? $"Jump {CoachFeedback.FormatInterval(measured)} after the window closed"
                         : "No ground-jump opportunity was observed",
-                    late is { } offset ? new CoachMeasurement(CoachMetric.Coyote, offset.Milliseconds) : null);
+                    late is { } offset ? new CoachMeasurement(CoachMetric.Coyote, offset.Milliseconds) : null,
+                    compactMessage: "Buffer Jump");
             }
             coyote.ClearPress();
         }
@@ -337,7 +339,7 @@ internal static class TechniqueCoach {
     private static void StartNeedleDash(HeroController hero, CoachTime now, bool airborne, float cooldown) {
         wasDashing = true;
         if (needle.BeginDash(now, AttemptTimeoutMs, airborne, cooldown, hero.CanAttack(), hero.attackQueuing))
-            NeedleTrace = "Swing   /   Dash   /   Waiting for a second swing";
+            NeedleTrace = "Dash registered. Waiting for the next swing.";
     }
 
     internal static void OnDash(HeroController hero, bool startedAirborne, float cooldownBeforeDash) {
@@ -358,7 +360,7 @@ internal static class TechniqueCoach {
         if (needle.Active && (now - needle.StartedAt).Milliseconds <= AttemptTimeoutMs) {
             ReportNeedleAttempt(now);
         } else {
-            NeedleTrace = "Swing   /   Waiting for a dash";
+            NeedleTrace = "Swing registered. Waiting for a dash.";
         }
         needle.ObserveAttack(now);
         wasSlashing = true;
@@ -440,17 +442,18 @@ internal static class TechniqueCoach {
     private static void ReportNeedleAttempt(CoachTime? swing) {
         const string id = "needle-reset";
         const string name = "Needle dash reset";
+        NeedleTrace = "";
         if (!needle.WaitingForAttack) {
-            NeedleTrace = "Dash input only";
             CoachFeedback.Report(id, name, CoachVerdict.Missed,
                 needle.RequestedOnGround ? "Jump before pressing Dash."
                     : needle.AirDashWasSpent ? "Land to refresh the air dash."
-                    : "Press Dash after the needle swing starts.");
+                    : "Press Dash after the needle swing starts.",
+                compactMessage: needle.RequestedOnGround ? "Jump first"
+                    : needle.AirDashWasSpent ? "Land first" : "Swing first");
             return;
         }
 
         if (swing is not { } executed || needle.DashToSwing(executed) is not { } interval) {
-            NeedleTrace = "Swing and dash registered";
             bool grounded = needle.DashObserved && !needle.DashWasAirborne && !needle.ResetConfirmed;
             CoachFeedback.Report(id, name, needle.AttackRequested ? CoachVerdict.Missed : CoachVerdict.Almost,
                 grounded ? "Jump before dashing." : needle.AttackRequested ? "Repress Attack after the dash." : "Attack again after the dash.",
@@ -463,11 +466,11 @@ internal static class TechniqueCoach {
         string timing = $"Dash to swing  {CoachFeedback.FormatInterval(interval)}";
         bool beatRecovery = needle.BeatRecovery(executed);
         bool confirmed = needle.ResetConfirmed || beatRecovery;
-        NeedleTrace = confirmed ? "Reset confirmed" : "Both swings registered";
+        string outcome = confirmed ? "Reset confirmed" : "Both swings registered";
         if (confirmed && needle.FollowUpDelay(executed) is { } delay) {
             var verdict = CoachFeedback.DelayVerdict(id, delay);
             bool good = verdict == CoachVerdict.Good;
-            CoachFeedback.Report(id, name, verdict, good ? NeedleTrace : "Attack sooner after the dash.",
+            CoachFeedback.Report(id, name, verdict, good ? outcome : "Attack sooner after the dash.",
                 CoachFeedback.FormatDelay("Attack", delay) + "\n" + timing,
                 new CoachMeasurement(CoachMetric.FollowUp, delay.Milliseconds),
                 good ? "Reset" : "Attack sooner", elapsed);
@@ -479,7 +482,7 @@ internal static class TechniqueCoach {
         if (needle.ResetConfirmed) timing += $"\nRecovery reduced by {needle.RecoveryRemovedMs:0} ms";
         bool lateDash = !confirmed && needle.RecoveryAlreadyEnded;
         CoachFeedback.Report(id, name, beatRecovery ? CoachVerdict.Good : lateDash ? CoachVerdict.Almost : CoachVerdict.Observed,
-            beatRecovery ? "Swung before recovery ended" : lateDash ? "Dash sooner after the first attack." : NeedleTrace,
+            beatRecovery ? "Swung before recovery ended" : lateDash ? "Dash sooner after the first attack." : outcome,
             timing, elapsed, confirmed ? "Reset" : lateDash ? "Dash sooner" : "Both swings");
     }
 
@@ -495,6 +498,8 @@ internal static class TechniqueCoach {
             CoachFeedback.Report("pogo-dash", "Pogo dash", verdict, correction,
                 $"{CoachFeedback.FormatDelay("Pogo", attack)}\n{CoachFeedback.FormatDelay("Dash", dash)}",
                 new CoachMeasurement(CoachMetric.Dash, dash.Milliseconds),
+                compactMessage: verdict == CoachVerdict.Good ? "Pogo dash"
+                    : dash.Milliseconds >= attack.Milliseconds ? "Dash sooner" : "Attack sooner",
                 secondaryMeasurement: new CoachMeasurement(CoachMetric.Attack, attack.Milliseconds));
         } else {
             CoachFeedback.Report("pogo-dash", "Pogo dash", CoachVerdict.Observed,

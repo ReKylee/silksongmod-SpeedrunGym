@@ -112,7 +112,7 @@ internal static class TechniqueCatalog {
     private static readonly TechniqueDefinition[] definitions = [
         Movement("neutral-pogo", "Neutral pogo",
             "{Jump} > {Down} + {Attack} > release {Move} > land > {Move} + {Jump}",
-            "Use a short jump. Land without horizontal input, then move and jump again.",
+            "Keep the jump low so the pogo ends as you land. Stay neutral until touchdown.",
             "Finish the pogo at landing, then move and jump as soon as control returns.", true, OneFrame, "neutral-pogos--pogo-nils--pogo-lag-canceling", "Pogos"),
         Movement("jump-dash", "Jump dash",
             "Sequential: {Jump} > {Dash} > land > repeat\nTogether: {Jump} + {Dash} > land > repeat",
@@ -170,7 +170,7 @@ internal static class TechniqueCatalog {
             "Finish the brew in the air. Room-transition savings are not measured.", false, TwoFrames, "flea-brew--trans-brews", "Tools"),
         Combat("needle-reset", "Needle dash reset",
             "Air: {Jump} > {Attack} > {Dash} > {Attack}\nLow jump: {Attack} > short {Jump} > {Dash} > {Attack} > repeat",
-            "Dash between needle attacks. Keep jumps low so landing refreshes the next dash.",
+            "Swing again before recovery ends. A low jump lets you land and regain your dash sooner.",
             "Swing again before the first recovery ends. Land to refresh the air dash.", true, TwoFrames, "nail-dash-resets"),
         Combat("pogo-dash-slash", "Pogo dash slash",
             "{Jump} > {Down} + {Attack} > {Dash} > turn {Move} + {Attack}",

@@ -1,3 +1,4 @@
+using SpeedrunGym.Coaching;
 using UnityEngine;
 
 namespace SpeedrunGym.Source.Menu;
@@ -14,4 +15,12 @@ internal static class MenuPalette {
     internal static readonly Color Almost = new(0.894f, 0.733f, 0.463f);
     internal static readonly Color Missed = new(0.898f, 0.545f, 0.518f);
     internal static readonly Color Observed = new(0.624f, 0.745f, 0.863f);
+
+    internal static Color Outcome(CoachVerdict verdict) => verdict switch {
+        CoachVerdict.Good => Good,
+        CoachVerdict.Almost => Almost,
+        CoachVerdict.Missed => Missed,
+        CoachVerdict.Interrupted => new(.69f, .64f, .75f),
+        _ => Observed,
+    };
 }

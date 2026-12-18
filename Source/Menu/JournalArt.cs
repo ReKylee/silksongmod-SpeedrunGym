@@ -1,22 +1,23 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using SpeedrunGym.Coaching;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace SpeedrunGym.Source.Menu;
 
-// Only the sprites cut from Journal.png belong to the plugin.
+// Native menu sprites are borrowed. The sheet and the cached atlas clones are released on shutdown.
 internal sealed class JournalArt : IDisposable {
     private readonly Texture2D texture = new(2, 2, TextureFormat.RGBA32, false);
     private readonly Sprite[] sheet = new Sprite[16];
 
     private readonly List<Image> handles = [];
-    private readonly List<Image> cursors = [];
+    private readonly List<(Image Image, float Height)> cursors = [];
     private Sprite? handle;
     private Sprite? cursor;
+
+    internal TechniqueIcons Techniques { get; } = new();
 
     internal Sprite Window => sheet[0];
     internal Sprite Panel => sheet[1];
@@ -71,10 +72,17 @@ internal sealed class JournalArt : IDisposable {
         handles.Add(image);
     }
 
-    internal void StyleCursor(Image image) {
+    internal void StyleCursor(Image image, float height) {
+        cursors.Add((image, height));
+        ApplyCursor(image, height);
+    }
+
+    private void ApplyCursor(Image image, float height) {
         image.preserveAspect = true;
         image.sprite = cursor ? cursor : Star;
-        cursors.Add(image);
+        // The game cursor has transparent margins. The fallback fills its whole cell.
+        float size = cursor ? height : height * .48f;
+        image.rectTransform.sizeDelta = new Vector2(size, size);
     }
 
     internal Font? RefreshMenu(Image crest) {
@@ -86,7 +94,7 @@ internal sealed class JournalArt : IDisposable {
         MenuSelectable? button = screen ? screen!.backButton : null;
         if (!button && screen) button = screen!.defaultHighlight as MenuSelectable;
         cursor = button ? Decoration(button!.leftCursor) : null;
-        foreach (var image in cursors) image.sprite = cursor ? cursor : Star;
+        foreach (var (image, height) in cursors) ApplyCursor(image, height);
 
         var slider = ui && ui.masterSlider ? ui.masterSlider.slider : null;
         handle = slider && slider!.handleRect ? Decoration(slider.handleRect) : null;
@@ -107,78 +115,9 @@ internal sealed class JournalArt : IDisposable {
     }
 
     public void Dispose() {
+        Techniques.Dispose();
         foreach (var sprite in sheet)
             if (sprite) Object.Destroy(sprite);
         if (texture) Object.Destroy(texture);
-    }
-}
-
-internal sealed class TechniqueIcons {
-    private InventoryPane? inventory;
-    private Sprite? sprint, wallJump, cloak, clawline, needle, silk;
-
-    internal Sprite Get(TechniqueDefinition technique, Sprite fallback) {
-        try {
-            var icon = Resolve(technique);
-            if (icon) return icon!;
-            if (inventory && inventory!.ListIcon) return inventory.ListIcon;
-        } catch (Exception exception) {
-            Log.Warning($"Could not read the inventory icon for {technique.Name}. {exception.Message}");
-        }
-        return fallback;
-    }
-
-    private Sprite? Resolve(TechniqueDefinition technique) {
-        var panes = InventoryPaneList._instance;
-        var pane = panes ? panes.GetPane(InventoryPaneList.PaneTypes.Inv) : null;
-        if (inventory != pane) ReadInventory(pane);
-
-        return technique.Id switch {
-            "walljump" => wallJump,
-            "spear-direction" => Tool("Silk Spear"),
-            "silk-capacity" or "dash-bind" => silk,
-            "sprint-height" or "lazyman-jump" or "stepjump" => sprint,
-            _ => technique.Group switch {
-                "Sawtooth Circlet" => Tool("Brolly Spike"),
-                "Silkspear" => Tool("Silk Spear"),
-                "Tools" => Tool("Flea Brew"),
-                "Clawline" => clawline,
-                "Pogos" or "Needle" => needle,
-                "Jumps" or "Jump inputs" => cloak,
-                _ => sprint,
-            },
-        };
-    }
-
-    private static Sprite? Tool(string name) {
-        if (!ToolItemManager.UnsafeInstance) return null;
-        var item = ToolItemManager.GetToolByName(name);
-        return item ? item.InventorySpriteBase : null;
-    }
-
-    private void ReadInventory(InventoryPane? pane) {
-        inventory = pane;
-        sprint = wallJump = cloak = clawline = needle = silk = null;
-        if (!pane) return;
-
-        // Inactive slots still have their sprites. Read only this pane, once per inventory.
-        const string ability = "Inv_0029_spell_core_outer_icons_0000_1_";
-        foreach (var renderer in pane!.GetComponentsInChildren<SpriteRenderer>(true)) {
-            var sprite = renderer.sprite;
-            if (!sprite) continue;
-            string name = sprite.name;
-            const string clone = "(Clone)";
-            if (name.EndsWith(clone, StringComparison.Ordinal)) name = name.Substring(0, name.Length - clone.Length);
-            switch (name) {
-                case ability + "sprint": sprint = sprite; break;
-                case ability + "harpoon_dash": clawline = sprite; break;
-                case ability + "wall_jump": wallJump = sprite; break;
-                case "Hornet_Inv_pane_icons_0003_needle_sharpened": needle = sprite; break;
-                case "silk_heart_inv_icon": silk = sprite; break;
-                case "I_spine_cloak":
-                case "I_spine_cloak_down":
-                case "I_crimson_cloak_down": cloak = sprite; break;
-            }
-        }
     }
 }
