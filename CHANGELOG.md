@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.10.1
+## 0.11.0
+
+- Switch coaching directly in the list. Each drill shows its bound inputs in order, with separate rows for variations and an inline timing margin.
+- Open the practice journal with F8 or from the upper left while paused. Clear the shortcut to use pause alone.
+- Review the last attempt above the graphs. Open guide clips from supported drills.
+- Track Nail dash resets across hit stop and show which actions registered.
+
 
 - Add an optional compact speedometer with current speed and a resettable session top speed.
 - Support horizontal and total speed with separate records and a choice of bottom corner.

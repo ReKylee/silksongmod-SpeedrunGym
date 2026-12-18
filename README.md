@@ -10,9 +10,9 @@ Install [BepInEx for Silksong](https://thunderstore.io/c/hollow-knight-silksong/
 
 Replace an existing SpeedrunGym DLL when upgrading. Keep only one copy installed: the fork retains the original plugin ID.
 
-Speedrun Gym includes its own menu. Press **Left Ctrl + G** or choose **Speedrun Gym** on the main menu or pause screen. Change the menu shortcut in the **Shortcuts** tab.
+Press **F8** or choose **Speedrun Gym** in the upper left while paused. Change or clear the binding in **Shortcuts**. Upgrading replaces the old Left Ctrl + G binding with F8. Other custom bindings stay intact.
 
-To summon a dummy, load a save, open **Practice tools** and choose **Spawn training dummy**. The menu closes and the dummy appears beside Hornet. **Remove training dummies** clears them. You can assign shortcuts for these actions in **Shortcuts**; both start unbound.
+To summon a dummy, load a save, open **Practice tools** and choose **Spawn dummy**. The menu closes and the dummy appears beside Hornet. **Remove all** clears them. You can assign shortcuts for these actions in **Shortcuts**; both start unbound.
 
 ## Practice setup
 
@@ -28,11 +28,11 @@ Pogo dash coaching starts enabled. Other drills are opt-in so ordinary movement 
 | Feedback | Choose visible verdicts, feedback placement, the speedometer and timing details |
 | Shortcuts | Rebind the menu, dummy and wait-skipping actions |
 
-The sidebar separates techniques, session tools and preferences. Technique lists are grouped by type and searchable by name, group or description. Select a technique to see its input sequence before its explanation. Inputs use the current keyboard or controller bindings, with native game glyphs when available. They refresh when the menu opens or another technique is selected. **Start practice** enables that drill and coaching, then closes the menu. **Review results** opens Performance for the same drill. The header button pauses or resumes all coaching without changing selected drills.
+Check a technique in the **Coach** column to track it. Select its name to see the inputs. The header pauses all coaching while keeping your selections. Open **Performance** from a drill to review its latest attempt and history.
 
-Each technique has **Open reference** and **Copy link** actions. Browser requests run without blocking gameplay and display a status. Community references open the live guide at the relevant section.
+Read each variation left to right. A plus means simultaneous inputs. Each step shows the current binding and action. **Guide** opens the source and **Watch** opens the demonstration in a browser when available. **Copy link** copies the guide address.
 
-Expand **Timing settings** to adjust a drill's practice margin or restore its default. Settings choices show a dropdown list; tint channels and bulk technique selection stay collapsed until needed.
+Timed drills show their margin directly below the target. **Default** restores that drill's original allowance.
 
 Feedback beside Hornet shows one compact card with the technique, verdict and a short result or correction. Full feedback remains in the corner view and Performance. Further attempts replace the current card.
 
@@ -96,7 +96,7 @@ References account for the gap between physics samples. Changing the crest, rele
 | Down-dash glides | Requires a confirmed pogo hit followed by an actual downward dash. Reports the sequence; glide distance and speed are not graded. |
 | Clawline chains | Coaches Clawline into dash and Clawline into down dash and needle attack. Distinguishes confirmed hit protection. |
 | Brew movement | Recognizes Flea Brew completed in the air. Room-transition time savings are not measured. |
-| Needle dash resets | Starts from a measured cooldown reset, including resets without a separate dash notification. Supports airborne and short-jump loops, using current attack availability for the follow-up. |
+| Nail dash resets | Tracks both air and short jump chains. The drill shows the latest sequence and distinguishes a shorter timer from a swing before expected recovery. |
 | Pogo dash follow-ups | Checks whether the dash began during confirmed pogo protection and coaches a turnaround needle after the dash. |
 | Dash attack dashing | Measures the next executed dash after a dash attack. |
 | Spear cancels | Observes landing, turnaround, pogo and dash-attack spear sequences. Confirms shortened wall returns and whether the spear damaged a target. |

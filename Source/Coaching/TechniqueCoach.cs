@@ -342,7 +342,7 @@ internal static class TechniqueCoach {
     }
 
     internal static void OnDash(HeroController hero, bool startedAirborne, float cooldownBeforeDash) {
-        if (!CanObserve(hero) || lastDashFrame == Time.frameCount) return;
+        if (!HasPlayableHero(hero) || lastDashFrame == Time.frameCount) return;
         var now = CoachTime.Now;
         lastDashFrame = now.Frame;
         if (pogo.Active && pogo.Attacked) CompletePogo(now, pendingPogoDashDelay);
@@ -366,7 +366,7 @@ internal static class TechniqueCoach {
     }
 
     internal static void OnAttack(HeroController hero, AttackDirection direction) {
-        if (!CanObserve(hero)) return;
+        if (!HasPlayableHero(hero)) return;
         var now = CoachTime.Now;
         if (lastSwingFrame == now.Frame) return;
         lastSwingFrame = now.Frame;
@@ -384,7 +384,7 @@ internal static class TechniqueCoach {
 
     internal static void OnNeedleSlash(NailAttackBase slash) {
         var hero = HeroController.UnsafeInstance;
-        if (!CanObserve(hero) || lastSwingFrame == Time.frameCount) return;
+        if (!HasPlayableHero(hero) || lastSwingFrame == Time.frameCount) return;
         if (slash == hero.normalSlash || slash == hero.alternateSlash || slash == hero.wallSlash)
             OnAttack(hero, AttackDirection.normal);
         else if (slash == hero.upSlash || slash == hero.altUpSlash)
@@ -394,7 +394,7 @@ internal static class TechniqueCoach {
     }
 
     internal static void OnCooldownReset(HeroController hero, float before, float after) {
-        if (!CanObserve(hero) || !NeedleDashResets.Value) return;
+        if (!HasPlayableHero(hero) || !NeedleDashResets.Value) return;
         needle.ObserveCooldownReset(CoachTime.Now, AttemptTimeoutMs, before, after);
     }
 

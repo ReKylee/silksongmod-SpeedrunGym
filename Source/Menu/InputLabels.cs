@@ -1,33 +1,10 @@
 using System;
-using System.Text;
 using InControl;
 using UnityEngine;
 
 namespace SpeedrunGym.Source.Menu;
 
 internal static class InputLabels {
-    internal static string FormatSequence(string template) {
-        var input = InputHandler.UnsafeInstance;
-        var text = new StringBuilder(template.Length + 80);
-        int start = 0;
-        while (start < template.Length) {
-            int open = template.IndexOf('{', start);
-            if (open < 0) { text.Append(template, start, template.Length - start); break; }
-            text.Append(template, start, open - start);
-            int close = template.IndexOf('}', open + 1);
-            if (close < 0) { text.Append(template, open, template.Length - open); break; }
-            string token = template.Substring(open + 1, close - open - 1);
-            if (token == "Move") {
-                text.Append("Move [").Append(Binding(input, "Left")).Append(" / ")
-                    .Append(Binding(input, "Right")).Append(']');
-            } else {
-                text.Append(ActionName(token)).Append(" [").Append(Binding(input, token)).Append(']');
-            }
-            start = close + 1;
-        }
-        return text.ToString();
-    }
-
     internal static bool TryGetGlyph(string token, out Sprite? sprite, out string symbol) {
         sprite = null;
         symbol = "";
@@ -42,7 +19,7 @@ internal static class InputLabels {
         return sprite || symbol.Length > 0;
     }
 
-    private static string Binding(InputHandler? input, string token) {
+    internal static string Binding(InputHandler? input, string token) {
         if (!input || input!.inputActions == null) return "not loaded";
         var action = Action(input.inputActions, token);
         if (action == null) return "unbound";

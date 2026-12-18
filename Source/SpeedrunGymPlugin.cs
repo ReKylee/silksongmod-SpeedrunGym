@@ -59,8 +59,11 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         speedometer = new SpeedometerOverlay(Config);
 
         menuShortcut = Config.Bind("Menu", "Open menu shortcut",
-            new KeyboardShortcut(KeyCode.G, KeyCode.LeftControl),
+            new KeyboardShortcut(KeyCode.F8),
             "Open or close the Speedrun Gym menu. Escape closes the menu or cancels shortcut recording.");
+
+        if (menuShortcut.Value.Equals(new KeyboardShortcut(KeyCode.G, KeyCode.LeftControl)))
+            menuShortcut.Value = new KeyboardShortcut(KeyCode.F8);
 
         toastDuration = Config.Bind("Feedback", "Display time in seconds", 3f,
             new ConfigDescription("How long each feedback card remains visible, including its fade.",
