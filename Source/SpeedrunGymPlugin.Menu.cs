@@ -2,6 +2,7 @@ using BepInEx.Configuration;
 using SpeedrunGym.Coaching;
 using SpeedrunGym.Source.Menu;
 using SpeedrunGym.Source.Moves;
+using SpeedrunGym.Source.Speedometer;
 using SpeedrunGym.Source.WorldToasts;
 
 namespace SpeedrunGym.Source;
@@ -80,6 +81,14 @@ public partial class SpeedrunGymPlugin {
         practiceMenu.AddToggle(cards, "Show observed sequences", "Show confirmed sequences without a timing grade.", CoachFeedback.ShowObserved);
         practiceMenu.AddNotice(cards, "Hidden cards still count in Performance.");
         practiceMenu.AddButton(cards, "Clear visible cards", WorldToastManager.ClearAll);
+
+        var speed = practiceMenu.AddGroup(tab, "Speedometer", "A compact readout of current and top speed.");
+        practiceMenu.AddToggle(speed, "Show speedometer", "Record speed while enabled. Top speed stays until reset.", speedometer.Enabled);
+        practiceMenu.AddChoice(speed, "Measurement", "Game units per second. Total includes jumps and falls.",
+            speedometer.Measurement, ["Horizontal", "Total"], [SpeedMeasurement.Horizontal, SpeedMeasurement.Total]);
+        practiceMenu.AddChoice(speed, "Position", "Keep the readout in a bottom corner.",
+            speedometer.Position, ["Bottom right", "Bottom left"], [SpeedometerPosition.BottomRight, SpeedometerPosition.BottomLeft]);
+        practiceMenu.AddButton(speed, "Reset top speed", speedometer.ResetTop);
 
         var timing = practiceMenu.AddGroup(tab, "Timing details", "Per-technique margins are in each drill's Timing settings.");
         practiceMenu.AddToggle(timing, "Show milliseconds", "Add timing to corner cards. Full results stay in Performance.", CoachFeedback.ShowTiming);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1
+
+- Add an optional compact speedometer with current speed and a resettable session top speed.
+- Support horizontal and total speed with separate records and a choice of bottom corner.
+- Hide the speed readout during menus and interrupted gameplay while retaining its records.
+
 ## 0.10.0
 
 - Recognize needle dash resets directly from native cooldown changes and retain follow-ups across landing.

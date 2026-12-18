@@ -25,7 +25,7 @@ Pogo dash coaching starts enabled. Other drills are opt-in so ordinary movement 
 | Input timing | Practice releases, represses, sprint height and Silkspear direction |
 | Practice tools | Set up training dummies, height guides, encounter timing and enemy tint |
 | Performance | Review recent outcomes, timing trends, the current margin and complete feedback |
-| Feedback | Choose visible verdicts, feedback placement, display duration and timing details |
+| Feedback | Choose visible verdicts, feedback placement, the speedometer and timing details |
 | Shortcuts | Rebind the menu, dummy and wait-skipping actions |
 
 The sidebar separates techniques, session tools and preferences. Technique lists are grouped by type and searchable by name, group or description. Select a technique to see its input sequence before its explanation. Inputs use the current keyboard or controller bindings, with native game glyphs when available. They refresh when the menu opens or another technique is selected. **Start practice** enables that drill and coaching, then closes the menu. **Review results** opens Performance for the same drill. The header button pauses or resumes all coaching without changing selected drills.
@@ -60,6 +60,16 @@ Performance keeps the latest 128 attempts per technique for the current session.
 Named Good, Almost, Missed and Observed counts describe the retained session history. The outcome strip shows the latest 40 attempts, labeled from earlier attempts to latest. The timing graph shows measured offsets from the target, with early inputs below the center and late inputs above it. The shaded band is the selected technique's current practice margin. Choose an input phase to avoid mixing jump timing with attack or direction timing.
 
 Changing the margin updates the timing comparison without rewriting the recorded verdicts. Unknown timing is excluded from the graph and timing score. A confirmed sequence without a reliable optimum remains an observation. Complete feedback for the latest attempt appears below the graphs.
+
+## Speedometer
+
+Open **Feedback**, find **Speedometer**, and enable **Show speedometer**. It starts off. The compact readout shows current speed and the highest observed speed in game units per second, with a choice of bottom corner.
+
+**Horizontal** measures left and right movement. **Total** also includes jumps and falls. Each measurement keeps its own top speed. **Reset top speed** clears both records so the next movement starts a new comparison.
+
+The readout hides during menus, pauses, transitions, cutscene movement and damage reactions. Records survive those interruptions and room changes for the current game session. Speed records only while the speedometer is enabled, independently of technique coaching.
+
+Sampling reads Hornet's native velocity on physics ticks and at the end of rendered frames. The display refreshes at most ten times per second; that display rate does not discard earlier peak samples.
 
 ## Jump height guide
 
