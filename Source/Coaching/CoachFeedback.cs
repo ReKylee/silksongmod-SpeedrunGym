@@ -40,7 +40,8 @@ internal static class CoachFeedback {
         if (verdict == CoachVerdict.Good && !ShowGood.Value
             || verdict == CoachVerdict.Observed && !ShowObserved.Value) return;
 
-        WorldToastManager.ShowCoach(techniqueId, technique.Name, verdict, correction,
+        string title = WorldToastManager.Placement == ToastPlacement.NearHero ? techniqueName : technique.Name;
+        WorldToastManager.ShowCoach(techniqueId, title, verdict, correction,
             ShowTiming.Value ? timingDetail : null, compactMessage);
     }
 

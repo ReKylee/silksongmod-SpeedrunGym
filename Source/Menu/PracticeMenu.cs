@@ -70,6 +70,7 @@ internal sealed partial class PracticeMenu : IDisposable {
         internal readonly Button Button;
         internal readonly Text Label;
         internal readonly GameObject SelectionMark;
+        internal readonly LayoutElement Size;
         internal TechniquePage? Techniques;
         internal float ScrollPosition = 1f;
 
@@ -78,6 +79,8 @@ internal sealed partial class PracticeMenu : IDisposable {
             Button = button;
             Label = label;
             SelectionMark = selectionMark;
+            Size = button.gameObject.AddComponent<LayoutElement>();
+            Size.flexibleWidth = 1;
         }
     }
 
@@ -129,7 +132,7 @@ internal sealed partial class PracticeMenu : IDisposable {
         closeButton = CreateIconButton(window, "Close menu", art.Close);
         var closeRect = (RectTransform)closeButton.transform;
         closeRect.anchorMin = closeRect.anchorMax = closeRect.pivot = Vector2.one;
-        closeRect.anchoredPosition = new Vector2(-28f, -29f);
+        closeRect.anchoredPosition = new Vector2(-34f, -39f);
         closeRect.sizeDelta = new Vector2(54f, 50f);
         closeButton.onClick.AddListener(Close);
         controls.Add(closeButton);
@@ -137,7 +140,7 @@ internal sealed partial class PracticeMenu : IDisposable {
         coachingButton = CreateButton(window, "", out coachingLabel);
         var coachingRect = (RectTransform)coachingButton.transform;
         coachingRect.anchorMin = coachingRect.anchorMax = coachingRect.pivot = Vector2.up;
-        coachingRect.anchoredPosition = new Vector2(28f, -29f);
+        coachingRect.anchoredPosition = new Vector2(34f, -39f);
         coachingRect.sizeDelta = new Vector2(214f, 50f);
         controls.Add(coachingButton);
 
@@ -241,6 +244,8 @@ internal sealed partial class PracticeMenu : IDisposable {
             overlay.SetActive(false);
             throw;
         }
+        FitTabs();
+        art.Techniques.Load(RefreshEmblem);
         Canvas.ForceUpdateCanvases();
         RefreshTechniqueInputs();
         for (int i = 0; i < opened.Count; i++) opened[i]();
@@ -276,15 +281,12 @@ internal sealed partial class PracticeMenu : IDisposable {
         layout.childForceExpandHeight = false;
         content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         var button = CreateMenuItem(navigation, title, out var label);
-        var size = button.gameObject.AddComponent<LayoutElement>();
-        size.preferredWidth = 0;
-        size.flexibleWidth = 1;
         headings.Add(label);
-        Stretch(label.rectTransform, 28, 0, 10);
-        label.resizeTextForBestFit = true;
-        label.resizeTextMinSize = 15;
-        label.resizeTextMaxSize = 22;
-        var selectionMark = CreateSelectionMark((RectTransform)button.transform);
+        label.horizontalOverflow = HorizontalWrapMode.Overflow;
+        label.resizeTextForBestFit = false;
+        label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(.5f, .5f);
+        label.rectTransform.anchoredPosition = Vector2.zero;
+        var selectionMark = CreateSelectionMark(label);
         var tab = new Tab(content, button, label, selectionMark);
         tabs.Add(tab);
         controls.Add(button);
@@ -338,12 +340,10 @@ internal sealed partial class PracticeMenu : IDisposable {
             selectedTab.ScrollPosition = scroll.verticalNormalizedPosition;
             selectedTab.Content.gameObject.SetActive(false);
             selectedTab.Button.colors = ButtonColors(MenuPalette.Muted);
-            selectedTab.Label.fontStyle = FontStyle.Normal;
             selectedTab.SelectionMark.SetActive(false);
         }
         selectedTab = tab;
         tab.Button.colors = ButtonColors(MenuPalette.Accent);
-        tab.Label.fontStyle = FontStyle.Bold;
         tab.SelectionMark.SetActive(true);
         tab.Content.gameObject.SetActive(true);
         RefreshTechniqueInputs();
@@ -424,6 +424,23 @@ internal sealed partial class PracticeMenu : IDisposable {
         }
     }
 
+    private void FitTabs() {
+        // Measure the live font once per open or resize. Short titles leave room for longer ones.
+        const int sideSpace = 28;
+        float available = window.sizeDelta.x - 56 - 5 * (tabs.Count - 1);
+        for (int size = 22; size >= 12; size--) {
+            float required = 0;
+            foreach (var tab in tabs) {
+                tab.Label.fontSize = size;
+                float width = Mathf.Ceil(tab.Label.preferredWidth);
+                tab.Label.rectTransform.sizeDelta = new Vector2(width, 54);
+                tab.Size.preferredWidth = width + 2 * sideSpace;
+                required += tab.Size.preferredWidth;
+            }
+            if (required <= available) break;
+        }
+    }
+
     private void Resize() {
         screenWidth = Screen.width;
         screenHeight = Screen.height;
@@ -434,6 +451,7 @@ internal sealed partial class PracticeMenu : IDisposable {
         float width = Mathf.Min(1520f, Mathf.Max(1f, available.x - 48f));
         float height = Mathf.Min(990f, Mathf.Max(1f, available.y - 64f));
         window.sizeDelta = new Vector2(width, height);
+        if (IsOpen) FitTabs();
         for (int i = 0; i < fittedBodies.Count; i++) fittedBodies[i].preferredHeight = height - 254f;
         for (int i = 0; i < tabs.Count; i++)
             if (tabs[i].Techniques is { } page) LayoutTechniquePanes(page);

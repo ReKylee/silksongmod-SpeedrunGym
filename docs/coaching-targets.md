@@ -26,6 +26,8 @@ Native availability handles crest differences, equipment, recovery and accepted 
 
 Needle resets follow both community sequences: Jump > Needle > Dash > Needle, and Needle > Short Jump > Dash > repeat. A measured native cooldown reduction starts the attempt even when a separate dash callback is unavailable. Landing does not discard the pending follow-up. The next executed needle attack completes that cycle and can begin another.
 
+**Dash to swing** measures game time from the dash or its native reset callback to the second swing. It includes the dash itself. **Follow-up input** measures lateness only when the game exposed an attack opportunity. A slash can consume that opportunity within one frame. The coach keeps that frame’s positive sample and never carries it across a closed window. Only input lateness uses the practice margin.
+
 ## Outcomes without a fixed timing target
 
 Coyote jumps require a native ground-jump launch after leaving a ledge. The useful launch position depends on the route; the coach confirms the airborne launch without treating every ledge as the same distance test.

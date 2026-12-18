@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using BepInEx.Configuration;
+using SpeedrunGym.Coaching;
+using SpeedrunGym.Source.WorldToasts;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -18,7 +20,12 @@ internal sealed partial class PracticeMenu {
         layout.childControlWidth = layout.childControlHeight = true;
         layout.childForceExpandWidth = true;
         layout.childForceExpandHeight = false;
-        CreateLabelGroup(group, title, description, 22);
+        var heading = CreateText("Heading", group, title, 24, MenuPalette.Accent);
+        heading.alignment = TextAnchor.MiddleCenter;
+        if (!string.IsNullOrWhiteSpace(description)) {
+            var hint = CreateText("Description", group, description, 18, MenuPalette.Muted);
+            hint.alignment = TextAnchor.MiddleCenter;
+        }
         return group;
     }
 
@@ -43,14 +50,38 @@ internal sealed partial class PracticeMenu {
     internal Text AddNotice(RectTransform parent, string text) =>
         CreateText("Notice", parent, text, 18, MenuPalette.Muted);
 
+    internal void AddCardPreview(RectTransform parent, ConfigEntry<ToastPlacement> position) {
+        var row = CreateActionRow(parent);
+        row.GetComponent<HorizontalLayoutGroup>().childForceExpandWidth = false;
+        var caption = CreateText("Preview label", row, "Preview", 17, MenuPalette.Muted);
+        caption.alignment = TextAnchor.MiddleRight;
+        var example = new ResultCard(CreateRect("Preview", row), font, art);
+        var size = example.Rect.gameObject.AddComponent<LayoutElement>();
+
+        void Refresh() {
+            string? detail = CoachFeedback.ShowTiming.Value
+                ? CoachFeedback.FormatDelay("Dash", new CoachInterval(3, 50)) : null;
+            var bounds = example.ShowFeedback(position.Value, TechniqueCatalog.Get("pogo-dash").Name,
+                CoachVerdict.Almost, "Repress Sprint sooner.", detail, "Dash sooner");
+            size.preferredWidth = bounds.x;
+            size.preferredHeight = bounds.y;
+        }
+        Bind(position, _ => Refresh());
+        Bind(CoachFeedback.ShowTiming, _ => Refresh());
+        Bind(CoachFeedback.ShowFrames, _ => Refresh());
+    }
+
     internal void AddToggle(RectTransform parent, string title, string description, ConfigEntry<bool> entry) {
         var row = CreateRow(parent, title, description, out var host);
         var toggleRect = CreateRect(title, host);
-        Stretch(toggleRect);
+        toggleRect.anchorMin = Vector2.right;
+        toggleRect.anchorMax = Vector2.one;
+        toggleRect.offsetMin = new Vector2(-108, 2);
+        toggleRect.offsetMax = new Vector2(0, -2);
         var background = JournalArt.Frame(AddImage(toggleRect, Color.white, true), art.Button);
         var indicator = Icon(toggleRect, "Enabled", art.Checked, 26, 22);
         var label = CreateText("Value", toggleRect, "", 20, MenuPalette.Text);
-        Stretch(label.rectTransform, 16f, 0f, 16f, 0f);
+        Stretch(label.rectTransform, 34f, 0f, 10f, 0f);
         label.alignment = TextAnchor.MiddleCenter;
         var toggle = toggleRect.gameObject.AddComponent<Toggle>();
         toggle.targetGraphic = background;
@@ -83,9 +114,10 @@ internal sealed partial class PracticeMenu {
                 var size = button.gameObject.AddComponent<LayoutElement>();
                 size.preferredHeight = 46;
                 size.preferredWidth = 0;
-                var mark = CreateSelectionMark((RectTransform)button.transform);
-                Stretch(label.rectTransform, 26, 0, 6);
-                label.resizeTextMinSize = 13;
+                Stretch(label.rectTransform, 20, 10, 20, 10);
+                label.resizeTextMinSize = 12;
+                label.resizeTextMaxSize = 17;
+                var mark = CreateSelectionMark(label, 34, 10);
                 RegisterControl(button, row);
                 button.onClick.AddListener(() => entry.Value = option);
                 Bind(entry, value => {
@@ -118,7 +150,7 @@ internal sealed partial class PracticeMenu {
 
     internal void AddSlider(RectTransform parent, string title, string description,
         ConfigEntry<float> entry, float min, float max, string unit) {
-        var row = CreateRow(parent, title, description, out var host, 64f);
+        var row = CreateRow(parent, title, description, out var host);
         float scale = max - min <= 20f ? 10f : 1f;
         var slider = CreateSlider(host, min * scale, max * scale, out var label);
         RegisterControl(slider, row);
@@ -178,7 +210,7 @@ internal sealed partial class PracticeMenu {
         string[] names = ["Red", "Green", "Blue", "Strength"];
         for (int channel = 0; channel < names.Length; channel++) {
             int currentChannel = channel;
-            var channelRow = CreateRow(parent, names[channel], "", out var sliderHost, 58f);
+            var channelRow = CreateRow(parent, names[channel], "", out var sliderHost);
             sliders[channel] = CreateSlider(sliderHost, 0f, 100f, out labels[channel]);
             RegisterControl(sliders[channel], channelRow);
             sliders[channel].onValueChanged.AddListener(value => {
@@ -200,11 +232,19 @@ internal sealed partial class PracticeMenu {
     internal Button AddButton(RectTransform parent, string title, Action action, bool closeOnClick = false,
         Sprite? icon = null) {
         var button = CreateButton(parent, title, out var label);
-        if (icon) {
-            Icon((RectTransform)button.transform, title, icon!, 24, 22);
-            Stretch(label.rectTransform, 38, 0, 12);
-        }
         var rect = (RectTransform)button.transform;
+        if (icon) {
+            var content = CreateActionRow(rect);
+            Stretch(content, 10, 0, 10);
+            var row = content.GetComponent<HorizontalLayoutGroup>();
+            row.childForceExpandWidth = false;
+            row.spacing = 8;
+            var image = Icon(content, title, icon!, 24);
+            var iconSize = image.gameObject.AddComponent<LayoutElement>();
+            iconSize.minWidth = iconSize.preferredWidth = iconSize.preferredHeight = 24;
+            label.rectTransform.SetParent(content, false);
+            label.gameObject.AddComponent<LayoutElement>().preferredHeight = 26;
+        }
         var size = button.gameObject.AddComponent<LayoutElement>();
         size.preferredHeight = 48;
         if (icon) size.preferredWidth = 168;
@@ -241,7 +281,7 @@ internal sealed partial class PracticeMenu {
         layout.childControlHeight = true;
         layout.childForceExpandWidth = false;
         layout.childForceExpandHeight = false;
-        var label = CreateLabelGroup(row, title, description, 20);
+        var label = CreateLabelGroup(row, title, description);
         var labelSize = label.gameObject.AddComponent<LayoutElement>();
         labelSize.minWidth = 80f;
         labelSize.flexibleWidth = 1f;
@@ -253,7 +293,7 @@ internal sealed partial class PracticeMenu {
         return row;
     }
 
-    private RectTransform CreateLabelGroup(RectTransform parent, string title, string description, int titleSize) {
+    private RectTransform CreateLabelGroup(RectTransform parent, string title, string description) {
         var group = CreateRect(title, parent);
         var layout = group.gameObject.AddComponent<VerticalLayoutGroup>();
         layout.spacing = 6f;
@@ -261,26 +301,20 @@ internal sealed partial class PracticeMenu {
         layout.childControlHeight = true;
         layout.childForceExpandWidth = true;
         layout.childForceExpandHeight = false;
-        var heading = CreateText("Label", group, title, titleSize, MenuPalette.Text);
-        if (titleSize > 20) heading.fontStyle = FontStyle.Bold;
+        CreateText("Label", group, title, 20, MenuPalette.Text);
         if (!string.IsNullOrWhiteSpace(description)) CreateText("Description", group, description, 18, MenuPalette.Muted);
         return group;
     }
 
     private Slider CreateSlider(RectTransform parent, float min, float max, out Text label) {
-        label = CreateText("Value", parent, "", 18, MenuPalette.Text);
-        label.alignment = TextAnchor.UpperRight;
-        label.rectTransform.anchorMin = Vector2.up;
+        label = CreateText("Value", parent, "", 18, MenuPalette.Accent);
+        label.alignment = TextAnchor.MiddleRight;
+        label.rectTransform.anchorMin = Vector2.right;
         label.rectTransform.anchorMax = Vector2.one;
-        label.rectTransform.pivot = Vector2.up;
-        label.rectTransform.offsetMin = new Vector2(0f, -28f);
+        label.rectTransform.offsetMin = new Vector2(-76, 0);
         label.rectTransform.offsetMax = Vector2.zero;
         var rect = CreateRect("Slider", parent);
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.right;
-        rect.pivot = Vector2.zero;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = new Vector2(0f, 28f);
+        Stretch(rect, 0, 4, 82, 4);
         AddImage(rect, Color.clear, true);
         var track = CreateRect("Track", rect);
         track.anchorMin = new Vector2(0f, 0.5f);
@@ -295,7 +329,7 @@ internal sealed partial class PracticeMenu {
         var handle = CreateRect("Handle", handleArea);
         handle.anchorMin = Vector2.zero;
         handle.anchorMax = Vector2.up;
-        handle.sizeDelta = new Vector2(26, 0);
+        handle.sizeDelta = new Vector2(30, 0);
         var handleImage = AddImage(handle, Color.white, true);
         art.StyleHandle(handleImage);
         var slider = rect.gameObject.AddComponent<Slider>();
@@ -406,9 +440,16 @@ internal sealed partial class PracticeMenu {
         rect.offsetMax = new Vector2(-right, -top);
     }
 
-    private GameObject CreateSelectionMark(RectTransform parent) {
-        var mark = Icon(parent, "Selected", art.Star, 22, 15);
-        art.StyleCursor(mark);
+    private GameObject CreateSelectionMark(Text label, float size = 50, float gap = 15) {
+        var mark = CreateRect("Selected", label.rectTransform);
+        Stretch(mark);
+        var left = Icon(mark, "Left cursor", art.Star, size, -gap);
+        var right = Icon(mark, "Right cursor", art.Star, size);
+        right.rectTransform.anchorMin = right.rectTransform.anchorMax = new Vector2(1, .5f);
+        right.rectTransform.anchoredPosition = new Vector2(gap, 0);
+        right.rectTransform.localScale = new Vector3(-1, 1, 1);
+        art.StyleCursor(left, size);
+        art.StyleCursor(right, size);
         mark.gameObject.SetActive(false);
         return mark.gameObject;
     }

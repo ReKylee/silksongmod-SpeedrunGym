@@ -114,7 +114,7 @@ internal static class PogoEndlagDetector {
         CoachFeedback.Report("neutral-pogo", "Neutral pogo", CoachVerdict.Missed, correction, detail,
             movementInputs.PressedAt is { } earlyPress
                 ? new CoachMeasurement(CoachMetric.Direction, -(now - earlyPress).Milliseconds) : null,
-            "Release movement before landing.");
+            "Release movement");
         Reset();
     }
 
@@ -169,7 +169,8 @@ internal static class PogoEndlagDetector {
             CoachFeedback.Report("neutral-pogo", "Neutral pogo", CoachVerdict.Almost,
                 !repressed ? "Repress movement after landing to keep moving."
                     : "Buffer Jump for the next pogo after landing.",
-                LandingDetail(), heightMeasurement, secondaryMeasurement: movementMeasurement,
+                LandingDetail(), heightMeasurement, !repressed ? "Move again" : "Buffer Jump",
+                secondaryMeasurement: movementMeasurement,
                 tertiaryMeasurement: jumpMeasurement);
         } else if (landingOffsetMs is { } heightOffset
             && !new CoachMeasurement(CoachMetric.HeightAlignment, heightOffset)
@@ -178,7 +179,7 @@ internal static class PogoEndlagDetector {
                 heightOffset < 0 ? "Start the pogo higher so it uses its full travel before landing."
                     : "Start the pogo lower so it finishes as Hornet lands.",
                 LandingDetail(), heightMeasurement,
-                heightOffset < 0 ? "Pogo started too low." : "Pogo finished before landing.",
+                heightOffset < 0 ? "Pogo higher" : "Pogo lower",
                 secondaryMeasurement: movementMeasurement, tertiaryMeasurement: jumpMeasurement);
         } else if (jumpDelay is { } jump && movementInputs.PressedAt is { } movement
             && movementInputs.AddedDelay is { } repress) {
@@ -192,12 +193,14 @@ internal static class PogoEndlagDetector {
                 : "Buffer Jump sooner after the landing cancel.";
             CoachFeedback.Report("neutral-pogo", "Neutral pogo", verdict, correction,
                 $"Movement {CoachFeedback.FormatInterval(landingGap)} after landing; {CoachFeedback.FormatDelay("movement", repress)}\n{CoachFeedback.FormatDelay("Jump", jump)}\n{LandingDetail()}",
-                heightMeasurement, verdict == CoachVerdict.Good ? "Pogo, landing and next jump aligned." : null,
+                heightMeasurement, verdict == CoachVerdict.Good ? "Pogo aligned"
+                    : verdict == CoachVerdict.Observed ? "Landed"
+                    : repress.Milliseconds > jump.Milliseconds ? "Move sooner" : "Jump sooner",
                 secondaryMeasurement: movementMeasurement, tertiaryMeasurement: jumpMeasurement);
         } else {
             CoachFeedback.Report("neutral-pogo", "Neutral pogo", CoachVerdict.Observed,
                 neededLandingCancel ? "Neutral landing, movement and jump registered." : "Pogo landing, movement and jump registered.",
-                "One of the first input opportunities was not observed", heightMeasurement,
+                "One of the first input opportunities was not observed", heightMeasurement, "Landed",
                 secondaryMeasurement: movementMeasurement, tertiaryMeasurement: jumpMeasurement);
         }
         Reset();

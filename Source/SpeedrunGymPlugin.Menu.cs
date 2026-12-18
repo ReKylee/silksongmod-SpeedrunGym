@@ -69,13 +69,14 @@ public partial class SpeedrunGymPlugin {
         var tab = practiceMenu.AddTab("Feedback");
         var (left, right) = practiceMenu.AddColumns(tab);
         var cards = practiceMenu.AddGroup(left, "Result cards");
-        practiceMenu.AddChoice(cards, "Position", "Use a glance beside Hornet or a full card in the corner.",
+        practiceMenu.AddChoice(cards, "Position", "",
             toastPlacement, ["Top right", "Beside Hornet"], [ToastPlacement.TopRight, ToastPlacement.NearHero]);
+        practiceMenu.AddCardPreview(cards, toastPlacement);
         var durationRange = (AcceptableValueRange<float>)toastDuration.Description.AcceptableValues;
-        practiceMenu.AddSlider(cards, "Display time", "How long each card stays visible.",
+        practiceMenu.AddSlider(cards, "Display time", "",
             toastDuration, durationRange.MinValue, durationRange.MaxValue, "s");
         practiceMenu.AddToggle(cards, "Show good attempts", "", CoachFeedback.ShowGood);
-        practiceMenu.AddToggle(cards, "Show observed sequences", "Show confirmed sequences without a timing grade.", CoachFeedback.ShowObserved);
+        practiceMenu.AddToggle(cards, "Show ungraded attempts", "", CoachFeedback.ShowObserved);
         practiceMenu.AddNotice(cards, "Hidden cards still count in Performance.");
 
         var speed = practiceMenu.AddGroup(right, "Speedometer", "A compact readout of current and top speed.");
@@ -87,8 +88,8 @@ public partial class SpeedrunGymPlugin {
         practiceMenu.AddButton(speed, "Reset top speed", speedometer.ResetTop);
 
         var timing = practiceMenu.AddGroup(left, "Timing details");
-        practiceMenu.AddToggle(timing, "Show milliseconds", "Add timing to corner cards. Full results stay in Performance.", CoachFeedback.ShowTiming);
-        practiceMenu.AddToggle(timing, "Show frame counts", "Add rendered frame counts alongside milliseconds.", CoachFeedback.ShowFrames);
+        practiceMenu.AddToggle(timing, "Show milliseconds", "Applies to corner cards.", CoachFeedback.ShowTiming);
+        practiceMenu.AddToggle(timing, "Show frame counts", "Use the game’s rendered frames.", CoachFeedback.ShowFrames);
 
         var selection = practiceMenu.AddGroup(right, "All techniques");
         var actions = practiceMenu.CreateActionRow(selection);
