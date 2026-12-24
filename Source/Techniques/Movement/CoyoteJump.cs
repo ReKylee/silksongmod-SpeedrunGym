@@ -7,6 +7,8 @@ namespace SpeedrunGym.Techniques.Movement;
 
 internal static class CoyoteJump {
     internal static void Define(PracticeSession session) {
+        var windowTime = new Metric("Time off ledge", MetricFormat.Duration);
+        var late = new Metric("Past ledge window");
         var input = session.Inputs;
         var ledge = session.Edges;
         var coyote = session.Movement("coyote-jump", "Coyote jump")
@@ -24,9 +26,9 @@ internal static class CoyoteJump {
             .Until(ledge.EdgeLost)
             .When(ledge.EdgeBuffered, Press(input.Jump, "buffer"))
             .When(ledge.EdgeJump, Note("leave the ledge"))
-            .Do(window => coyote.Report(Verdict.Good, "Coyote jump confirmed", new(Measure.Time(Metric.CoyoteWindow, window))));
+            .Do(window => coyote.Report(Verdict.Good, "Coyote jump confirmed", new(Measure.Time(windowTime, window))));
         coyote.On(ledge.EdgeMiss, miss => coyote.Report(Verdict.Missed,
             miss.Buffered ? "Start the dash farther from the edge." : "Press Jump sooner.",
-            new(Measure.Time(Metric.Coyote, miss.Late))));
+            new(Measure.Time(late, miss.Late))));
     }
 }

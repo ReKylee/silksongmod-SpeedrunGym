@@ -6,6 +6,9 @@ using static SpeedrunGym.Inputs.Prompt;
 namespace SpeedrunGym.Practice.Sequences;
 
 internal sealed class SpearPractice {
+    private static readonly Metric CastDelay = new("Cast");
+    private static readonly Metric CastDirection = new("Movement at cast", "Neutral", "Move held");
+
     internal const string GroupName = "Silkspear", Icon = "Silk Spear";
     private const string Interrupted = "Let the spear release before cancelling.";
 
@@ -46,8 +49,8 @@ internal sealed class SpearPractice {
         var throwStep = route.From(opening)
             .When(casts.CastStarted, aim).If(cast => Matches(cast) && cast.Clear == true)
             .Then(casts.CastStarted, Press(Session.Inputs.QuickCast)).If(Matches)
-            .Time(Metric.CastDelay, cast => cast.Delay, "Cast sooner.")
-            .Collect(cast => cast.Neutral.HasValue ? new Measure(Metric.CastDirection, low ? 0 : 1) : null);
+            .Time(CastDelay, cast => cast.Delay, "Cast sooner.")
+            .Collect(cast => cast.Neutral.HasValue ? new Measure(CastDirection, low ? 0 : 1) : null);
         route.On(casts.CastEnded, cast => {
             if (cast.Origin != origin) return;
             if (!route.Has(throwStep)) route.Cancel();

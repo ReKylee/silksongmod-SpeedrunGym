@@ -53,7 +53,7 @@ internal sealed class FeedbackStack {
             card.InCorner = placement != ToastPlacement.World || !card.Anchor.HasValue;
             if (card.InCorner) {
                 var detail = result is { } attempt
-                    ? Metrics.Format(attempt, settings.ShowTiming.Value, settings.ShowFrames.Value) : null;
+                    ? attempt.Measurements.Format(settings.ShowTiming.Value, settings.ShowFrames.Value) : null;
                 card.Corner.Show(grade, title, summary, detail);
             }
             if (result.HasValue) idle.Pop();

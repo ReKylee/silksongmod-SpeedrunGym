@@ -1,11 +1,13 @@
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Sequences.JumpSequences;
 
 namespace SpeedrunGym.Techniques.InputTiming;
 
 internal static class SprintJump {
     internal static void Define(PracticeSession session) {
+        var peakHeight = new Metric("Peak", MetricFormat.Units);
         var input = session.Inputs;
         var sprint = session.Sprints;
         var height = session.InputTiming("sprint-height", "Sprint jump height")
@@ -23,7 +25,7 @@ internal static class SprintJump {
                     : !peak.Low ? (Verdict.Good, "Full height")
                     : !peak.HeldThroughout ? (Verdict.Almost, "Hold Jump longer.")
                     : (Verdict.Observed, "Below full height");
-                height.Report(grade, cue, new(new Measure(Metric.HeightGain, peak.Extra), new Measure(Metric.Peak, peak.Height)));
+                height.Report(grade, cue, new(new Measure(HeightGain, peak.Extra), new Measure(peakHeight, peak.Height)));
             });
     }
 }

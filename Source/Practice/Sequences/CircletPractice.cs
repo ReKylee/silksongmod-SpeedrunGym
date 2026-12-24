@@ -5,6 +5,8 @@ using static SpeedrunGym.Inputs.Prompt;
 namespace SpeedrunGym.Practice.Sequences;
 
 internal sealed class CircletPractice {
+    private static readonly Metric DamageDealt = new("Damage", MetricFormat.Count);
+
     internal const string GroupName = "Sawtooth Circlet", Icon = "Brolly Spike";
     internal const Ability Cloak = Ability.Circlet | Ability.Cloak;
     internal const string OutOfRange = "Open the cloak closer to the target.";
@@ -40,7 +42,7 @@ internal sealed class CircletPractice {
             hit.Blocked ? "Target took no damage" : OutOfRange);
 
     internal void Score(Sequence route, CircletStrike hit, SkillMatch rank, Verdict verdict, string message) {
-        route.Measure(new Measure(Metric.Damage, hit.Damage));
+        route.Measure(new Measure(DamageDealt, hit.Damage));
         result.Offer(route, rank, verdict, message);
     }
 }

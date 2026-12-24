@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace SpeedrunGym.Practice;
 
@@ -39,11 +40,12 @@ internal sealed class MetricStats {
 }
 
 internal sealed class PerformanceSummary {
-    internal static readonly Metric[] AllMetrics = (Metric[])Enum.GetValues(typeof(Metric));
-    private readonly MetricStats[] series = Array.ConvertAll(AllMetrics, _ => new MetricStats());
+    private readonly Dictionary<Metric, MetricStats> series = [];
+    private readonly List<MetricStats> charts = [];
+    internal Dictionary<Metric, MetricStats>.KeyCollection Metrics => series.Keys;
     private readonly int[] totals = new int[Enum.GetValues(typeof(Verdict)).Length];
     private readonly double[] scratch = new double[AttemptHistory.Capacity];
-    internal MetricStats this[Metric metric] => series[(int)metric];
+    internal MetricStats this[Metric metric] => series[metric];
     internal int this[Verdict grade] => totals[(int)grade];
     internal MetricStats Timing { get; } = new();
     internal int Count { get; private set; }
@@ -54,9 +56,7 @@ internal sealed class PerformanceSummary {
         int offset = history.Count - Count;
         Array.Clear(totals, 0, totals.Length);
         Timing.Clear(null);
-        if (showCharts) {
-            foreach (var metric in AllMetrics) this[metric].Clear(timing.MarginFor(metric), timing.MinimumFor(metric));
-        }
+        series.Clear();
         for (int i = showCharts ? 0 : offset; i < history.Count; i++) {
             ref readonly var result = ref history[i];
             totals[(int)result.Verdict]++;
@@ -70,20 +70,26 @@ internal sealed class PerformanceSummary {
             return;
         }
         double range = 50;
-        foreach (var key in AllMetrics) {
-            var data = this[key];
-            if (data.Count == 0) continue;
+        foreach (var (key, data) in series) {
             data.Compute(scratch);
-            if (!Metrics.Timed(key)) continue;
+            if (!key.Timed) continue;
             range = Math.Max(range, Math.Max(data.MarginMs ?? 0, Math.Max(Math.Abs(data.Min), Math.Abs(data.Max))));
         }
         TimeScale = Math.Ceiling(range / 25) * 25;
     }
 
-    private void Add(int index, in Result result, in TimingRule timing) {
+    private void Add(int index, in Result result, TimingRule timing) {
         for (int i = 0; i < Measurements.Capacity; ++i) {
             if (result.Measurements[i] is not { } sample) continue;
-            this[sample.Metric].Include(index, sample.Value, timing.Within(sample));
+            var metric = sample.Metric;
+            if (!series.TryGetValue(metric, out var stats)) {
+                if (series.Count == charts.Count) charts.Add(new MetricStats());
+                stats = charts[series.Count];
+                var (minimum, margin) = timing.Bounds(metric);
+                stats.Clear(margin, minimum);
+                series.Add(metric, stats);
+            }
+            stats.Include(index, sample.Value, timing.Within(sample));
         }
     }
 }

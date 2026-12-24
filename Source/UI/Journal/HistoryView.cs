@@ -4,7 +4,6 @@ using UnityEngine.UI;
 using UnityEngine;
 using SpeedrunGym.Game;
 using SpeedrunGym.Gameplay;
-using SpeedrunGym.Movement;
 using SpeedrunGym.Practice;
 using static SpeedrunGym.UI.Widgets;
 
@@ -76,7 +75,7 @@ internal sealed class HistoryView {
         summary.Update(history, detail ? 40 : 20, technique.Timing, detail);
         outcomes.Outcomes(history, summary.Count);
         ref readonly var result = ref history[history.Count - 1];
-        latest.Show(result.Verdict, "Last attempt", result.Message, Metrics.Format(result, true, settings.ShowFrames.Value), width);
+        latest.Show(result.Verdict, "Last attempt", result.Message, result.Measurements.Format(true, settings.ShowFrames.Value), width);
         cardSize.preferredHeight = latest.Root.sizeDelta.y;
         if (!detail) {
             var timing = summary.Timing;
@@ -91,8 +90,7 @@ internal sealed class HistoryView {
         if (history.Count > summary.Count) count.text += $"     Showing the last {summary.Count}";
         foreach (var (grade, label) in grades) label.text = $"{summary[grade]} {grade}";
         int visible = 0;
-        foreach (var metric in PerformanceSummary.AllMetrics) {
-            if (summary[metric].Count == 0) continue;
+        foreach (var metric in summary.Metrics) {
             if (visible == charts.Count) charts.Add(new Chart(plots, art));
             charts[visible++].Show(metric, summary);
         }
@@ -141,23 +139,26 @@ internal sealed class HistoryView {
         internal void Show(Metric metric, PerformanceSummary summary) {
             Root.SetVisible(true);
             var values = summary[metric];
-            label.text = Metrics.Label(metric);
-            bool direction = metric == Metric.CastDirection;
-            bool time = Metrics.Timed(metric);
-            bool signed = values.Min < 0 || metric is Metric.HeightGain or Metric.HeightAlignment
-                or Metric.LandingOffset or Metric.WallJump;
+            label.text = metric.Label;
+            bool signed = values.Min < 0 || metric.Signed;
             double extent = Math.Max(Math.Abs(values.Min), Math.Abs(values.Max));
-            double max = direction ? 1 : time ? summary.TimeScale : Math.Max(.1, Math.Ceiling(extent * 10) / 10);
-            if (metric == Metric.WallRise) max = Math.Max(max, HeightReference.FullHeight);
+            double max = metric.Timed ? summary.TimeScale : Math.Max(.1, Math.Ceiling(extent * 10) / 10);
+            max = Math.Max(max, metric.MinimumScale);
             double min = signed ? -max : 0;
-            string unit = time ? " ms" : metric == Metric.Damage ? "" : " units";
-            high.text = direction ? "Held" : $"{max:0.#}{unit}";
-            zero.text = signed ? metric == Metric.HeightGain ? "Normal" : "0" : "";
-            low.text = direction ? "Neutral" : $"{min:0.#}{unit}";
-            median.text = direction ? $"{values.ZeroCount} neutral" : $"Median {values.Median:0.##}{unit}";
-            band.text = direction ? $"{values.Count - values.ZeroCount} held"
-                : values.MarginMs is { } ms ? $"{values.InMargin} of {values.Count} within {ms:0.#} ms"
-                : values.Count == 1 ? "1 sample" : $"{values.Count} samples";
+            if (metric.OneLabel is { } one) {
+                high.text = one;
+                zero.text = "";
+                low.text = metric.ZeroLabel;
+                median.text = $"{values.ZeroCount} {metric.ZeroLabel.ToLowerInvariant()}";
+                band.text = $"{values.Count - values.ZeroCount} {one.ToLowerInvariant()}";
+            } else {
+                high.text = $"{max:0.#}{metric.Unit}";
+                zero.text = signed ? metric.ZeroLabel : "";
+                low.text = $"{min:0.#}{metric.Unit}";
+                median.text = $"Median {values.Median:0.##}{metric.Unit}";
+                band.text = values.MarginMs is { } ms ? $"{values.InMargin} of {values.Count} within {ms:0.#} ms"
+                    : values.Count == 1 ? "1 sample" : $"{values.Count} samples";
+            }
             plot.Series(values, summary.Count, min, max);
         }
     }

@@ -116,9 +116,8 @@ internal sealed class PracticeSession {
 
     internal IEnumerable<Control> Connect() {
         controls.Clear();
-        foreach (var entry in entries)
-            foreach (var route in entry.Inputs) route.Select();
-        foreach (var sequence in sequences) sequence.Connect(controls);
+        foreach (var sequence in sequences)
+            if (sequence.IsRoot) sequence.Connect(controls);
         if (Spear.CastOpening.Observed) {
             controls.Add(Inputs.Up);
             controls.Add(Inputs.Down);

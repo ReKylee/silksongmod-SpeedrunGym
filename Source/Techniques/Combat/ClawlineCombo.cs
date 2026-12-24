@@ -1,14 +1,13 @@
 using SpeedrunGym.Attempts;
-using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Practice.Resource;
+using static SpeedrunGym.Practice.Sequences.DashSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class ClawlineCombo {
     internal static void Define(PracticeSession session, Step<Tick> clawline) {
-        var input = session.Inputs;
         var claw = session.Combat("clawline-combo", "Clawline combo")
             .Group("Clawline", "prompt_hornet_needle_throw")
             .Name("Clawline Combos")
@@ -19,8 +18,8 @@ internal static class ClawlineCombo {
                 CombatClip("Lace 2", "clawline-combo.gif"))
             .Route(timeoutMs: 1200);
         claw.From(clawline)
-            .Then(input.DownDash)
-            .SlashAfterDash(session, Metric.Slash, "Slash sooner after the dash.")
+            .Then(session.Inputs.DownDash)
+            .SlashAfterDash(session, SlashDelay, SlashCue)
             .Finish("Clawline combo confirmed");
     }
 }

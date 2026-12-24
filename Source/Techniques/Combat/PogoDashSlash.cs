@@ -2,6 +2,7 @@ using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Practice.Resource;
+using static SpeedrunGym.Practice.Sequences.DashSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
 
@@ -18,10 +19,9 @@ internal static class PogoDashSlash {
                 Video(21, 52, "Practice spot"));
         var dash = session.Sequence(timeoutMs: 1200).From(pogoHit)
             .Then(input.ForwardDash);
-        const string correction = "Slash sooner after the dash.";
         slash.Route("turnaround", "Turnaround", timeoutMs: 1200).From(dash)
-            .SlashAfterDash(session, Metric.Slash, correction, turn: true).Finish("Turnaround slash");
+            .SlashAfterDash(session, SlashDelay, SlashCue, turn: true).Finish("Turnaround slash");
         slash.Route("forward", "Forward", timeoutMs: 1200).From(dash)
-            .SlashAfterDash(session, Metric.Slash, correction, turn: false).Finish("Forward slash");
+            .SlashAfterDash(session, SlashDelay, SlashCue, turn: false).Finish("Forward slash");
     }
 }

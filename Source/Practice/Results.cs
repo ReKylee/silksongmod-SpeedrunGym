@@ -1,15 +1,10 @@
 using System;
+using System.Text;
 using SpeedrunGym.Attempts;
 
 namespace SpeedrunGym.Practice;
 
 internal enum Verdict { Good, Almost, Missed, Observed }
-
-internal enum Metric {
-    HeightAlignment, Direction, Jump, WallJump, PastReach, Pogo, Dash, Slash, SecondSlash, MiddleSlash,
-    FinalSlash, CastDelay, CastDirection, WallCling, Repress, WallRise, HeightGain, CoyoteWindow,
-    Coyote, LandingOffset, Gap, Damage, Distance, Duration, Peak, QueueWait
-}
 
 internal readonly struct Measure {
     internal Metric Metric { get; }
@@ -21,9 +16,6 @@ internal readonly struct Measure {
         Value = value;
         Frames = frames;
     }
-
-    internal static Measure? WallRise(float? height) =>
-        height is > 0 ? new Measure(Metric.WallRise, height.Value) : null;
 
     internal static Measure? Time(Metric metric, Interval? value) =>
         value is { } d ? new Measure(metric, d.Milliseconds, d.Frames) : null;
@@ -54,6 +46,26 @@ internal readonly struct Measurements {
         for (int i = 0; i < Capacity; i++)
             if (this[i] is { } sample && sample.Metric == metric) return sample;
         return null;
+    }
+
+    internal string? Format(bool timing, bool frames) {
+        StringBuilder? text = null;
+        for (int i = 0; i < Capacity; i++) {
+            if (this[i] is not { } sample) continue;
+            bool showValue = timing || !sample.Metric.Timed;
+            bool showFrames = frames && sample.Frames.HasValue;
+            if (!showValue && !showFrames) continue;
+            text ??= new StringBuilder();
+            if (text.Length != 0) text.AppendLine();
+            text.Append(sample.Metric.Label).Append("  ");
+            if (showValue) text.Append(sample.Metric.Format(sample.Value));
+            if (showFrames && sample.Frames is { } count) {
+                if (showValue) text.Append(" (");
+                text.Append(count).Append(Math.Abs(count) == 1 ? " frame" : " frames");
+                if (showValue) text.Append(')');
+            }
+        }
+        return text?.ToString();
     }
 
     internal Measure? this[int index] => index switch {

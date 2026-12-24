@@ -37,7 +37,8 @@ internal sealed class TechniqueSettings {
 
     internal void Apply() {
         technique.Enabled = Enabled.Value;
-        technique.Timing.SetMargins(MarginMs?.Value, LandingMarginMs?.Value);
+        technique.Timing.InputMs = MarginMs?.Value;
+        technique.Timing.LandingMs = LandingMarginMs?.Value;
     }
 }
 

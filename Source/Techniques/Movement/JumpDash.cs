@@ -23,7 +23,7 @@ internal static class JumpDash {
         void Define(Sequence route, bool together) {
             route.Start(input.Jump.Performed).If(jump => !jump.Sprint && jump.Together == together).Await(input.Dash.Timing);
             route.Then(input.Dash.Performed, together ? With(input.Dash) : Press(input.Dash)).If(dash => dash.Airborne)
-                .Time(Metric.Dash, "Dash sooner after jumping.")
+                .Time(DashSequences.DashDelay, "Dash sooner after jumping.")
                 .Finish("Jump dash confirmed");
             route.Note("land and repeat");
             route.CancelOn(input.Attack.Performed);

@@ -155,7 +155,8 @@ internal sealed class PinDisplay {
         if (inputs.BindingsChanged(ref bindingRevision) || current != sequence) {
             if (current == null) art.Refresh();
             caption.font = art.Heading;
-            caption.text = sequence.PinnedTitle;
+            var name = sequence.Entry!.ShortName;
+            caption.text = sequence.Label.Length == 0 ? name : $"{name} ({sequence.Label})";
             strip.Bind(sequence);
         }
         if (current == null || position != where || reserve != reserveCorner || opacity != settings.BackgroundOpacity.Value) {

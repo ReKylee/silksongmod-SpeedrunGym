@@ -25,7 +25,7 @@ internal static class TransitionDash {
             if (sprinting && !dash.Held) released.Receive(entry.Now);
         });
         entry.Then(input.Dash.Performed).If(dash => dash.Grounded)
-            .Time(Metric.Dash, "Press Dash sooner as the room opens.")
+            .Time(DashSequences.DashDelay, "Press Dash sooner as the room opens.")
             .Do(_ => {
                 if (entry.Delay is { Milliseconds: > 400 }) Miss();
                 else entry.Complete("Dashed on entry");

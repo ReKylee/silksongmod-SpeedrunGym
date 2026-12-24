@@ -11,6 +11,9 @@ internal interface ISequence {
 }
 
 internal static class Composition {
+    internal static readonly Metric Duration = new("Duration", MetricFormat.Duration);
+    internal static readonly Metric ReleaseGap = new("Release gap", MetricFormat.Duration);
+
     internal static Step<T> Then<T>(this ISequence chain, Signal<T> signal, params Prompt[] prompts) =>
         chain.Route.Listen(signal, prompts, Stage.Next);
 
@@ -25,31 +28,22 @@ internal static class Composition {
 
 internal enum Stage { Start, Next, Optional }
 
-internal class Step {
-    internal bool Required { get; }
-    internal Ability Requires { get; }
+internal class Step(Prompt[] prompts, int index, Ability requires) {
+    internal Prompt[] Prompts => prompts;
+    internal Ability Requires => requires;
+    internal ulong Mask { get; } = 1UL << index;
     internal Action<TimingRule>? Targets;
-    internal ulong Mask { get; }
-    internal Prompt[] Prompts { get; }
-
-    internal Step(Prompt[] prompts, int index, bool required = false, Ability requires = Ability.None) {
-        Required = required;
-        Mask = 1UL << index;
-        Prompts = prompts;
-        Requires = requires;
-        foreach (var prompt in prompts)
-            if (prompt.Key != null) Requires |= prompt.Key.Requires;
-    }
 }
 
-internal sealed class Step<T>(Sequence route, Stage stage, ulong previous, Prompt[] prompts, int index, Ability requires = Ability.None)
-    : Step(prompts, index, stage != Stage.Optional, requires), ISequence {
+internal sealed class Step<T>(Sequence route, Stage stage, ulong previous, Prompt[] prompts, int index, Ability requires)
+    : Step(prompts, index, requires), ISequence {
     public Sequence Route => route;
     private Action<T>? continuations;
 
     internal void Continue(Action<T> next) => continuations += next;
     private Predicate<T>? condition;
-    private Action<T>? accepted, measure;
+    private Action<T>? accepted;
+    private Action<T, Tick>? measure;
     private Action<T>? pair;
     private int received = -1, partner = -1;
     internal bool HasValue => route.Running && received == route.Attempt;
@@ -68,7 +62,7 @@ internal sealed class Step<T>(Sequence route, Stage stage, ulong previous, Promp
     }
 
     internal Step<T> Collect(Func<T, Measure?> sample) {
-        measure += value => route.Measure(sample(value));
+        measure += (value, _) => route.Measure(sample(value));
         return this;
     }
 
@@ -83,7 +77,11 @@ internal sealed class Step<T>(Sequence route, Stage stage, ulong previous, Promp
         accepted += action;
         return this;
     }
-    internal Step<T> Duration() => Collect(_ => Measure.Time(Metric.Duration, route.Elapsed));
+
+    internal Step<T> Duration() {
+        measure += (_, previous) => route.Measure(Measure.Time(Composition.Duration, route.Now - previous));
+        return this;
+    }
 
     internal void Finish(string message, string? compact = null) => Do(_ => route.Complete(message, compact));
 
@@ -113,8 +111,8 @@ internal sealed class Step<T>(Sequence route, Stage stage, ulong previous, Promp
     }
 
     private void Accept(T value) {
-        route.Advance(stage, Mask);
-        measure?.Invoke(value);
+        var previousTime = route.Advance(stage, Mask);
+        measure?.Invoke(value, previousTime);
         continuations?.Invoke(value);
         accepted?.Invoke(value);
         if (continuations != null && route.Running && route.Steps[^1] == this) route.Confirm();

@@ -2,6 +2,7 @@ using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Practice.Resource;
+using static SpeedrunGym.Practice.Sequences.DashSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
 
@@ -16,7 +17,7 @@ internal static class DashSlashReset {
             .Resources(Video(27, 32))
             .Route(timeoutMs: 1200);
         var second = pair.From(cancelDash)
-            .SlashAfterDash(session, Metric.SecondSlash, "Swing sooner after the dash.", withinMs: 400);
+            .SlashAfterDash(session, SecondSlash, SecondSlashCue, withinMs: 400);
         // Wait for a possible jump beside the swing before scoring the shorter combination.
         second.Do(_ => {
             if (!triple.Tracked || !triple.Running) pair.Complete("Both swings registered");

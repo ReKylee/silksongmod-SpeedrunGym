@@ -3,6 +3,7 @@ using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Inputs.Prompt;
 using static SpeedrunGym.Practice.Resource;
+using static SpeedrunGym.Practice.Sequences.DashSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
 
@@ -45,7 +46,7 @@ internal static class NeedleReset {
                     if (move.Cooldown > 0) deadline = move.Time.Seconds + move.Cooldown;
                     route.Entry!.Hint = "Air dash registered. Waiting for the next swing.";
                 }).Await(input.Attack.Timing);
-            dash.Then(input.Attack.Performed).Time(Metric.SecondSlash, "Swing sooner after the dash.")
+            dash.Then(input.Attack.Performed).Time(SecondSlash, SecondSlashCue)
                 .Do(swing => {
                     if (resetEarly || swing.Time.Seconds < deadline) route.Complete("Reset confirmed", "Reset");
                     else if (late) route.Report(Verdict.Almost, "Dash sooner after the first attack.", compact: "Dash sooner");

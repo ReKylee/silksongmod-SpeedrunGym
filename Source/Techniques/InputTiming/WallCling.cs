@@ -15,8 +15,8 @@ internal static class WallCling {
             .Describe("Cling time runs from wall contact to your Jump press. After the climb, the card also shows your Jump repress and rise when measured.")
             .Target("Press Jump as soon as Hornet clings to the wall.")
             .Margin(80)
+            .Score(ClingTime, "Press Jump sooner after clinging.")
             .Route(requires: Ability.WallJump);
-        cling.Entry!.Timing.Require(Metric.WallCling, "Press Jump sooner after clinging.");
 
         cling.When(wall.WallContact, Press(input.Move, "toward wall"))
             .Until(wall.WallLost)
@@ -26,8 +26,8 @@ internal static class WallCling {
             .Do(_ => cling.Confirm());
         cling.On(wall.WallPeak, peak => {
             if (peak.Launch.Cling is not { } duration) return;
-            cling.Record("Walljump on time", new(Measure.Time(Metric.WallCling, duration),
-                Measure.Time(Metric.Repress, peak.Launch.Repress), Measure.WallRise(peak.Rise)));
+            cling.Record("Walljump on time", new(Measure.Time(ClingTime, duration),
+                Measure.Time(Repress, peak.Launch.Repress), WallRise(peak.Rise)));
         });
     }
 }

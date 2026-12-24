@@ -10,6 +10,7 @@ namespace SpeedrunGym.Techniques.Combat;
 
 internal static class LandingSpear {
     internal static void Define(SpearPractice spear) {
+        var offset = new Metric("Cast vs landing", MetricFormat.Offset);
         var session = spear.Session;
         var input = session.Inputs;
         var casts = session.Spear;
@@ -30,7 +31,7 @@ internal static class LandingSpear {
             .When(casts.Released, With(input.QuickCast)).If(NearLanding);
         landing.On(casts.CastEnded, cast => {
             if (!NearLanding(cast)) return;
-            landing.Measure(Measure.Time(Metric.LandingOffset, cast.LandingOffset));
+            landing.Measure(Measure.Time(offset, cast.LandingOffset));
             spear.Resolve(landing, cast, SkillMatch.Timing, "Cast near landing");
         });
 

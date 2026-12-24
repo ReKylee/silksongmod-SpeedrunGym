@@ -22,7 +22,7 @@ internal static class SawtoothPogo {
                 pogo.Cancel();
                 return;
             }
-            pogo.Measure(Measure.Time(Metric.Duration, hit.PogoDelay));
+            pogo.Measure(Measure.Time(Composition.Duration, hit.PogoDelay));
             if (!hit.PogoDamage && hit.Damage == 0) {
                 circlet.Miss(pogo, hit, SkillMatch.Combination);
                 return;

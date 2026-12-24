@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
@@ -117,9 +118,11 @@ internal sealed class SettingsPages(JournalControls controls, Settings settings,
         Command(speed, "Reset top speed", tools.ResetTop);
 
         ResultTile Preview(bool compact) {
-            var result = new Result(settings.Default, Verdict.Almost, "Repress Sprint sooner.",
-                new Measurements(new Measure(Metric.Dash, 100, 6)), "Dash sooner");
-            var definition = result.Technique;
+            var definition = settings.Default;
+            var target = definition.Timing.Targets.LastOrDefault();
+            var sample = target == null ? (Measure?)null : new Measure(target, 100, 6);
+            var (message, shortText) = sample is { } value ? definition.Timing.Correction(value) : ("Try again.", "Try again");
+            var values = new Measurements(sample);
             var row = Row(cards, "Preview");
             var tile = new ResultTile(row, Art);
             var size = tile.Root.Size();
@@ -128,9 +131,9 @@ internal sealed class SettingsPages(JournalControls controls, Settings settings,
             return tile;
 
             void Draw() {
-                if (compact) tile.Glance(result.Verdict, result.Compact!, definition.ShortName);
-                else tile.Show(result.Verdict, definition.Name, result.Message,
-                    Metrics.Format(result, settings.ShowTiming.Value, settings.ShowFrames.Value));
+                if (compact) tile.Glance(Verdict.Almost, shortText, definition.ShortName);
+                else tile.Show(Verdict.Almost, definition.Name, message,
+                    values.Format(settings.ShowTiming.Value, settings.ShowFrames.Value));
                 size.preferredWidth = tile.Root.sizeDelta.x;
                 size.preferredHeight = tile.Root.sizeDelta.y;
             }

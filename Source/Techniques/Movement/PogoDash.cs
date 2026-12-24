@@ -26,8 +26,8 @@ internal static class PogoDash {
         route.Start(input.Jump.Performed).If(jump => jump.Sprint).Await(input.DownAttack);
         route.When(input.Dash.Released).If(_ => route.Running);
         var pogo = route.Then(input.Pogo)
-            .Time(Metric.Pogo, "Start the pogo sooner.").Await(input.Dash.Timing);
-        route.Then(input.Dash.Performed).Time(Metric.Dash, "Repress Sprint as the pogo ends.").Finish("Pogo dash chained");
+            .Time(new Metric("Pogo"), "Start the pogo sooner.").Await(input.Dash.Timing);
+        route.Then(input.Dash.Performed).Time(DashSequences.DashDelay, "Repress Sprint as the pogo ends.").Finish("Pogo dash chained");
         route.CancelOn(session.Interrupted);
         route.On(session.Landed, _ => {
             if (route.Has(pogo)) route.SetTimeout(400);

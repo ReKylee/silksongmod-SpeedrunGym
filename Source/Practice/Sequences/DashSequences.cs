@@ -6,6 +6,12 @@ using static SpeedrunGym.Inputs.Prompt;
 namespace SpeedrunGym.Practice.Sequences;
 
 internal static class DashSequences {
+    internal static readonly Metric DashDelay = new("Dash");
+    internal static readonly Metric SlashDelay = new("Slash");
+    internal static readonly Metric SecondSlash = new("Second slash");
+    internal const string SlashCue = "Slash sooner after the dash.";
+    internal const string SecondSlashCue = "Swing sooner after the dash.";
+
     internal static void SprintLeadIn(this Sequence route, PracticeSession session) {
         var input = session.Inputs;
         route.When(input.SprintStarted).If(_ => !route.Running);

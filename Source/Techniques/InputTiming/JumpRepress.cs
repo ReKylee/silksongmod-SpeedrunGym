@@ -19,8 +19,8 @@ internal static class JumpRepress {
         repress.Start(presses.AirRelease, Release(input.Jump))
             .Until(presses.ReleaseLost)
             .Then(presses.Repressed, Press(input.Jump))
-            .Time(Metric.Repress, press => press.Delay, RepressCue)
-            .Collect(press => Measure.Time(Metric.Gap, press.Gap))
+            .Time(Repress, press => press.Delay, RepressCue)
+            .Collect(press => Measure.Time(Composition.ReleaseGap, press.Gap))
             .Do(press => repress.Complete("Jump repressed on time", merged: press.Merged));
     }
 }

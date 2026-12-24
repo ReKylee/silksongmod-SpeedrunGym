@@ -9,6 +9,8 @@ namespace SpeedrunGym.Techniques.Movement;
 internal static class NeutralPogo {
     internal static void Define(PracticeSession session) {
         var input = session.Inputs;
+        var alignment = new Metric("Pogo landing", MetricFormat.Offset);
+        var direction = new Metric("Move again");
         const string buffer = "Buffer Jump just before landing.";
         var pogo = session.Movement("neutral-pogo", "Neutral pogo")
             .Group("Pogos", "prompt_nail_art")
@@ -16,7 +18,7 @@ internal static class NeutralPogo {
             .Describe(buffer + " Release Left and Right until you touch down to skip the stun. You can keep holding Down.")
             .Target("End the pogo on landing and jump again immediately.")
             .Aliases("Pogo NILs Pogo lag canceling")
-            .LandingMargin(40)
+            .Landing(alignment, 40, "Start the pogo higher.", "Start the pogo lower.")
             .Resources(
                 MovementGuide("neutral-pogos--pogo-nils--pogo-lag-canceling"),
                 MovementClip("Neutral landing", "npogo.gif"),
@@ -25,7 +27,6 @@ internal static class NeutralPogo {
 
         var dive = session.Thrusts;
         var route = pogo.Route(requires: Ability.Downspike);
-        session.LandingTiming = route.Entry!.Timing;
         route.When(input.Jump.Performed).If(_ => !route.Running);
         route.On(session.Landed, _ => {
             if (!route.Running) route.Cancel();
@@ -36,15 +37,15 @@ internal static class NeutralPogo {
             .When(dive.ThrustBuffered, Press(input.Jump, "buffer"))
             .Then(dive.ThrustLanded, Note("land"))
             .Then(dive.ThrustFollowUp, Press(input.Move))
-            .Collect(follow => follow.Alignment is { } ms ? new Measure(Metric.HeightAlignment, ms) : null)
-            .Time(Metric.Direction, follow => follow.Direction, "Move sooner after landing.")
-            .Time(Metric.Jump, follow => follow.Jump, buffer)
+            .Collect(follow => follow.Alignment is { } ms ? new Measure(alignment, ms) : null)
+            .Time(direction, follow => follow.Direction, "Move sooner after landing.")
+            .Time(new Metric("Jump"), follow => follow.Jump, buffer)
             .Do(follow => {
                 if (follow.Moved && follow.Launched) route.Complete("Pogo landing and follow-up confirmed");
                 else route.Report(Verdict.Almost, follow.Moved ? buffer : "Move again after landing.");
             });
         route.On(dive.LostNeutral, early => route.Report(Verdict.Missed,
             early.HasValue ? "Wait for the landing before moving." : "Release movement before landing.",
-            new(Measure.Time(Metric.Direction, early))));
+            new(Measure.Time(direction, early))));
     }
 }

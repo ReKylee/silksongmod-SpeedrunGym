@@ -17,7 +17,7 @@ internal static class DashAttackDash {
                 MovementClip("Sprint repress", "dash-attack-dashing.gif"))
             .Route(timeoutMs: 1200);
         cancel.From(cancelDash)
-            .Time(Metric.Dash, "Release and repress Sprint sooner.")
+            .Time(DashSequences.DashDelay, "Release and repress Sprint sooner.")
             .Finish("Dash attack chained");
     }
 }

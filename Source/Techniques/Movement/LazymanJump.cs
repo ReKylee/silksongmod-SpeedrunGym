@@ -27,7 +27,7 @@ internal static class LazymanJump {
             .Then(sprint.SprintLaunch, Press(input.Jump, "buffer and hold"))
             .If(launch => launch.Held && launch.Buffered)
             .Then(sprint.HeldPeak)
-            .Collect(peak => new Measure(Metric.HeightGain, peak.Extra))
+            .Collect(peak => new Measure(HeightGain, peak.Extra))
             .Finish("Jump held");
     }
 }

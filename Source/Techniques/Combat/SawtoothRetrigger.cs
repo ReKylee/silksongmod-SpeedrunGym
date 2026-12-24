@@ -28,10 +28,10 @@ internal static class SawtoothRetrigger {
             if (hit.DoubleJump) repeat.Cancel();
         });
         repeat.On(strikes.ReopenBlocked, gap => repeat.Report(Verdict.Almost, "Wait for the previous slash to end.",
-            new(Measure.Time(Metric.Gap, gap))));
+            new(Measure.Time(Composition.ReleaseGap, gap))));
         repeat.On(strikes.StrikeEnded, hit => {
             if (!Reopened(hit)) return;
-            repeat.Measure(Measure.Time(Metric.Gap, hit.Reopen));
+            repeat.Measure(Measure.Time(Composition.ReleaseGap, hit.Reopen));
             circlet.Damage(repeat, hit, SkillMatch.Timing, "Retrigger connected");
         });
 
