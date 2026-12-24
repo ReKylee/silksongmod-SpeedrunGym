@@ -66,6 +66,7 @@ internal sealed class GameReader : IDisposable {
         Contacts.Reset();
         Spear.Reset();
         Circlet.Reset();
+        Vaults.Reset();
         Height.Reset();
         Session.Reset();
     }

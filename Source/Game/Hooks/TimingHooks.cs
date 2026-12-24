@@ -46,6 +46,7 @@ internal static class TimingHooks {
         if (session.Thrusts.Active) session.Thrusts.SettleThrust(now, state.dashing || state.downSpikeBouncing);
         if (game.Height.Measuring || game.Height.Visible) game.Height.AfterHero(__instance, now, game.Inputs.Jump.Held);
         if (session.Walls.InputPending || session.Presses.Pending) game.Walls.AfterHero(__instance, now);
+        if (session.Vaults.Observed) game.Vaults.Settle(__instance, now);
         game.Circlet.AfterHero(__instance, now);
     }
 }

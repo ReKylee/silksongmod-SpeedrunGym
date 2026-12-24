@@ -24,7 +24,8 @@ internal static class ContactHooks {
         if (__instance.State.Name != "Dashed") return;
         var hero = HeroController.UnsafeInstance;
         if (Runtime.Observing(hero) && hero.sprintFSM && hero.sprintFSM.Fsm == __instance.Fsm)
-            Runtime.Game?.Vaults.Bump(__instance.StoreHitWall.Value, __instance.StoreHitHighWall.Value);
+            Runtime.Game?.Vaults.Bump(hero, __instance.StoreHitBump.Value,
+                __instance.StoreHitWall.Value, __instance.StoreHitHighWall.Value);
     }
 
     [HarmonyPrefix, HarmonyPatch(typeof(HealthManager), nameof(HealthManager.TakeDamage))]

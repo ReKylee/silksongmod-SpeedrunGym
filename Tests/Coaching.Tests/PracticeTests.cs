@@ -122,6 +122,26 @@ public sealed class PracticeTests {
     }
 
     [Fact]
+    public void NeutralPogoConfirmsMeasuredAlignmentWithSpecificSuccessFeedback() {
+        var neutral = Track("neutral-pogo");
+        session.Connect();
+        var thrust = session.Thrusts;
+        thrust.StartThrust(Frame(1, 0), new ThrustProfile(20, .2f, .02f), 0, centered: true);
+        thrust.EndThrust(Frame(23, .22), .22f);
+        thrust.LandThrust(session.Now, .22f, queued: true, idle: true);
+        var move = Frame(24, .23);
+        thrust.SampleThrust(move, .22f, centered: false, queued: false);
+        thrust.JumpEligibility(move, available: true);
+        var jump = Frame(25, .24);
+        session.Inputs.Jump.Performed.Emit(new(jump, false, false));
+        thrust.SettleThrust(jump, interrupted: false);
+
+        var result = neutral.History[0];
+        Assert.Equal(Verdict.Good, result.Verdict);
+        Assert.Equal("Pogo aligned", result.Message);
+    }
+
+    [Fact]
     public void CoyoteMissIsMeasuredFromTheLastGraceFrame() {
         var coyote = Track("coyote-jump");
         session.Connect();
@@ -133,5 +153,25 @@ public sealed class PracticeTests {
         var miss = coyote.History[0];
         Assert.Equal(Verdict.Missed, miss.Verdict);
         Assert.Equal(2, miss.Measurements[0]?.Frames);
+    }
+
+    [Fact]
+    public void VaultFeedbackReportsClearanceAndObstacleSpecificCorrections() {
+        var vault = Track("vault");
+        session.Connect();
+
+        session.Vaults.VaultApproach.Emit(Frame(1));
+        session.Vaults.Vaulted.Emit(-.2f);
+        var clearance = vault.History[0];
+        Assert.Equal(Verdict.Almost, clearance.Verdict);
+        Assert.Equal("Approach the ledge slightly higher.", clearance.Message);
+        Assert.Equal(-.2, clearance.Measurements[0]?.Value ?? 0, 5);
+
+        session.Vaults.VaultApproach.Emit(Frame(2));
+        session.Vaults.VaultBlocked.Emit(new(Barrier.High, .3f));
+        var obstacle = vault.History[1];
+        Assert.Equal(Verdict.Missed, obstacle.Verdict);
+        Assert.Equal("Approach lower to meet the ledge.", obstacle.Message);
+        Assert.Equal(.3, obstacle.Measurements[0]?.Value ?? 0, 5);
     }
 }
