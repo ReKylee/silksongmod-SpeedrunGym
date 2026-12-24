@@ -34,7 +34,7 @@ internal static class NeedleReset {
                 .Do(swing => {
                     late = false;
                     deadline = swing.Time.Seconds + swing.Cooldown;
-                    sequence.Technique!.Hint = "Swing registered. Waiting for an air dash.";
+                    sequence.SetHint("Swing registered. Waiting for an air dash.");
                 });
             if (!airborne) sequence.Then(input.Jump.Performed, Press(input.Jump, "short"));
             var dash = sequence.Then(input.Dash.Performed, Press(input.Dash))
@@ -45,7 +45,7 @@ internal static class NeedleReset {
                 }).Do(move => {
                     late = move.Cooldown <= 0 && deadline <= move.Time.Seconds;
                     if (move.Cooldown > 0) deadline = move.Time.Seconds + move.Cooldown;
-                    sequence.Technique!.Hint = "Air dash registered. Waiting for the next swing.";
+                    sequence.SetHint("Air dash registered. Waiting for the next swing.");
                 }).Await(input.Attack.Timing);
             dash.Then(input.Attack.Performed, Press(input.Attack)).Time(SecondSlash, SecondSlashCue)
                 .Do(swing => {

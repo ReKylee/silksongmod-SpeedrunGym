@@ -34,6 +34,7 @@ internal sealed class Sequence : ISequence {
     internal Ability Missing => Requires & ~session.Abilities;
     internal bool IsRoot => source == null;
     internal bool Running { get; private set; }
+    internal string? Hint { get; private set; }
     internal Measurements Samples { get; private set; }
     internal bool Tracked => participation == Participation.Tracking;
     internal Tick Now => session.Now;
@@ -224,6 +225,11 @@ internal sealed class Sequence : ISequence {
         if (measure is { } sample) Samples = Samples.Append(sample);
     }
 
+    internal void SetHint(string? hint) {
+        Hint = hint;
+        Technique?.SetHint(this, hint);
+    }
+
     internal Action? TimedOut { get; set; }
 
     internal void Expire() {
@@ -239,7 +245,7 @@ internal sealed class Sequence : ISequence {
         Running = false;
         Samples = default;
         progress = 0;
-        if (Technique != null) Technique.Hint = null;
+        SetHint(null);
     }
 
     internal void Reset() {

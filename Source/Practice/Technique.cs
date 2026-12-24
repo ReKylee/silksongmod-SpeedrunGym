@@ -7,6 +7,7 @@ namespace SpeedrunGym.Practice;
 internal sealed class Technique {
     private readonly List<Sequence> sequences = [];
     private AttemptHistory? history;
+    private Sequence? hintOwner;
 
     internal string Id { get; }
     internal string Name { get; private set; }
@@ -23,11 +24,28 @@ internal sealed class Technique {
     internal bool EnabledByDefault { get; private set; }
     internal TimingRule Timing { get; } = new();
     internal AttemptHistory History => history ??= new();
-    internal string? Hint { get; set; }
+    internal string? Hint { get; private set; }
     internal bool Enabled { get; set; }
     internal bool Tracked => sequences.Exists(static sequence => sequence.Tracked);
     internal Sequence Preferred => sequences.Find(static sequence => sequence.Missing == Ability.None) ?? sequences[0];
     internal Ability Missing => Preferred.Missing;
+
+    internal void SetHint(Sequence sequence, string? hint) {
+        if (hint != null) {
+            hintOwner = sequence;
+            Hint = hint;
+            return;
+        }
+        if (hintOwner != sequence) return;
+
+        hintOwner = null;
+        Hint = null;
+        foreach (var active in sequences) {
+            if (!active.Running || active.Hint is not { } current) continue;
+            hintOwner = active;
+            Hint = current;
+        }
+    }
 
     private Technique(Category category, string id, string shortName) {
         Category = category;
@@ -78,6 +96,6 @@ internal sealed class Technique {
 
     internal void ClearHistory() {
         history?.Clear();
-        Hint = null;
+        foreach (var sequence in sequences) sequence.SetHint(null);
     }
 }
