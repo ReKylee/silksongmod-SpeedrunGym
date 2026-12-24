@@ -1,11 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-    <!-- 
-    Imports silksong path properties only if present in order to allow CI builds. The file should be gitignored.
-    If you are checking out from git and need to create a new one, you can use `dotnet new silksongpath` to generate one.
-    -->
     <Import Condition="Exists('SilksongPath.props')" Project="SilksongPath.props"/>
     <PropertyGroup>
         <TargetFramework>netstandard2.1</TargetFramework>
+        <AssemblyName>SpeedrunGymPlus</AssemblyName>
+        <AssemblyTitle>Speedrun Gym Plus</AssemblyTitle>
         <LangVersion>latest</LangVersion>
         <Nullable>enable</Nullable>
         <EnableNETAnalyzers>True</EnableNETAnalyzers>
@@ -16,12 +14,13 @@
         <RestorePackagesWithLockFile>True</RestorePackagesWithLockFile>
         <RestoreLockedMode Condition="'$(CI)' == 'true'">True</RestoreLockedMode>
 
-        <!-- Shortens and anonymizes paths in debug symbols relative to the project directory. Breakpoints will not work, however. -->
-        <PathMap Condition="'$(Configuration)' == 'Release'">$(MSBuildProjectDirectory)=/</PathMap>
+        <DeterministicSourcePaths Condition="'$(Configuration)' == 'Release'">true</DeterministicSourcePaths>
+        <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
 
+        <Description>Practice Silksong speedrun techniques with live timing feedback, jump guides and per-technique charts. Disable SpeedrunGym before installing Plus.</Description>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageIcon>icon.png</PackageIcon>
-        <RepositoryUrl>https://github.com/jakobhellermann/SpeedrunGym</RepositoryUrl>
+        <RepositoryUrl>https://github.com/ReKylee/silksongmod-SpeedrunGym</RepositoryUrl>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
     </PropertyGroup>
 
@@ -33,8 +32,6 @@
         <PackageReference Include="Hamunii.BepInEx.AutoPlugin" Version="2.1.0" PrivateAssets="all"/>
         <PackageReference Include="Microsoft.Unity.Analyzers" Version="1.26.0" PrivateAssets="all"/>
         <PackageReference Include="Silksong.AssetHelper" Version="1.3.2"/>
-        <!-- DebugMod API reference only; the assembly comes from the DebugMod install at runtime (soft dependency) -->
-        <PackageReference Include="Silksong.DebugMod" Version="1.2.1" PrivateAssets="all" ExcludeAssets="runtime"/>
         <PackageReference
                 Include="UnityEngine.Modules"
                 Version="6000.0.50"
@@ -43,7 +40,7 @@
         />
         <PackageReference
                 Include="Silksong.GameLibs"
-                Version="*-*"
+                Version="1.2.0-silksong1.1.33339"
                 PrivateAssets="all"
                 ExcludeAssets="$(ExcludeAssetsIfLocalReference)"
         />
@@ -64,40 +61,34 @@
     </ItemGroup>
 
     <ItemGroup>
+        <EmbeddedResource Include="Assets/UI/Journal.png" LogicalName="SpeedrunGym.Journal.png"/>
+        <EmbeddedResource Include="Assets/UI/NOTICES.txt" LogicalName="SpeedrunGym.NOTICES.txt"/>
+        <Compile Remove="Tests/**/*.cs"/>
         <Folder Remove="thunderstore/temp;thunderstore/dist"/>
         <None Include="README.md" Pack="True" PackagePath="README.md"/>
         <None Include="thunderstore/icon.png" Pack="True" PackagePath="icon.png"/>
     </ItemGroup>
 
-    <Target Name="CopyAndPackageMod" AfterTargets="PostBuildEvent">
-        <ItemGroup>
-            <Binaries Include="$(TargetPath)" LocalDir="/" PackDir="/"/>
-            <Binaries Include="$(TargetDir)/$(TargetName).pdb" LocalDir="/" PackDir="/"/>
-        </ItemGroup>
+    <Target Name="CopyAndPackageMod" AfterTargets="PostBuildEvent" Condition="'$(SkipModPackaging)' != 'true'">
         <PropertyGroup>
             <ThunderstoreDir>$(ProjectDir)/thunderstore</ThunderstoreDir>
         </PropertyGroup>
 
-        <!-- Local install -->
         <Copy
-                SourceFiles="@(Binaries)"
-                DestinationFolder="$(SilksongPluginsFolder)/jakobhellermann-$(AssemblyTitle)/%(Binaries.LocalDir)"
+                SourceFiles="$(TargetPath)"
+                DestinationFolder="$(SilksongPluginsFolder)/ReKylee-$(AssemblyName)"
                 Condition="'$(SilksongPluginsFolder)' != '' And Exists('$(SilksongPluginsFolder)')"
         />
 
-        <!-- Thunderstore packaging -->
         <RemoveDir Directories="$(ThunderstoreDir)/temp;$(ThunderstoreDir)/dist"/>
         <MakeDir Directories="$(ThunderstoreDir)/temp"/>
-        <Copy
-                SourceFiles="@(Binaries)"
-                DestinationFolder="$(ThunderstoreDir)/temp/%(Binaries.PackDir)"
-        />
+        <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ThunderstoreDir)/temp"/>
         <PropertyGroup>
             <ThunderstorePkgVersion>$([System.String]::Copy($(Version)).Split('-')[0])</ThunderstorePkgVersion>
         </PropertyGroup>
         <Exec Command="dotnet tool restore"/>
         <Exec
-                Command="dotnet tcli build --config-path &quot;$(ThunderstoreDir)/thunderstore.toml&quot; --package-name &quot;$(AssemblyTitle)&quot; --package-version $(ThunderstorePkgVersion)"
+                Command="dotnet tcli build --config-path &quot;$(ThunderstoreDir)/thunderstore.toml&quot; --package-version $(ThunderstorePkgVersion)"
                 StandardOutputImportance="High"
                 StandardErrorImportance="High"
         />

@@ -1,87 +1,98 @@
-# SpeedrunGym
+# Speedrun Gym Plus
 
-Contains utilities for speedrun practice. Feature ideas welcome.
+Practice movement and combat in Hollow Knight: Silksong. Plus shows which input was early or late and charts your attempts for each technique.
 
-Can be configured using BepInEx configuration, e.g. at runtime
-using [ConfigurationManager](https://thunderstore.io/c/hollow-knight-silksong/p/jakobhellermann/BepInExConfigurationManager/).
+**For now, use only one version at a time.** Before installing Plus, disable SpeedrunGym in your mod manager or remove `SpeedrunGym.dll` if you installed it manually.
 
-## RNG Normalization
+## Install
 
-### Craw pogo
+1. Install [BepInExPack for Silksong 1.0.3](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/BepInExPack_Silksong/) and [AssetHelper 1.3.2](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/).
+2. Download the **ReKylee-SpeedrunGymPlus** ZIP from the [latest GitHub release](https://github.com/ReKylee/silksongmod-SpeedrunGym/releases/latest).
+3. Extract `SpeedrunGymPlus.dll` into `BepInEx/plugins`.
 
-Normalize how early the first craw dives.
+Press **F8** or choose **Speedrun Gym Plus** in the pause menu. Change the key under **Shortcuts**.
 
-- `Early` - dive as soon as possible
-- `Late1` - dive after one more flap cycle
-- `Late2` - dive after two more flap cycles
+## Practice
 
-## Pogo Endlag Detection
+Pogo Dashing starts enabled. Open **Movement**, **Combat** or **Input timing** and check the techniques you want to track. Choose **Enabled** to see your selection. Use **Tracking** to pause all checks and keep your selection.
 
-When enabled, will display why a pogo endlag cancel failed, or how close it was to being optimal.
+Select a technique to see your bindings and last result in **Practice**. Open the **Silksong Megathread** entry or play a clip below it. Links to **Taiga and CYV's Any% Guide** start at the demonstration. Each link has a copy button.
 
-![pogo endlag ui](https://raw.githubusercontent.com/jakobhellermann/silksongmod-SpeedrunGym/main/docs/pogo-endlag.png)
+Select the star in the **Pin** column to keep a sequence on screen. Use **Track** to record attempts. For a specific variation, select the star beside its name in **Practice**. Select the gold star again to unpin it.
 
-Possible popup messages:
+Read the pinned inputs from left to right. Each key shows its action underneath. Gold text tells you when to hold, release or tap. Press buttons joined by **+** together. A key turns green when the game confirms that part of the move. You can practice with the strip alone. Turn on **Track** for results and charts.
 
-- `repress +Xms` - success, re-pressed direction X ms after the neutral landing.
-- `jump +Xms` - jumped X ms after the earliest possible jump, shown on a second line.
-- `dir repress Xms early` - failed, you pressed a direction X ms too early.
-- `neutral Xms late` - you went neutral X ms too late.
-- `no neutral` - you never went neutral.
+Change the position and background opacity under **Feedback**. In **Shortcuts**, bind **Toggle inputs** to hide or show the strip and **Next sequence** to cycle through enabled techniques and their variations.
 
-## Jump Timing
+**Wall cling** shows one card after the climb with your cling time, Jump repress delay and rise when available. You can leave **Jump repress** off unless you also want to time other presses, such as opening the cloak or using the wings.
 
-Two independently toggleable air-jump readouts, shown as popups next to Hornet.
+For **Nail dash resets**, air dash between swings. Jump before the first swing or make a short hop just after it.
 
-![jump timing ui](https://raw.githubusercontent.com/jakobhellermann/silksongmod-SpeedrunGym/main/docs/jump-timing.png)
+For **Dash slash into slash**, start with a sprint attack, release Sprint, then tap it again and swing sideways. Swing early to stay in place or a little later to lunge forward.
 
-- `Sprintjump Release` - out of a sprintjump, shows the vertical velocity at the moment you released jump. `yvel ≈ 0`
-  means you let go right at the peak, `-` = still gaining height, `+` = falling.
-- `Repress` - if you repress jump in order to get float, show how long the repress took
+For **Triple hit**, tap Jump just before the second slash. Air dash forward while you're still low and slash sideways again. The timer measures each swing from the first chance to attack after its dash, even if you miss the target. Open **Performance** to compare the middle and final slashes.
 
-## Step Jump
+After loading a save, open **Practice tools** and choose **Spawn dummy** for a stationary target. You can bind shortcuts to spawn and remove dummies. Turn on **Tint unhittable enemies** to [see when attacks can't land](https://github.com/ReKylee/silksongmod-SpeedrunGym/blob/main/docs/unhittable-tint.png).
 
-Show how much higher a jump went compared to a regular one, e.g. `extra height=0.282 (repress)`.
-Without `repress` it's a lazyman stepjump.
+By default, the top right shows your last three results, newest first. Pause the game to read them. The timer resumes when you do.
 
-![step jump ui](https://raw.githubusercontent.com/jakobhellermann/silksongmod-SpeedrunGym/main/docs/step-jump.png)
+Under **Feedback**, choose **Latest only** for a single card. **In world** leaves a short cue where each move happened. **Both** shows the cue and the detailed card together. You can also turn on a speedometer for current and top speed.
 
-`Show`:
+## Read a result
 
-- `EveryJump` - popup on every jump
-- `OnlyStepjump` - popup only on jumps with extra height
-- `WarnNonStepjump` - `no stepjump` popup on jumps without extra height
+| Result | Meaning |
+| --- | --- |
+| Good | You met the target for the measured part of the technique. |
+| Almost | The card shows which input to adjust. |
+| Missed | A required action failed or never started. |
+| Observed | The move registered without a grade. |
 
-## Silk Waste
+**Practice** shows your last 20 attempts. An attempt is within margin when every timed input meets its target. For a combo, the median uses the largest timing error from each attempt. Attempts without a timing still get a result.
 
-Shows a `silk wasted` popup when a hit would have generated silk while your spool is already full.
+Select the strip or open **Performance** above the entry. The charts line up by attempt, with the latest on the right. A gap marks a missing measurement. The bars on the right show which values came up most often. Green marks inputs within your current margin. Blue marks observations such as walljump height.
 
-## Unhittable Tint
+The totals cover up to 128 attempts per technique this session. The charts show the latest 40. **Clear** clears only the selected technique. Switch techniques to compare them without leaving **Performance**.
 
-Tints enemies while they can't be hit. Color can be configured.
+**0 ms** means the move fired at the first opportunity. Each input has its own clock. A late pogo followed by a buffered dash can show **Pogo +200 ms** and **Dash 0 ms**. For a nail dash reset, the clock starts when Hornet can swing again.
 
-![unhittable tint demo](https://raw.githubusercontent.com/jakobhellermann/silksongmod-SpeedrunGym/main/docs/unhittable-tint.png)
+Most inputs start with a 60 ms margin. Stepjumps, Jump repress and Wall cling allow 80 ms. Neutral pogos allow 40 ms on either side of landing and 60 ms for the next inputs. Both tabs share the same sliders. Changing a margin updates the charts and leaves past verdicts intact. The reset arrow restores the starting values.
 
-## Queued Walljump
+## Jump height
 
-When enabled, display why queued walljumps failed, or how close to optimal they were.
+Open **Feedback** and turn on the guides you want under **Jump height**. Keep **Tracking** on. The targets are ready on your first jump.
 
-Possible popup messages:
+The solid white line tracks Hornet’s feet. The split lilac line tracks the top of her terrain collider. Turn on **Always show lines** to see both between jumps. You can hide the **Head line** separately.
 
-- `QWJ +0ms` - perfectly pressed at the earliest frame
-- `QWJ +21ms` - pressed 21ms after QWJ became possible
-- `QWJ +35ms queued 9ms` - the QWJ waited 8ms before firing (usually out of your control?)
-- `QWJ 10ms early` - jump was pressed 10ms before the wall came within reach
-- `QWJ 0.05u too far` - jump was pressed too early and wall never came within reach
-- `QWJ 28ms late, window 21ms` - jump was pressed 28ms after last possible frame. You had a 21ms window.
-- `QWJ no direction` - jump would have worked if you hadn't pressed neutral
-- `QWJ 18ms late, window 34ms, touching non-slider` - window ended because you're touching a slope
-- `WJ +62ms (contact +32ms)` - regular walljump, 62ms after QWJ became possibile, wall contact 32ms
+**Behind Hornet** and **Facing side** choose a side at takeoff. The ruler stays on that side through turns and chained walljumps unless it runs out of room at the screen edge. Choose **Left** or **Right** for a fixed preference.
 
-## Training Dummy
+The green band marks your target. **Last attempt** adds a gold line for comparison. Attacks and dashes interrupt the measurement, but the lines stay visible until you land. During a downspike the ruler stays in place while the foot line follows your height.
 
-Spawns a neutralized grand reed next to Hornet as a training dummy.
+With **Cloak repress** on, a blue tick replaces the gold line when you open the cloak. It marks the height where you pressed Jump again. It has no effect on your grade.
 
-- `Spawn training dummy` / `Despawn training dummies` - keybinds, also found in the DebugMod command palette.
-- `Contact damage` - `Off`, `EffectOnly` (regular hit, but no HP lost) or `Damage`.
-- `Take knockback` - whether attacks knock the dummy back.
+- **Regular jumps** show your peak against a full jump.
+- **Neutral pogos** mark the height where the downward thrust should start. The target depends on the crest’s speed and duration. On level ground, aim to finish the thrust as you land. *Higher* or *Lower* tells you where to start next time.
+- **Sprint jumps** use the full jump target on level ground. The sprint guide skips coyote jumps.
+- **Walljumps** show your rise as a percentage of a full jump. **Last attempt** keeps the previous percentage visible in gold through the next jump. The Wall cling card keeps the rise in units. Height never affects your timing grade. Choose **Every walljump**, **Timed jumps**, **Lines only** or **Off**.
+- **Stepjump gain** compares a jump buffered at the end of a dash with a normal jump. Regular jumps stay silent.
+
+Changing rooms clears the gold comparison mark. Your results stay in the journal.
+
+## Adding a technique
+
+Define the prompts and timing margins in `Source/Techniques`. The journal and pinned strip use the same groups. Each group has a named checkpoint.
+
+Read native callbacks in `Source/Game` and pass the observed action to a movement or combat rule. Reuse the timing windows in `Source/Attempts` for queued inputs. Confirm a checkpoint when its action happens. Record the result separately so a pinned sequence can run without adding attempts to history.
+
+## Build
+
+Use the .NET 10 SDK. The locked packages include the game references.
+
+```sh
+dotnet restore Tests/Coaching.Tests/Coaching.Tests.csproj --locked-mode
+dotnet test Tests/Coaching.Tests/Coaching.Tests.csproj -c Release --no-restore -p:SkipModPackaging=true
+dotnet build SpeedrunGym.csproj -c Release --no-restore
+```
+
+The DLL goes to `bin/Release/netstandard2.1` and the Thunderstore package to `thunderstore/dist`.
+
+Fork of [Jakob Hellermann's SpeedrunGym](https://github.com/jakobhellermann/silksongmod-SpeedrunGym). See the [MIT license](https://github.com/ReKylee/silksongmod-SpeedrunGym/blob/main/LICENSE) and [artwork credits](https://github.com/ReKylee/silksongmod-SpeedrunGym/blob/main/Assets/UI/NOTICES.txt).

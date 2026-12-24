@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       force_thunderstore:
-        description: Force re-publishing to Thunderstore
+        description: Publish to Thunderstore
         required: true
         default: false
         type: boolean
@@ -17,11 +17,14 @@ on:
         required: true
         default: false
         type: boolean
-    
+
 permissions:
   contents: write
   id-token: write
   attestations: write
+
+env:
+  DOTNET_ROLL_FORWARD: LatestMajor
 
 jobs:
   build:
@@ -29,8 +32,6 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       attestation-url: ${{ steps.attest.outputs.attestation-url }}
-      # when you are ready to publish your first release, change this to 'true'
-      allow-release: 'true'
       is-new-version: ${{ !fromJSON(steps.needs-release.outputs.exists || 'true') }}
       thunderstore-artifact-id: ${{ steps.thunderstore-artifact.outputs.artifact-id }}
       nuget-artifact-id: ${{ steps.nuget-artifact.outputs.artifact-id }}
@@ -42,9 +43,11 @@ jobs:
       with:
         dotnet-version: 10.x
     - name: Build
-      run: dotnet build -c Release --verbosity normal
+      run: dotnet build SpeedrunGym.csproj -c Release -p:TreatWarningsAsErrors=true --verbosity normal
+    - name: Test coaching rules
+      run: dotnet test Tests/Coaching.Tests/Coaching.Tests.csproj -c Release -p:SkipModPackaging=true -p:TreatWarningsAsErrors=true --verbosity normal
     - name: Pack
-      run: dotnet pack -o nuget/
+      run: dotnet pack SpeedrunGym.csproj -c Release --no-build -o nuget/
     - name: Get Version
       id: version
       run: |-
@@ -66,41 +69,27 @@ jobs:
     - name: Check if release needed
       id: needs-release
       uses: mukunku/tag-exists-action@v1.7.0
-      if: github.event_name == 'push'
+      if: github.event_name == 'push' || inputs.force_thunderstore
       with:
         tag: v${{ steps.version.outputs.version }}
     - name: Generate attestation
       id: attest
       uses: actions/attest@v4.2.0
-      if: github.event_name == 'push' && steps.needs-release.outputs.exists == 'false'
+      if: steps.needs-release.outputs.exists == 'false'
       with:
         subject-path: |
           thunderstore/dist/*.zip
           nuget/*.nupkg
 
-  # Publish to Thunderstore to that users can install it
   release-thunderstore:
     needs:
       - build
       - secret-check
     runs-on: ubuntu-latest
-    # thunderstore doesn't support prerelease versions in semver so if it was used we need to skip publishing
     if: |
+      inputs.force_thunderstore &&
       needs.secret-check.outputs.has-thunderstore-secret == 'true' &&
-      !contains(needs.build.outputs.version, '-') &&
-      (
-        (
-          github.event_name == 'push' &&
-          needs.build.outputs.allow-release == 'true' &&
-          needs.build.outputs.is-new-version == 'true'
-        ) ||
-        (
-          github.event_name == 'workflow_dispatch' &&
-          github.event.inputs.force_thunderstore == 'true'
-        )
-      )
-    # Do not substitute your Thunderstore API key in this workflow! Instead, add a secret to your repository.
-    # https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets
+      !contains(needs.build.outputs.version, '-')
     env:
       THUNDERSTORE_API_KEY: ${{ secrets.THUNDERSTORE_API_KEY }}
 
@@ -125,27 +114,12 @@ jobs:
           --file thunderstore/dist/*.zip \
           --token $THUNDERSTORE_API_KEY
 
-  # Publish to NuGet so that other mods can depend on it in CI
   release-nuget:
     needs:
       - build
-      - secret-check 
+      - secret-check
     runs-on: ubuntu-latest
-    if: |
-      needs.secret-check.outputs.has-nuget-secret == 'true' && 
-      (
-        (
-          github.event_name == 'push' && 
-          needs.build.outputs.allow-release == 'true' && 
-          needs.build.outputs.is-new-version == 'true'
-        ) ||
-        (
-          github.event_name == 'workflow_dispatch' &&
-          github.event.inputs.force_nuget == 'true'
-        )
-      )
-    # Do not substitute your NuGet API key in this workflow! Instead, add a secret to your repository
-    # https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets
+    if: inputs.force_nuget && needs.secret-check.outputs.has-nuget-secret == 'true'
     env:
       NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
 
@@ -165,13 +139,14 @@ jobs:
           --api-key $NUGET_API_KEY \
           --source https://api.nuget.org/v3/index.json
 
-  # Publish to GitHub releases to keep release history on the repository (needed for this workflow to work properly
-  # but is also nice for multiple other reasons such as auto-tagging *after* a build success)
   release-github:
-    needs:
-      - build
+    needs: build
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && needs.build.outputs.allow-release == 'true' && needs.build.outputs.is-new-version == 'true'
+    if: |
+      github.event_name == 'push' &&
+      startsWith(github.event.head_commit.message, 'chore(release):') &&
+      needs.build.outputs.is-new-version == 'true' &&
+      !contains(needs.build.outputs.version, '-')
 
     steps:
     - name: Download artifact
@@ -180,19 +155,28 @@ jobs:
         artifact-ids: ${{ needs.build.outputs.thunderstore-artifact-id }}
         path: thunderstore/dist
         skip-decompress: true
+    - name: Read release notes from the package
+      env:
+        VERSION: ${{ needs.build.outputs.version }}
+        ATTESTATION: ${{ needs.build.outputs.attestation-url }}
+      run: |
+        unzip -p thunderstore/dist/*.zip CHANGELOG.md |
+          awk -v version="$VERSION" '/^## / { printSection = ($2 == version); next } printSection' > notes.txt
+        test -s notes.txt
+        echo "[Build attestation]($ATTESTATION)" >> notes.txt
     - name: Release
       uses: softprops/action-gh-release@v3
       with:
         draft: false
-        generate_release_notes: true
         fail_on_unmatched_files: true
         tag_name: v${{ needs.build.outputs.version }}
-        body: |
-          Build attested at ${{ needs.build.outputs.attestation-url }}
+        target_commitish: ${{ github.sha }}
+        body_path: notes.txt
         files: |
           thunderstore/dist/*.zip
 
   secret-check:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       has-nuget-secret: ${{ secrets.NUGET_API_KEY != '' }}

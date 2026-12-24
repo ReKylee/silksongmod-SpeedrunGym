@@ -1,179 +1,217 @@
 using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using BepInEx;
 using BepInEx.Configuration;
+using BepInEx.Logging;
 using HarmonyLib;
-using HutongGames.PlayMaker;
-using SpeedrunGym.Source.Moves;
-using SpeedrunGym.Source.WorldToasts;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using SpeedrunGym.Display;
+using SpeedrunGym.Game;
+using SpeedrunGym.Journal;
+using SpeedrunGym.Practice;
+using SpeedrunGym.Tools;
 
-namespace SpeedrunGym.Source;
+namespace SpeedrunGym;
 
-[BepInAutoPlugin("io.github.jakobhellermann.speedrungym")]
+[BepInAutoPlugin("io.github.rekylee.speedrungymplus")]
 [BepInDependency("org.silksong-modding.assethelper")]
-[BepInDependency(DebugModInterop.PluginId, BepInDependency.DependencyFlags.SoftDependency)]
 public partial class SpeedrunGymPlugin : BaseUnityPlugin {
-    internal static SpeedrunGymPlugin Instance = null!;
-    internal Harmony Harmony = null!;
-    private PreHeroUpdate preHeroUpdate = null!;
-    private readonly TrainingDummy trainingDummy = new();
-    private WorldToastManager worldToasts = null!;
+    private readonly Harmony hooks = new(Id);
+    private PracticeSession session = null!;
+    private BeforeHero? early;
+    private JournalArt? art;
+    private PracticeHud? hud;
+    private PracticeJournal? journal;
+    private SaveStates? saves;
+    private bool active;
+    private bool editing, dirty, autosave;
+    private int menuFrame = -1;
+
+    internal Settings Settings { get; private set; } = null!;
+    internal GameCapabilities Capabilities { get; private set; }
+    internal ActionCapture Actions { get; private set; } = null!;
+    internal PracticeTools Tools { get; private set; } = null!;
+    internal ManualLogSource Output => Logger;
+    internal bool Paused => journal is { BlocksGameInput: true } or { GamePaused: true };
 
     private void Awake() {
-        Instance = this;
-        Log.Init(Logger);
-        Log.Info($"Plugin {Name} ({Id}) has loaded!");
-
-        ForceCrawPogo.BindConfig(Config);
-        PogoEndlagDetector.BindConfig(Config);
-        JumpTimingDetector.BindConfig(Config);
-        WallJumpDetector.BindConfig(Config);
-        VaultDetector.BindConfig(Config);
-        SilkWasteDetector.BindConfig(Config);
-        UnhittableTint.BindConfig(Config);
-        StepJumpDetector.BindConfig(Config);
-        trainingDummy.BindConfig(Config);
-        if (SkipWait.SkipWaitFeature.Enabled) SkipWait.SkipWaitFeature.BindConfig(Config);
-
-        WorldToastManager.MaxAge = Config.Bind("Toasts",
-            "Lifetime seconds",
-            3f,
-            "How long feedback popups stay on screen before fading out.").Value;
-
-        worldToasts = WorldToastManager.Create();
-        preHeroUpdate = gameObject.AddComponent<PreHeroUpdate>();
-        SceneManager.sceneLoaded += OnSceneLoaded;
-
         try {
-            Harmony = Harmony.CreateAndPatchAll(GetType().Assembly);
-        } catch (Exception e) {
-            Log.Info($"Plugin {Name} ({Id}) failed to initialize: {e}");
+            Capabilities = new GameCapabilities(Application.version, AccessTools.Method(typeof(DamageHero), "ToggleDamaged"));
+            session = new PracticeSession(Capabilities);
+            Settings = new Settings(Config, session);
+            Actions = new ActionCapture(session, new PlayerInputs(), Settings);
+            Tools = new PracticeTools(this, Settings);
+            early = gameObject.AddComponent<BeforeHero>();
+            Refresh();
+            Runtime.Plugin = this;
+            hooks.PatchAll(typeof(SpeedrunGymPlugin).Assembly);
+            SceneManager.sceneLoaded += OnScene;
+            Config.SettingChanged += SettingChanged;
+            active = true;
+        } catch (Exception error) {
+            Logger.LogError($"Could not start Speedrun Gym Plus: {error.Message}");
+            Stop();
         }
     }
 
     private void Start() {
-        // Register after DebugMod Awake
+        if (!active) return;
         try {
-            RegisterInDebugMod();
-        } catch (Exception e) {
-            Log.Error(e);
+            art = new JournalArt();
+            hud = new PracticeHud(Settings, session, art);
+            session.ResultReady += hud.Show;
+            session.NoticeReady += hud.Notice;
+        } catch (Exception error) { Log.Error("Could not open the practice display", error); }
+        try {
+            if (art != null) journal = new PracticeJournal(Settings, session, art, Tools, Editing);
+        } catch (Exception error) { DisableJournal(error); }
+        try {
+            saves = new SaveStates(ResetRoom);
+            saves.Connect();
+        } catch (Exception error) { Log.Error("Savestate integration unavailable", error); }
+    }
+
+    private void Editing(bool open) {
+        if (editing == open) return;
+        editing = open;
+        if (open) {
+            autosave = Config.SaveOnConfigSet;
+            Config.SaveOnConfigSet = false;
+            Actions.Reset();
+            return;
         }
+        Config.SaveOnConfigSet = autosave;
+        if (active) Refresh();
+        if (dirty) Config.Save();
+        dirty = false;
     }
 
-    /// DebugMod is a soft dependency: this method's body references its types, so it must only run (and be JITted)
-    /// while DebugMod is loaded. NoInlining keeps it out of Start's body.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private void RegisterInDebugMod() {
-        if (!DebugModInterop.Installed) return;
-
-        DebugModInterop.RegisterSubmenu(() => "Speedrun Gym", GetGymMenu);
-        DebugModInterop.HookSavestateLoad();
+    private void SettingChanged(object sender, SettingChangedEventArgs args) {
+        var entry = args.ChangedSetting;
+        Tools.Changed(entry);
+        if (editing) {
+            Settings.Apply();
+            dirty = true;
+            return;
+        }
+        Refresh();
     }
 
-    /// created once and reused: DebugMod's palette history dedupes by item reference, so fresh instances per open would
-    /// accumulate duplicate history entries
-    private List<DebugMod.UI.CommandPalette.CommandPaletteItem>? gymMenuItems;
+    private void Refresh() {
+        Settings.Apply();
+        Actions.Configure();
+        if (early) early!.enabled = Actions.Running;
+        if (!Settings.Enabled.Value) hud?.Clear();
+    }
 
-    private List<DebugMod.UI.CommandPalette.CommandPaletteItem> GetGymMenu() => gymMenuItems ??= [
-        DebugModInterop.CreateSubmenu("Training Dummy", () => [
-            DebugModInterop.CreateAction("Spawn", trainingDummy.Spawn),
-            DebugModInterop.CreateAction("Despawn all", trainingDummy.DespawnAll),
-        ]),
-        DebugModInterop.CreateSubmenu("Visualization", () => [
-            CreateConfigToggle("Pogo Endlag", PogoEndlagDetector.enabled),
-            CreateConfigToggle("Jump Timing Repress", JumpTimingDetector.repress),
-            CreateConfigToggle("Jump Timing Sprintjump Release", JumpTimingDetector.sprintjumpRelease),
-            CreateConfigToggle("Walljump", WallJumpDetector.enabled),
-            CreateConfigToggle("Vault", VaultDetector.enabled),
-            CreateConfigToggle("Silk Waste", SilkWasteDetector.enabled),
-            CreateConfigToggle("Unhittable Tint", UnhittableTint.Enabled),
-        ]),
-    ];
+    internal bool ProcessMenu() {
+        if (!active || journal == null) return false;
+        if (menuFrame != Time.frameCount) {
+            menuFrame = Time.frameCount;
+            try { journal.Update(); }
+            catch (Exception error) { DisableJournal(error); }
+        }
+        return journal is { BlocksGameInput: true };
+    }
 
-    private static DebugMod.UI.CommandPalette.CommandPaletteItem CreateConfigToggle(string title, ConfigEntry<bool> entry)
-        => DebugModInterop.CreateAction(() => $"{title}: {(entry.Value ? "On" : "Off")}", () => entry.Value = !entry.Value);
+    private void DisableJournal(Exception error) {
+        Log.Error("Practice menu closed", error);
+        var failed = journal;
+        journal = null;
+        Cleanup(() => failed?.Dispose());
+        Editing(false);
+    }
+
+    private static bool Pressed(KeyboardShortcut binding) => binding.MainKey != KeyCode.None && binding.IsDown();
 
     private void Update() {
+        if (!active || ProcessMenu() || Paused || !Input.anyKeyDown) return;
         try {
-            if (SkipWait.SkipWaitFeature.Enabled) SkipWait.SkipWaitFeature.Update();
-        } catch (Exception e) {
-            Log.Error("Error during Update", e);
-        }
+            if (Pressed(Settings.TogglePin.Value)) Settings.PinEnabled.Value = !Settings.PinEnabled.Value;
+            else if (Pressed(Settings.NextPin.Value)) Settings.CyclePin();
+            else if (Pressed(Settings.ClearShortcut.Value)) Tools.DespawnAll();
+            else if (Pressed(Settings.SpawnShortcut.Value)) Tools.Spawn();
+        } catch (Exception error) { Log.Error(error); }
+    }
+
+    private void FixedUpdate() {
+        if (active && !Paused && Settings.SpeedEnabled.Value) Tools.Speed(HeroController.UnsafeInstance);
     }
 
     private void LateUpdate() {
+        if (!active) return;
+        var hero = HeroController.UnsafeInstance;
+        bool paused = Paused || hero && hero.cState is { isPaused: true };
         try {
-            PogoEndlagDetector.LateUpdate();
-            WallJumpDetector.LateUpdate(); // before JumpTimingDetector, which skips presses it claims
-            JumpTimingDetector.LateUpdate();
-            VaultDetector.LateUpdate();
-            trainingDummy.LateUpdate();
-            UnhittableTint.LateUpdate();
-            StepJumpDetector.LateUpdate();
-            worldToasts.Update();
-        } catch (Exception e) {
-            Log.Error("Error during LateUpdate", e);
+            if (!paused && Actions.Prepare(hero)) Actions.AfterHero(hero, Runtime.Now);
+        } catch (Exception error) {
+            Log.Error(error);
+            Actions.Reset();
         }
+        try {
+            Tools.Tint.Update();
+            var reading = paused ? default : Tools.Speed(hero);
+            hud?.Update(hero, paused, Actions.Running ? Actions.Movement.Ruler : default, reading);
+        } catch (Exception error) { Log.Error(error); }
+    }
+
+    private void ResetRoom() {
+        Actions.Reset();
+        Actions.Movement.ClearComparisons();
+        hud?.Clear();
+        Tools.Leave();
+    }
+
+    internal void LeaveScene() {
+        try { journal?.Close(); }
+        catch (Exception error) { DisableJournal(error); }
+        Cleanup(ResetRoom);
+    }
+
+    private void OnScene(Scene scene, LoadSceneMode mode) {
+        LeaveScene();
+        try { journal?.BindPauseMenu(); }
+        catch (Exception error) { DisableJournal(error); }
     }
 
     private void OnDestroy() {
-        // Clean up everything, in order to support hot reloading
+        if (active) Stop();
+    }
 
-        try {
-            SceneManager.sceneLoaded -= OnSceneLoaded;
-            Destroy(preHeroUpdate);
-            Harmony.UnpatchSelf();
-            ForceCrawPogo.Cleanup();
-            worldToasts.Destroy();
-            trainingDummy.Dispose();
-            UnhittableTint.Dispose();
-            if (DebugModInterop.Installed) DebugModInterop.UnhookSavestateLoad();
-        } catch (Exception e) {
-            Log.Info($"Plugin {Name} ({Id}) failed to clean up: {e}");
+    private void Stop() {
+        active = false;
+        Config.SettingChanged -= SettingChanged;
+        SceneManager.sceneLoaded -= OnScene;
+        if (early) Destroy(early);
+        Cleanup(() => saves?.Dispose());
+        Cleanup(() => hooks.UnpatchSelf());
+        Cleanup(() => journal?.Dispose());
+        Cleanup(() => Editing(false));
+        if (hud != null) {
+            session.ResultReady -= hud.Show;
+            session.NoticeReady -= hud.Notice;
         }
-
-        Log.Info($"Plugin {Name} ({Id}) has been unloaded!");
+        Cleanup(() => Actions?.Reset());
+        Cleanup(() => Tools?.Dispose());
+        Cleanup(() => hud?.Dispose());
+        Cleanup(() => art?.Dispose());
+        if (Runtime.Plugin == this) Runtime.Plugin = null;
     }
 
-    /// Single global scene-loaded listener; dispatches to features that need it.
-    private static void OnSceneLoaded(Scene scene, LoadSceneMode loadMode) {
-        try {
-            ResetMoveState();
-            ForceCrawPogo.OnSceneLoaded();
-            UnhittableTint.OnSceneLoaded();
-        } catch (Exception e) {
-            Log.Error("Error during OnSceneLoaded", e);
-        }
-    }
-
-    internal static void ResetMoveState() {
-        WorldToastManager.ClearAll();
-        PogoEndlagDetector.Reset();
-        WallJumpDetector.Reset();
-        JumpTimingDetector.Reset();
-        VaultDetector.Reset();
-        StepJumpDetector.Reset();
-    }
-
-    internal static new void StartCoroutine(IEnumerator coroutine) {
-        ((MonoBehaviour)Instance).StartCoroutine(coroutine);
+    private static void Cleanup(Action action) {
+        try { action(); }
+        catch (Exception error) { Log.Error(error); }
     }
 }
 
-[HarmonyPatch]
-internal static class FsmStatePatches {
-    [HarmonyPrefix]
-    [HarmonyPatch(typeof(Fsm), nameof(Fsm.EnterState), typeof(FsmState))]
-    private static void EnterState(Fsm __instance, FsmState state) {
+// Sample just before HeroController (208) can spend a queue or clear an input.
+[DefaultExecutionOrder(207)]
+internal sealed class BeforeHero : MonoBehaviour {
+    private void Update() {
+        if (Runtime.Plugin is not { Paused: false } plugin) return;
+        var hero = HeroController.UnsafeInstance;
         try {
-            ForceCrawPogo.OnEnterState(__instance, state);
-            VaultDetector.OnEnterState(__instance, state);
-        } catch (Exception e) {
-            Log.Error(e);
-        }
+            if (plugin.Actions.Prepare(hero)) plugin.Actions.BeforeHero(hero, Runtime.Now);
+        } catch (Exception error) { Log.Error(error); }
     }
 }
