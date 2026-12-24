@@ -1,6 +1,5 @@
 using SpeedrunGym.Attempts;
-using SpeedrunGym.Movement;
-using SpeedrunGym.Practice;
+using SpeedrunGym.Gameplay;
 using static SpeedrunGym.Inputs.Prompt;
 using static SpeedrunGym.Practice.Resource;
 
@@ -12,7 +11,7 @@ internal static class JumpSequences {
     internal static readonly Metric ClingTime = new("Cling");
     private static readonly Metric Rise = new("Rise", MetricFormat.Units, HeightReference.FullHeight);
 
-    internal static Measure? WallRise(float? height) => height is > 0 ? new Measure(Rise, height.Value) : null;
+    internal static Measurement? WallRise(float? height) => height is > 0 ? new Measurement(Rise, height.Value) : null;
 
     internal const string RepressCue = "Repress Jump sooner.";
     internal static readonly Resource StepGuide = MovementGuide("stepjumps--lazyman-jumps");

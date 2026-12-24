@@ -107,12 +107,12 @@ internal sealed class EntryPane {
 
     internal void RefreshBindings() {
         if (results || current == null || !controls.Inputs.BindingsChanged(ref bindingRevision)) return;
-        for (int i = 0; i < current.Inputs.Count; i++) {
+        for (int i = 0; i < current.Sequences.Count; i++) {
             if (i == variants.Count) variants.Add(new Variation(rows, controls, pin));
-            var sequence = current.Inputs[i];
-            variants[i].Bind(sequence, current.Inputs.Count > 1);
+            var sequence = current.Sequences[i];
+            variants[i].Bind(sequence, current.Sequences.Count > 1);
         }
-        for (int i = current.Inputs.Count; i < variants.Count; i++) variants[i].Root.SetVisible(false);
+        for (int i = current.Sequences.Count; i < variants.Count; i++) variants[i].Root.SetVisible(false);
         ShowPins();
     }
 
@@ -120,7 +120,7 @@ internal sealed class EntryPane {
         if (results || current == null) return;
         var selected = session.Pin;
         foreach (var view in variants) view.ShowPin(selected);
-        status.text = Abilities.Explain(selected?.Entry == current ? selected.Missing : current.Missing);
+        status.text = Abilities.Explain(selected?.Technique == current ? selected.Missing : current.Missing);
         status.SetVisible(status.text.Length != 0);
     }
 

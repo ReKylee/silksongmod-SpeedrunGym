@@ -16,7 +16,7 @@ internal static class ClawlineCombo {
             .Resources(
                 CombatGuide("clawline-combos"),
                 CombatClip("Lace 2", "clawline-combo.gif"))
-            .Route(timeoutMs: 1200);
+            .Sequence(timeoutMs: 1200);
         claw.From(clawline)
             .Then(session.Inputs.DownDash)
             .SlashAfterDash(session, SlashDelay, SlashCue)

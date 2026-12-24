@@ -14,7 +14,7 @@ internal static class SprintJump {
             .Group("Jump inputs", "prompt_swiftstep")
             .Describe("Hold Jump until Hornet stops gaining height.")
             .Target("Match the height of a full sprint jump.")
-            .Route();
+            .Sequence();
 
         height.Start(sprint.SprintLaunch, Hold(input.Dash))
             .Until(sprint.SprintCancelled)
@@ -25,7 +25,7 @@ internal static class SprintJump {
                     : !peak.Low ? (Verdict.Good, "Full height")
                     : !peak.HeldThroughout ? (Verdict.Almost, "Hold Jump longer.")
                     : (Verdict.Observed, "Below full height");
-                height.Report(grade, cue, new(new Measure(HeightGain, peak.Extra), new Measure(peakHeight, peak.Height)));
+                height.Report(grade, cue, new(new Measurement(HeightGain, peak.Extra), new Measurement(peakHeight, peak.Height)));
             });
     }
 }

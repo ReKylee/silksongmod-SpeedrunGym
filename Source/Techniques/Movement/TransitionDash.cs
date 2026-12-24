@@ -16,7 +16,7 @@ internal static class TransitionDash {
             .Aliases("Dash out of transitions")
             .DuringTransitions()
             .Resources(Video(26, 38))
-            .Route(timeoutMs: 1200);
+            .Sequence(timeoutMs: 1200);
         var dash = input.Dash;
         var carried = entry.When(session.Entered, Hold(input.Dash)).If(sprinting => sprinting);
         var entered = entry.Start(session.Entered, Note("room edge")).Await(input.Dash.Timing);

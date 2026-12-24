@@ -11,7 +11,7 @@ using SpeedrunGym.Techniques.Movement;
 namespace SpeedrunGym.Practice;
 
 internal sealed class PracticeSession {
-    private readonly List<Technique> entries = [];
+    private readonly List<Technique> techniques = [];
     private readonly List<Sequence> sequences = [];
     private readonly List<Sequence> timed = [];
     private readonly HashSet<Control> controls = [];
@@ -55,14 +55,14 @@ internal sealed class PracticeSession {
         pair = DashSlashReset.Define(this, cancel, triple);
         PogoDashSlash.Define(this, pogo);
         ClawlineCombo.Define(this, clawline);
-        var spear = new SpearPractice(this);
+        var spear = new SpearSequences(this);
         Silkspear.Define(spear);
         LandingSpear.Define(spear);
         DashAttackSpear.Define(spear);
         PogoSpear.Define(spear);
         TurnaroundSpear.Define(spear);
         WallSpear.Define(spear);
-        var circlet = new CircletPractice(this);
+        var circlet = new CircletSequences(this);
         SawtoothFloat.Define(circlet);
         SawtoothDoubleJump.Define(circlet);
         SawtoothPogo.Define(circlet);
@@ -85,7 +85,7 @@ internal sealed class PracticeSession {
     internal bool Enabled { get; set; } = true;
     internal Tick Now { get; private set; }
     internal Sequence? Pin { get; set; }
-    internal IReadOnlyList<Technique> Techniques => entries;
+    internal IReadOnlyList<Technique> Techniques => techniques;
     internal Signal<Tick> Landed { get; } = new();
     internal Signal<bool> Entered { get; } = new();
     internal Signal<Tick> Brewing { get; } = new();
@@ -105,11 +105,11 @@ internal sealed class PracticeSession {
     internal Spear Spear { get; }
     internal Circlet Circlet { get; }
 
-    internal void Add(Technique entry) => entries.Add(entry);
+    internal void Add(Technique technique) => techniques.Add(technique);
 
-    internal Sequence Sequence(int timeoutMs = 0, Ability requires = Ability.None, Technique? entry = null,
+    internal Sequence Sequence(int timeoutMs = 0, Ability requires = Ability.None, Technique? technique = null,
         string id = "", string label = "") {
-        var sequence = new Sequence(this, entry, id, label, requires, timeoutMs);
+        var sequence = new Sequence(this, technique, id, label, requires, timeoutMs);
         sequences.Add(sequence);
         return sequence;
     }
@@ -131,8 +131,8 @@ internal sealed class PracticeSession {
         for (int i = timed.Count - 1; i >= 0; i--) timed[i].Expire();
     }
 
-    internal void WatchTimeout(Sequence route) => timed.Add(route);
-    internal void StopTimeout(Sequence route) => timed.Remove(route);
+    internal void WatchTimeout(Sequence sequence) => timed.Add(sequence);
+    internal void StopTimeout(Sequence sequence) => timed.Remove(sequence);
 
     internal void Reset() {
         foreach (var sequence in sequences) sequence.Reset();

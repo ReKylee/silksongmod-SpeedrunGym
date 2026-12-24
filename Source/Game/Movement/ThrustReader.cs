@@ -2,7 +2,6 @@ using GlobalEnums;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Gameplay;
 using SpeedrunGym.Inputs;
-using SpeedrunGym.Movement;
 using UnityEngine;
 
 namespace SpeedrunGym.Game;

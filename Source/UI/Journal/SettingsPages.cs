@@ -5,7 +5,7 @@ using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
 using SpeedrunGym.Game;
-using SpeedrunGym.Movement;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Tools;
 using static SpeedrunGym.UI.Widgets;
@@ -120,7 +120,7 @@ internal sealed class SettingsPages(JournalControls controls, Settings settings,
         ResultTile Preview(bool compact) {
             var definition = settings.Default;
             var target = definition.Timing.Targets.LastOrDefault();
-            var sample = target == null ? (Measure?)null : new Measure(target, 100, 6);
+            var sample = target == null ? (Measurement?)null : new Measurement(target, 100, 6);
             var (message, shortText) = sample is { } value ? definition.Timing.Correction(value) : ("Try again.", "Try again");
             var values = new Measurements(sample);
             var row = Row(cards, "Preview");

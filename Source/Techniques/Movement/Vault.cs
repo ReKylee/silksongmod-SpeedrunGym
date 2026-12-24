@@ -14,7 +14,7 @@ internal static class Vault {
             .Describe("Dash into a low ledge to clear it without jumping.")
             .Target("Clear the ledge with both feet.")
             .Aliases("Dash vault")
-            .Route();
+            .Sequence();
 
         vault.Start(dash.VaultApproach, Note("approach low ledge"))
             .Until(dash.VaultCancelled)

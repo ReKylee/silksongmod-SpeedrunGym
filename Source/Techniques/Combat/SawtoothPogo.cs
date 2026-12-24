@@ -1,18 +1,18 @@
 using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
-using static SpeedrunGym.Practice.Sequences.CircletPractice;
+using static SpeedrunGym.Practice.Sequences.CircletSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class SawtoothPogo {
-    internal static void Define(CircletPractice circlet) {
+    internal static void Define(CircletSequences circlet) {
         var strikes = circlet.Session.Circlet;
         var pogo = circlet.Session.Combat("sawtooth-pogo", "Circlet pogo cancel")
             .Group(GroupName, Icon)
             .Describe("Combine a circlet strike and a pogo on the same target.")
             .Target("Damage one target with both hits.")
-            .Route();
+            .Sequence();
 
         var strike = pogo.From(circlet.OpenCloak)
             .Then(strikes.StrikePogo, circlet.Session.Inputs.Pogo.Prompts).If(hit => !hit.DoubleJump);
@@ -22,7 +22,7 @@ internal static class SawtoothPogo {
                 pogo.Cancel();
                 return;
             }
-            pogo.Measure(Measure.Time(Composition.Duration, hit.PogoDelay));
+            pogo.Measure(Measurement.Time(Composition.Duration, hit.PogoDelay));
             if (!hit.PogoDamage && hit.Damage == 0) {
                 circlet.Miss(pogo, hit, SkillMatch.Combination);
                 return;

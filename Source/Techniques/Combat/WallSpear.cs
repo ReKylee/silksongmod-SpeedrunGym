@@ -3,12 +3,12 @@ using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Inputs.Prompt;
 using static SpeedrunGym.Practice.Resource;
-using static SpeedrunGym.Practice.Sequences.SpearPractice;
+using static SpeedrunGym.Practice.Sequences.SpearSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class WallSpear {
-    internal static void Define(SpearPractice spear) {
+    internal static void Define(SpearSequences spear) {
         var casts = spear.Session.Spear;
         var wall = spear.Session.Combat("wall-spear", "Wall-cancel spear")
             .Group(GroupName, Icon)
@@ -20,7 +20,7 @@ internal static class WallSpear {
                 CombatGuide("wall-cancel-spears"),
                 CombatClip("Grand Mother Silk", "wall-cancel-spear.gif"),
                 Video(22, 44))
-            .Route();
+            .Sequence();
 
         wall.From(spear.Cast);
         wall.Note("enemy before wall");

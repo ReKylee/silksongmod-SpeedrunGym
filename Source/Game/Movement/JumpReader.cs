@@ -3,7 +3,7 @@ using SpeedrunGym.Practice;
 
 namespace SpeedrunGym.Game;
 
-internal sealed class JumpEvents(PracticeSession session, JumpHeight height, ThrustReader thrusts) {
+internal sealed class JumpReader(PracticeSession session, JumpHeightReader height, ThrustReader thrusts) {
     private bool? bufferedJump;
     internal bool ExecutingQueue { get; set; }
 

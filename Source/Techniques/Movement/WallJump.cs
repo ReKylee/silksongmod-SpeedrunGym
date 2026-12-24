@@ -19,7 +19,7 @@ internal static class WallJump {
             .Describe("Queue Jump while approaching the wall. Use Wall cling to time a jump from contact.")
             .Target("Jump as soon as the wall comes within reach.")
             .Score(QueueDelay, "Queue Jump sooner.")
-            .Route(requires: Ability.WallJump | Ability.WallQueue);
+            .Sequence(requires: Ability.WallJump | Ability.WallQueue);
 
         queue.When(wall.ReachStarted, Press(input.Move, "toward wall"))
             .Until(wall.ReachLost)
@@ -32,9 +32,9 @@ internal static class WallJump {
         queue.On(wall.OutsideReach, delay => {
             if (delay.Milliseconds > 0)
                 queue.Publish(Verdict.Missed, "Press Jump before leaving walljump reach.",
-                    new(Measure.Time(PastReach, delay)));
+                    new(Measurement.Time(PastReach, delay)));
             else queue.Publish(Verdict.Missed, "Press Jump once the wall is in reach.",
-                new(Measure.Time(QueueDelay, delay)));
+                new(Measurement.Time(QueueDelay, delay)));
         });
         queue.On(wall.WallBlocked, block => {
             if (block.Reason == WallBlock.NoDirection && !block.DirectionBlocked)
@@ -48,17 +48,17 @@ internal static class WallJump {
     }
 
     private static void GradeQueue(Sequence queue, WallLaunch jump, float? height) {
-        var delay = Measure.Time(Repress, jump.Repress);
-        var cling = Measure.Time(ClingTime, jump.Cling);
+        var delay = Measurement.Time(Repress, jump.Repress);
+        var cling = Measurement.Time(ClingTime, jump.Cling);
         var rise = WallRise(height);
         if (jump.Wait is { } wait) {
-            var extra = wait.Frames > 0 ? Measure.Time(QueueWait, wait) : cling;
-            queue.Record("Queued walljump confirmed", new(Measure.Time(QueueDelay, jump.Queue), delay, extra, rise));
+            var extra = wait.Frames > 0 ? Measurement.Time(QueueWait, wait) : cling;
+            queue.Record("Queued walljump confirmed", new(Measurement.Time(QueueDelay, jump.Queue), delay, extra, rise));
         }
         else if (jump.ShortQueue)
             queue.Publish(Verdict.Almost, "Queue Jump before touching the wall.",
-                new(Measure.Time(Composition.Duration, jump.Queue), delay, cling, rise));
+                new(Measurement.Time(Composition.Duration, jump.Queue), delay, cling, rise));
         else queue.Publish(Verdict.Observed, "Contact walljump confirmed",
-            new(Measure.Time(Composition.Duration, jump.Touch), delay, cling, rise));
+            new(Measurement.Time(Composition.Duration, jump.Touch), delay, cling, rise));
     }
 }

@@ -20,20 +20,20 @@ internal static class PogoDashThrough {
                 MovementClip("Pogo", "pogo-dash-through.gif"),
                 MovementClip("Clawline", "clawline-dash-through.gif"),
                 Video(26, 53));
-        var pogo = through.Route("pogo", "Pogo", timeoutMs: 1200);
+        var pogo = through.Sequence("pogo", "Pogo", timeoutMs: 1200);
         Finish(pogo, pogo.From(pogoHit), "Protected pogo dash");
-        var hook = through.Route("clawline", "Clawline", timeoutMs: 1200);
+        var hook = through.Sequence("clawline", "Clawline", timeoutMs: 1200);
         Finish(hook, hook.From(clawline).Then(session.ClawlineHit, Note("hit")), "Protected Clawline dash");
 
-        void Finish(Sequence route, Step<bool> hit, string message) {
+        void Finish(Sequence sequence, Step<bool> hit, string message) {
             bool protectedAtHit = false;
             hit.Do(protection => protectedAtHit = protection)
                 .Until(input.DownDash)
                 .Then(input.ForwardDash)
                 .Do(dash => {
-                    if (dash.Protected) route.Report(Verdict.Good, message);
-                    else if (protectedAtHit) route.Report(Verdict.Almost, "Dash sooner after the hit.", compact: "Dash sooner");
-                    else route.Report(Verdict.Observed, "No hit protection recorded");
+                    if (dash.Protected) sequence.Report(Verdict.Good, message);
+                    else if (protectedAtHit) sequence.Report(Verdict.Almost, "Dash sooner after the hit.", compact: "Dash sooner");
+                    else sequence.Report(Verdict.Observed, "No hit protection recorded");
                 });
         }
     }

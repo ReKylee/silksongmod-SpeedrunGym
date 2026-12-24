@@ -28,7 +28,7 @@ internal static class ActionHooks {
         var before = __state;
         if (Runtime.Observing(__instance))
             Runtime.Game?.Inputs.OnDash(__instance, Runtime.Now, before.Airborne, before.Cooldown,
-                ContactEvents.Protection(__instance));
+                ContactReader.Protection(__instance));
     }
 
     [HarmonyPrefix, HarmonyPatch(nameof(HeroController.Attack))]
@@ -63,7 +63,7 @@ internal static class ActionHooks {
         var now = Runtime.Now;
         game.Session.Interrupted.Emit(now);
         game.Spear.BeforeThrow(__instance, now);
-        __state = (Silk.BeforeThrow(__instance, game.Session), __instance.cState.isUsingSilkSkill);
+        __state = (SilkReader.BeforeThrow(__instance, game.Session), __instance.cState.isUsingSilkSkill);
     }
 
     [HarmonyPostfix, HarmonyPatch(nameof(HeroController.ThrowTool))]
@@ -77,27 +77,6 @@ internal static class ActionHooks {
     [HarmonyPrefix, HarmonyPatch(nameof(HeroController.SilkGain), typeof(HitInstance))]
     private static void BeforeSilkGain(HeroController __instance, HitInstance hitInstance) {
         if (Runtime.Observing(__instance) && Runtime.Game is { } game)
-            Silk.SilkGain(game.Session, __instance, Runtime.Now, hitInstance);
-    }
-}
-
-[HarmonyPatch(typeof(HeroControllerStates), nameof(HeroControllerStates.SetState)), HarmonyWrapSafe]
-internal static class StateHooks {
-    [HarmonyPrefix]
-    private static void Before(HeroControllerStates __instance, out (bool Sprint, bool Bind) __state) =>
-        __state = (__instance.isSprinting, __instance.isBinding);
-
-    [HarmonyPostfix]
-    private static void After(HeroControllerStates __instance, (bool Sprint, bool Bind) __state) {
-        var before = __state;
-        bool sprintChanged = __instance.isSprinting != before.Sprint;
-        bool startedBind = __instance.isBinding && !before.Bind;
-        if (!sprintChanged && !startedBind) return;
-
-        var hero = HeroController.UnsafeInstance;
-        if (!Runtime.Observing(hero) || hero.cState != __instance) return;
-        var inputs = Runtime.Game!.Inputs;
-        if (sprintChanged) (__instance.isSprinting ? inputs.SprintStarted : inputs.SprintStopped).Emit(Runtime.Now);
-        if (startedBind) inputs.Cast.Performed.Emit(Runtime.Now);
+            SilkReader.SilkGain(game.Session, __instance, Runtime.Now, hitInstance);
     }
 }

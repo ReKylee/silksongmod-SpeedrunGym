@@ -3,7 +3,7 @@ using SpeedrunGym.Practice;
 
 namespace SpeedrunGym.Game;
 
-internal static class Silk {
+internal static class SilkReader {
     internal static int BeforeThrow(HeroController hero, PracticeSession session) {
         if (!session.SilkSpent.Observed || !hero.willThrowTool || hero.willThrowTool.Type != ToolItemType.Skill) return 0;
         return FullSpool(hero.playerData) ? hero.playerData.silk : 0;

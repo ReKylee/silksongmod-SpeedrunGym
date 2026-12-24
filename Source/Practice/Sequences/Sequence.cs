@@ -3,14 +3,13 @@ using System.Collections.Generic;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Gameplay;
 using SpeedrunGym.Inputs;
-using SpeedrunGym.Practice;
 
 namespace SpeedrunGym.Practice.Sequences;
 
 internal sealed class Sequence : ISequence {
     private enum Participation { Off, Observing, Tracking }
 
-    Sequence ISequence.Route => this;
+    Sequence ISequence.Sequence => this;
     private readonly PracticeSession session;
     private readonly List<Step> steps = [];
     private readonly HashSet<Signal> signals = [];
@@ -25,7 +24,7 @@ internal sealed class Sequence : ISequence {
     private Participation participation;
     private bool Connected => participation != Participation.Off;
 
-    internal Technique? Entry { get; }
+    internal Technique? Technique { get; }
     internal string Id { get; }
     internal string Label { get; }
     internal IReadOnlyList<Step> Steps => steps;
@@ -47,7 +46,7 @@ internal sealed class Sequence : ISequence {
     internal Sequence(PracticeSession session, Technique? technique, string id, string label, Ability requires, int timeoutMs) {
         this.session = session;
         this.timeoutMs = timeoutMs;
-        Entry = technique;
+        Technique = technique;
         Id = technique == null ? "" : id.Length == 0 ? technique.Id : $"{technique.Id}/{id}";
         Label = label;
         prerequisites = requires;
@@ -71,7 +70,7 @@ internal sealed class Sequence : ISequence {
 
     internal void Connect(HashSet<Control> controls) {
         bool eligible = session.Enabled && Missing == Ability.None;
-        bool scored = eligible && Entry?.Enabled == true;
+        bool scored = eligible && Technique?.Enabled == true;
         bool active = scored || eligible && session.Pin == this;
         if (branches != null) {
             foreach (var branch in branches) {
@@ -100,7 +99,7 @@ internal sealed class Sequence : ISequence {
     internal Step<T> Start<T>(Signal<T> signal, params Prompt[] prompts) => Listen(signal, prompts, Stage.Start);
 
     internal Step<T> From<T>(Step<T> prefix) {
-        var parent = prefix.Route;
+        var parent = prefix.Sequence;
         if (steps.Count != 0 || parent.session != session || parent == this)
             throw new InvalidOperationException("Continue from a step in the same session.");
         source = parent;
@@ -108,7 +107,7 @@ internal sealed class Sequence : ISequence {
         // Only inherit the requirements and measurements up to the chosen step.
         inherited = prefix.Mask | (prefix.Mask - 1);
         foreach (var step in parent.steps) {
-            if (Entry != null) step.Targets?.Invoke(Entry.Timing);
+            if (Technique != null) step.Targets?.Invoke(Technique.Timing);
             if (step == prefix) break;
             steps.Add(step);
         }
@@ -190,7 +189,7 @@ internal sealed class Sequence : ISequence {
         limit = ms;
     }
 
-    internal void Measure(Measure? measure) {
+    internal void Measure(Measurement? measure) {
         if (measure is { } sample) Samples = Samples.Append(sample);
     }
 
@@ -209,7 +208,7 @@ internal sealed class Sequence : ISequence {
         Running = false;
         Samples = default;
         progress = 0;
-        if (Entry != null) Entry.Hint = null;
+        if (Technique != null) Technique.Hint = null;
     }
 
     internal void Reset() {
@@ -235,8 +234,8 @@ internal sealed class Sequence : ISequence {
     }
 
     internal void Record(string message, Measurements data, string? compact = null, bool merged = false) {
-        if (!Tracked || Entry == null) return;
-        var timing = Entry.Timing;
+        if (!Tracked || Technique == null) return;
+        var timing = Technique.Timing;
         var score = timing.Evaluate(data);
         var verdict = score.HasValue ? Verdict.Good : Verdict.Observed;
         if (score?.Outside is { } error) {
@@ -254,9 +253,9 @@ internal sealed class Sequence : ISequence {
 
     // Delayed evidence, such as a walljump peak, must not clear the next attempt.
     internal void Publish(Verdict verdict, string message, Measurements data, string? compact = null, bool merged = false) {
-        if (!Tracked || Entry == null) return;
-        var result = new Result(Entry, verdict, message, data, compact);
-        Entry.History.Append(result);
+        if (!Tracked || Technique == null) return;
+        var result = new Result(Technique, verdict, message, data, compact);
+        Technique.History.Append(result);
         if (!merged) session.Publish(result);
     }
 }

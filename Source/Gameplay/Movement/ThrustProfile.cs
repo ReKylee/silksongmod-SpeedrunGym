@@ -1,28 +1,4 @@
-using System;
-
-namespace SpeedrunGym.Movement;
-
-internal readonly struct HeightReference(double center, double tolerance) {
-    internal const float FullHeight = 5.483998f;
-    internal static readonly HeightReference Full = new(FullHeight, .04);
-    internal static readonly HeightReference Wall = new(FullHeight, 0);
-
-    internal double Center { get; } = center;
-    internal double Minimum => Math.Max(0, Center - tolerance);
-    internal double Maximum => Center + tolerance;
-}
-
-internal struct JumpRise(float origin, bool held) {
-    internal bool Held { get; private set; } = held;
-    internal float Height { get; private set; }
-
-    internal void Release() => Held = false;
-
-    internal void Sample(float position) {
-        float delta = position - origin;
-        if (delta > Height && float.IsFinite(delta)) Height = delta;
-    }
-}
+namespace SpeedrunGym.Gameplay;
 
 internal readonly struct ThrustProfile(float speed, float duration, float tick) {
     internal float Speed { get; } = speed;

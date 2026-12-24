@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
 using SpeedrunGym.Gameplay;
-using SpeedrunGym.Movement;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using UnityEngine;
@@ -60,7 +59,7 @@ internal sealed class Settings {
         Sequence? first = null;
         bool found = after == null;
         foreach (var item in session.Techniques) {
-            foreach (var variation in item.Inputs) {
+            foreach (var variation in item.Sequences) {
                 if (item.Enabled && variation.Missing == Ability.None) {
                     first ??= variation;
                     if (found) return variation;
@@ -157,7 +156,7 @@ internal sealed class Settings {
         foreach (var entry in session.Techniques) {
             string section = Section(entry);
             techniques.Add(section, new TechniqueSettings(file, section, entry));
-            foreach (var sequence in entry.Inputs) sequences.Add(sequence.Id, sequence);
+            foreach (var sequence in entry.Sequences) sequences.Add(sequence.Id, sequence);
         }
 
         Enabled = file.Bind("Tracking", "Enabled", true);

@@ -2,12 +2,12 @@ using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Practice.Resource;
-using static SpeedrunGym.Practice.Sequences.SpearPractice;
+using static SpeedrunGym.Practice.Sequences.SpearSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class PogoSpear {
-    internal static void Define(SpearPractice spear) {
+    internal static void Define(SpearSequences spear) {
         var pogo = spear.Session.Combat("pogo-spear", "Pogo spear")
             .Group(GroupName, Icon)
             .Name("Pogo Spears")

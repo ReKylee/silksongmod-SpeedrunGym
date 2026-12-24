@@ -17,24 +17,24 @@ internal static class JumpDash {
             .Resources(
                 MovementGuide("jump-dashing"),
                 MovementClip("Low air dash", "jump-dashing.gif"));
-        Define(jumpDash.Route("sequential", "Sequential", timeoutMs: 1500), false);
-        Define(jumpDash.Route("together", "Together", timeoutMs: 1500), true);
+        Define(jumpDash.Sequence("sequential", "Sequential", timeoutMs: 1500), false);
+        Define(jumpDash.Sequence("together", "Together", timeoutMs: 1500), true);
 
-        void Define(Sequence route, bool together) {
-            route.Start(input.Jump.Performed).If(jump => !jump.Sprint && jump.Together == together).Await(input.Dash.Timing);
-            route.Then(input.Dash.Performed, together ? With(input.Dash) : Press(input.Dash)).If(dash => dash.Airborne)
+        void Define(Sequence sequence, bool together) {
+            sequence.Start(input.Jump.Performed).If(jump => !jump.Sprint && jump.Together == together).Await(input.Dash.Timing);
+            sequence.Then(input.Dash.Performed, together ? With(input.Dash) : Press(input.Dash)).If(dash => dash.Airborne)
                 .Time(DashSequences.DashDelay, "Dash sooner after jumping.")
                 .Finish("Jump dash confirmed");
-            route.Note("land and repeat");
-            route.CancelOn(input.Attack.Performed);
-            route.CancelOn(session.Interrupted);
-            route.CancelOn(input.Harpoon.Performed);
-            route.On(session.Landed, _ => Miss());
-            route.TimedOut = Miss;
+            sequence.Note("land and repeat");
+            sequence.CancelOn(input.Attack.Performed);
+            sequence.CancelOn(session.Interrupted);
+            sequence.CancelOn(input.Harpoon.Performed);
+            sequence.On(session.Landed, _ => Miss());
+            sequence.TimedOut = Miss;
 
             void Miss() {
-                if (route.Requested) route.Report(Verdict.Missed, "Press Jump and Dash together.");
-                else route.Cancel();
+                if (sequence.Requested) sequence.Report(Verdict.Missed, "Press Jump and Dash together.");
+                else sequence.Cancel();
             }
         }
     }

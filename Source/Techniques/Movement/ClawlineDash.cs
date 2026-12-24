@@ -19,7 +19,7 @@ internal static class ClawlineDash {
                 MovementGuide("clawline-pogo-dashing"),
                 MovementClip("Full silk", "clawline-pogo-dash.gif"),
                 MovementClip("Silk refilling", "clawline-regen-dash.gif"))
-            .Route(timeoutMs: 1200);
+            .Sequence(timeoutMs: 1200);
         claw.From(clawline).Await(input.Dash.Timing)
             .Until(session.ClawlineHit)
             .Then(input.ForwardDash)

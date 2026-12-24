@@ -2,12 +2,12 @@ using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Inputs.Prompt;
-using static SpeedrunGym.Practice.Sequences.CircletPractice;
+using static SpeedrunGym.Practice.Sequences.CircletSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class SawtoothRetrigger {
-    internal static void Define(CircletPractice circlet) {
+    internal static void Define(CircletSequences circlet) {
         var session = circlet.Session;
         var input = session.Inputs;
         var strikes = session.Circlet;
@@ -16,7 +16,7 @@ internal static class SawtoothRetrigger {
             .Group(GroupName, Icon)
             .Describe("Open the cloak again once the previous slash has ended.")
             .Target("Hit with the second cloak slash.")
-            .Route(requires: Cloak, timeoutMs: reopenMs);
+            .Sequence(requires: Cloak, timeoutMs: reopenMs);
 
         repeat.Start(strikes.StrikeStarted, Note("cloak strike")).If(hit => !hit.DoubleJump && !Reopened(hit))
             .Until(session.Landed)
@@ -28,10 +28,10 @@ internal static class SawtoothRetrigger {
             if (hit.DoubleJump) repeat.Cancel();
         });
         repeat.On(strikes.ReopenBlocked, gap => repeat.Report(Verdict.Almost, "Wait for the previous slash to end.",
-            new(Measure.Time(Composition.ReleaseGap, gap))));
+            new(Measurement.Time(Composition.ReleaseGap, gap))));
         repeat.On(strikes.StrikeEnded, hit => {
             if (!Reopened(hit)) return;
-            repeat.Measure(Measure.Time(Composition.ReleaseGap, hit.Reopen));
+            repeat.Measure(Measurement.Time(Composition.ReleaseGap, hit.Reopen));
             circlet.Damage(repeat, hit, SkillMatch.Timing, "Retrigger connected");
         });
 

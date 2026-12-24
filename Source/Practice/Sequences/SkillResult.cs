@@ -1,5 +1,3 @@
-using SpeedrunGym.Practice;
-
 namespace SpeedrunGym.Practice.Sequences;
 
 internal enum SkillMatch { Basic, Input, Timing, Turn, Combination, Contact }
@@ -13,16 +11,16 @@ internal sealed class SkillResult {
     private string? compact;
     private Measurements measurements;
 
-    internal void Offer(Sequence route, SkillMatch rank, Verdict? verdict, string text, string? shortText = null) {
-        if (route.Tracked && (winner == null || rank > priority)) {
-            winner = route;
+    internal void Offer(Sequence sequence, SkillMatch rank, Verdict? verdict, string text, string? shortText = null) {
+        if (sequence.Tracked && (winner == null || rank > priority)) {
+            winner = sequence;
             priority = rank;
             outcome = verdict;
             message = text;
             compact = shortText;
-            measurements = route.Samples;
+            measurements = sequence.Samples;
         }
-        route.Resolve(verdict);
+        sequence.Resolve(verdict);
     }
 
     internal void Publish() {

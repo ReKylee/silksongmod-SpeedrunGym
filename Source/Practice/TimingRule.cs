@@ -22,7 +22,7 @@ internal sealed class TimingRule {
         LandingMs = marginMs;
     }
 
-    internal (string Message, string Compact) Correction(in Measure error) {
+    internal (string Message, string Compact) Correction(in Measurement error) {
         if (landing is { } target && target.Metric == error.Metric) {
             string message = error.Value < 0 ? target.Early : target.Late;
             return (message, message);
@@ -35,16 +35,16 @@ internal sealed class TimingRule {
         return targets.ContainsKey(metric) ? (0, InputMs) : default;
     }
 
-    internal bool Within(in Measure sample) {
+    internal bool Within(in Measurement sample) {
         var (minimum, margin) = Bounds(sample.Metric);
         return margin is { } allowed && (minimum < 0 || sample.Value >= 0)
             && Interval.WithinMargin(sample.Value, allowed);
     }
 
-    internal (double Error, Measure? Outside)? Evaluate(in Measurements values) {
+    internal (double Error, Measurement? Outside)? Evaluate(in Measurements values) {
         if (targets.Count == 0 && landing == null) return null;
         double largest = 0;
-        Measure? outside = null;
+        Measurement? outside = null;
         foreach (var metric in targets.Keys) {
             if (values.Find(metric) is not { } sample) return null;
             double error = Math.Abs(sample.Value);

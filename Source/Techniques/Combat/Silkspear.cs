@@ -2,12 +2,12 @@ using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Inputs.Prompt;
-using static SpeedrunGym.Practice.Sequences.SpearPractice;
+using static SpeedrunGym.Practice.Sequences.SpearSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class Silkspear {
-    internal static void Define(SpearPractice spear) {
+    internal static void Define(SpearSequences spear) {
         var casts = spear.Session.Spear;
         var release = spear.Session.Combat("spear-cancel", "Silkspear execution")
             .Group(GroupName, Icon)
@@ -15,7 +15,7 @@ internal static class Silkspear {
             .Describe("Let the spear leave Hornet's hand before cancelling the cast.")
             .Target("Finish the throw without interruption.")
             .Aliases("Spear Combat")
-            .Route();
+            .Sequence();
 
         release.From(spear.Cast)
             .Then(casts.Released, Note("spear released"));

@@ -21,15 +21,15 @@ internal static class StepJump {
                 StepGuide,
                 MovementClip("Jump repress", "stepjump-slow.gif", "Slow motion"),
                 StepComparison)
-            .Route();
+            .Sequence();
 
         step.From(dip)
             .Then(sprint.DipBuffered, Press(input.Jump, "buffer"))
             .Then(sprint.DipReleased, Press(input.Jump, "release during peck"))
             .Then(sprint.DipPeak, Hold(input.Jump))
             .Time(Repress, peak => peak.Delay, RepressCue)
-            .Collect(peak => new Measure(HeightGain, peak.Extra))
-            .Collect(peak => Measure.Time(Composition.ReleaseGap, peak.Gap))
+            .Collect(peak => new Measurement(HeightGain, peak.Extra))
+            .Collect(peak => Measurement.Time(Composition.ReleaseGap, peak.Gap))
             .Do(peak => {
                 if (peak.Broken || !peak.Held) step.Report(Verdict.Almost, "Keep Jump held after the repress.");
                 else if (!peak.Gained) step.Report(Verdict.Observed, "No extra height");

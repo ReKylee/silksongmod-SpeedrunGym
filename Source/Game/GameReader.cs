@@ -14,12 +14,12 @@ internal sealed class GameReader {
 
     internal PracticeSession Session { get; }
     internal PlayerInputs Inputs { get; }
-    internal JumpHeight Height { get; }
+    internal JumpHeightReader Height { get; }
     internal WallReader Walls { get; }
     internal ThrustReader Thrusts { get; }
     internal VaultReader Vaults { get; }
-    internal JumpEvents Jumps { get; }
-    internal ContactEvents Contacts { get; }
+    internal JumpReader Jumps { get; }
+    internal ContactReader Contacts { get; }
     internal SpearReader Spear { get; }
     internal CircletReader Circlet { get; }
     internal bool Running { get; private set; }

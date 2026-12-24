@@ -20,14 +20,14 @@ internal static class LazymanJump {
                 StepGuide,
                 MovementClip("Hold through the peck", "lazyman-slow.gif", "Slow motion"),
                 StepComparison)
-            .Route();
+            .Sequence();
 
         lazy.From(dip)
             .Until(sprint.DipReleased)
             .Then(sprint.SprintLaunch, Press(input.Jump, "buffer and hold"))
             .If(launch => launch.Held && launch.Buffered)
             .Then(sprint.HeldPeak)
-            .Collect(peak => new Measure(HeightGain, peak.Extra))
+            .Collect(peak => new Measurement(HeightGain, peak.Extra))
             .Finish("Jump held");
     }
 }

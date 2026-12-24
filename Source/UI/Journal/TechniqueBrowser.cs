@@ -234,7 +234,7 @@ internal sealed class TechniqueBrowser {
             name.rectTransform.Fill(16, 0, 6);
             ui.Symbol(Root, "Pin", Motif.Star, () => {
                 var current = owner.session.Pin;
-                owner.Pin(current?.Entry == Data ? current : Data.Preferred);
+                owner.Pin(current?.Technique == Data ? current : Data.Preferred);
             }, out pin, true).Size(46, 54);
             Track = ui.Symbol(Root, "Track", Motif.Empty, () => {
                 var setting = owner.settings[Data].Enabled;
@@ -254,6 +254,6 @@ internal sealed class TechniqueBrowser {
         }
 
         internal void ShowPin(Sequence? current) =>
-            pin.color = current?.Entry == Data ? Gold : new Color(.70f, .75f, .80f, .5f);
+            pin.color = current?.Technique == Data ? Gold : new Color(.70f, .75f, .80f, .5f);
     }
 }

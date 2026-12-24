@@ -4,12 +4,12 @@ using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Inputs.Prompt;
 using static SpeedrunGym.Practice.Resource;
-using static SpeedrunGym.Practice.Sequences.SpearPractice;
+using static SpeedrunGym.Practice.Sequences.SpearSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class LandingSpear {
-    internal static void Define(SpearPractice spear) {
+    internal static void Define(SpearSequences spear) {
         var offset = new Metric("Cast vs landing", MetricFormat.Offset);
         var session = spear.Session;
         var input = session.Inputs;
@@ -24,14 +24,14 @@ internal static class LandingSpear {
                 CombatGuide("landing-spears"),
                 CombatClip("Bell Beast", "landing-spear.gif"),
                 Video(23, 29))
-            .Route(requires: Ability.Silkspear, timeoutMs: landingMs);
+            .Sequence(requires: Ability.Silkspear, timeoutMs: landingMs);
 
         landing.When(input.Jump.Performed);
         landing.Start(session.Landed, Note("land"))
             .When(casts.Released, With(input.QuickCast)).If(NearLanding);
         landing.On(casts.CastEnded, cast => {
             if (!NearLanding(cast)) return;
-            landing.Measure(Measure.Time(offset, cast.LandingOffset));
+            landing.Measure(Measurement.Time(offset, cast.LandingOffset));
             spear.Resolve(landing, cast, SkillMatch.Timing, "Cast near landing");
         });
 

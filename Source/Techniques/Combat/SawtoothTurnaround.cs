@@ -3,12 +3,12 @@ using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Inputs.Prompt;
 using static SpeedrunGym.Practice.Resource;
-using static SpeedrunGym.Practice.Sequences.CircletPractice;
+using static SpeedrunGym.Practice.Sequences.CircletSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class SawtoothTurnaround {
-    internal static void Define(CircletPractice circlet) {
+    internal static void Define(CircletSequences circlet) {
         var session = circlet.Session;
         var input = session.Inputs;
         var strikes = session.Circlet;
@@ -21,7 +21,7 @@ internal static class SawtoothTurnaround {
             .Resources(
                 CombatGuide("sawtooth-turn-arounds"),
                 CombatClip("Choir Clapper", "sawtooth-turn-arounds.gif"))
-            .Route();
+            .Sequence();
 
         var turned = turn.From(circlet.OpenCloak)
             .Then(strikes.StrikeTurn, Press(input.Move, "turn"), With(input.Attack)).If(hit => !hit.DoubleJump);

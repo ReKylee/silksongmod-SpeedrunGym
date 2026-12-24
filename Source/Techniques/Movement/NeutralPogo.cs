@@ -26,26 +26,26 @@ internal static class NeutralPogo {
                 Video(19, 21, "Jump buffer"));
 
         var dive = session.Thrusts;
-        var route = pogo.Route(requires: Ability.Downspike);
-        route.When(input.Jump.Performed).If(_ => !route.Running);
-        route.On(session.Landed, _ => {
-            if (!route.Running) route.Cancel();
+        var sequence = pogo.Sequence(requires: Ability.Downspike);
+        sequence.When(input.Jump.Performed).If(_ => !sequence.Running);
+        sequence.On(session.Landed, _ => {
+            if (!sequence.Running) sequence.Cancel();
         });
-        route.Start(dive.ThrustStarted, input.Pogo.Prompts)
+        sequence.Start(dive.ThrustStarted, input.Pogo.Prompts)
             .Until(dive.ThrustCancelled)
             .When(dive.Centered, Release(input.Move))
             .When(dive.ThrustBuffered, Press(input.Jump, "buffer"))
             .Then(dive.ThrustLanded, Note("land"))
             .Then(dive.ThrustFollowUp, Press(input.Move))
-            .Collect(follow => follow.Alignment is { } ms ? new Measure(alignment, ms) : null)
+            .Collect(follow => follow.Alignment is { } ms ? new Measurement(alignment, ms) : null)
             .Time(direction, follow => follow.Direction, "Move sooner after landing.")
             .Time(new Metric("Jump"), follow => follow.Jump, buffer)
             .Do(follow => {
-                if (follow.Moved && follow.Launched) route.Complete("Pogo landing and follow-up confirmed");
-                else route.Report(Verdict.Almost, follow.Moved ? buffer : "Move again after landing.");
+                if (follow.Moved && follow.Launched) sequence.Complete("Pogo landing and follow-up confirmed");
+                else sequence.Report(Verdict.Almost, follow.Moved ? buffer : "Move again after landing.");
             });
-        route.On(dive.LostNeutral, early => route.Report(Verdict.Missed,
+        sequence.On(dive.LostNeutral, early => sequence.Report(Verdict.Missed,
             early.HasValue ? "Wait for the landing before moving." : "Release movement before landing.",
-            new(Measure.Time(direction, early))));
+            new(Measurement.Time(direction, early))));
     }
 }

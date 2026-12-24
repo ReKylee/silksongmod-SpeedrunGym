@@ -5,7 +5,6 @@ using UnityEngine.UI;
 using UnityEngine;
 using SpeedrunGym.Game;
 using SpeedrunGym.Gameplay;
-using SpeedrunGym.Movement;
 using SpeedrunGym.Practice.Sequences;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Tools;
@@ -58,7 +57,7 @@ internal sealed class PracticeHud : IDisposable {
         if (!flight.Visible) ruler.Hide();
         cards.Step(paused ? 0 : Time.unscaledDeltaTime);
         velocity.Show(speed, settings);
-        if (!paused && session.Enabled && session.Pin is { Missing: Ability.None } sequence && sequence.Entry is { } entry && CanDisplay(hero, entry))
+        if (!paused && session.Enabled && session.Pin is { Missing: Ability.None } sequence && sequence.Technique is { } entry && CanDisplay(hero, entry))
             pin.Show(sequence, speed.Visible);
         else pin.Hide();
     }
@@ -155,7 +154,7 @@ internal sealed class PinDisplay {
         if (inputs.BindingsChanged(ref bindingRevision) || current != sequence) {
             if (current == null) art.Refresh();
             caption.font = art.Heading;
-            var name = sequence.Entry!.ShortName;
+            var name = sequence.Technique!.ShortName;
             caption.text = sequence.Label.Length == 0 ? name : $"{name} ({sequence.Label})";
             strip.Bind(sequence);
         }

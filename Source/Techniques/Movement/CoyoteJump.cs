@@ -20,15 +20,15 @@ internal static class CoyoteJump {
                 MovementGuide("coyote-jumps"),
                 MovementClip("Ledge jump", "coyote-jump.gif"),
                 MovementClip("Takeoff", "coyote-jump-slow.gif", "Slow motion"))
-            .Route();
+            .Sequence();
 
         coyote.When(ledge.EdgeDash, Press(input.Dash))
             .Until(ledge.EdgeLost)
             .When(ledge.EdgeBuffered, Press(input.Jump, "buffer"))
             .When(ledge.EdgeJump, Note("leave the ledge"))
-            .Do(window => coyote.Report(Verdict.Good, "Coyote jump confirmed", new(Measure.Time(windowTime, window))));
+            .Do(window => coyote.Report(Verdict.Good, "Coyote jump confirmed", new(Measurement.Time(windowTime, window))));
         coyote.On(ledge.EdgeMiss, miss => coyote.Report(Verdict.Missed,
             miss.Buffered ? "Start the dash farther from the edge." : "Press Jump sooner.",
-            new(Measure.Time(late, miss.Late))));
+            new(Measurement.Time(late, miss.Late))));
     }
 }

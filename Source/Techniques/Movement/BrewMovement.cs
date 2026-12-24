@@ -18,7 +18,7 @@ internal static class BrewMovement {
             .Resources(
                 MovementGuide("flea-brew--trans-brews"),
                 MovementClip("Brew during a transition", "trans-brew.gif"))
-            .Route(requires: Ability.FleaBrew, timeoutMs: 1200);
+            .Sequence(requires: Ability.FleaBrew, timeoutMs: 1200);
         brew.When(input.ForwardDash);
         brew.When(input.Jump.Performed);
         brew.Start(session.Brewing, Press(input.QuickCast, "Brew"));

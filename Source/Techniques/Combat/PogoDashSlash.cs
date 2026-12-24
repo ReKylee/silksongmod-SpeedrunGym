@@ -19,9 +19,9 @@ internal static class PogoDashSlash {
                 Video(21, 52, "Practice spot"));
         var dash = session.Sequence(timeoutMs: 1200).From(pogoHit)
             .Then(input.ForwardDash);
-        slash.Route("turnaround", "Turnaround", timeoutMs: 1200).From(dash)
+        slash.Sequence("turnaround", "Turnaround", timeoutMs: 1200).From(dash)
             .SlashAfterDash(session, SlashDelay, SlashCue, turn: true).Finish("Turnaround slash");
-        slash.Route("forward", "Forward", timeoutMs: 1200).From(dash)
+        slash.Sequence("forward", "Forward", timeoutMs: 1200).From(dash)
             .SlashAfterDash(session, SlashDelay, SlashCue, turn: false).Finish("Forward slash");
     }
 }

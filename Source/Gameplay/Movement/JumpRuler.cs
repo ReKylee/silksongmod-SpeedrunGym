@@ -1,4 +1,4 @@
-namespace SpeedrunGym.Movement;
+namespace SpeedrunGym.Gameplay;
 
 internal enum WallHeightMode { Off, WithTiming, EveryWallJump, LinesOnly }
 internal enum StepJumpMode { Off, EveryJump, OnlyStepjump, WarnNonStepjump }

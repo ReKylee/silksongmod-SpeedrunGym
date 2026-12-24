@@ -1,6 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
-using SpeedrunGym.Movement;
+using SpeedrunGym.Gameplay;
 using static SpeedrunGym.UI.Widgets;
 
 namespace SpeedrunGym.UI.Hud;

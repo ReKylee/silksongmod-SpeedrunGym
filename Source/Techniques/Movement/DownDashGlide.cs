@@ -17,7 +17,7 @@ internal static class DownDashGlide {
                 MovementGuide("down-dash-glide-ddg"),
                 MovementClip("Glide between pogos", "ddg.gif"),
                 MovementClip("Down dash", "ddg-slow.gif", "Slow motion"))
-            .Route(timeoutMs: 1200);
+            .Sequence(timeoutMs: 1200);
         glide.From(pogoHit)
             .Then(input.DownDash)
             .Duration().Finish("Down dash after pogo");

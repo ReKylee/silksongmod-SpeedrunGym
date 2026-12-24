@@ -17,7 +17,7 @@ internal static class DashBind {
             .Resources(
                 MovementGuide("dash-bind-stalling"),
                 MovementClip("Coyote jump into bind", "bind-dash-stalling.gif"))
-            .Route(timeoutMs: 1200);
+            .Sequence(timeoutMs: 1200);
         bind.Start(input.ForwardDash).If(dash => dash.Airborne && !dash.Binding)
             .Until(session.Landed)
             .Then(input.Cast.Performed, Hold(input.Cast))

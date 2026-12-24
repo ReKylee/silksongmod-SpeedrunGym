@@ -14,13 +14,13 @@ internal static class JumpRepress {
             .Describe("Time your next Jump press for the cloak, wings or a walljump. Wall cling already includes this timing.")
             .Target("Press again on the next input frame.")
             .Margin(80)
-            .Route();
+            .Sequence();
 
         repress.Start(presses.AirRelease, Release(input.Jump))
             .Until(presses.ReleaseLost)
             .Then(presses.Repressed, Press(input.Jump))
             .Time(Repress, press => press.Delay, RepressCue)
-            .Collect(press => Measure.Time(Composition.ReleaseGap, press.Gap))
+            .Collect(press => Measurement.Time(Composition.ReleaseGap, press.Gap))
             .Do(press => repress.Complete("Jump repressed on time", merged: press.Merged));
     }
 }

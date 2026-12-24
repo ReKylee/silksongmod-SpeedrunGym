@@ -16,7 +16,7 @@ internal static class WallCling {
             .Target("Press Jump as soon as Hornet clings to the wall.")
             .Margin(80)
             .Score(ClingTime, "Press Jump sooner after clinging.")
-            .Route(requires: Ability.WallJump);
+            .Sequence(requires: Ability.WallJump);
 
         cling.When(wall.WallContact, Press(input.Move, "toward wall"))
             .Until(wall.WallLost)
@@ -26,8 +26,8 @@ internal static class WallCling {
             .Do(_ => cling.Confirm());
         cling.On(wall.WallPeak, peak => {
             if (peak.Launch.Cling is not { } duration) return;
-            cling.Record("Walljump on time", new(Measure.Time(ClingTime, duration),
-                Measure.Time(Repress, peak.Launch.Repress), WallRise(peak.Rise)));
+            cling.Record("Walljump on time", new(Measurement.Time(ClingTime, duration),
+                Measurement.Time(Repress, peak.Launch.Repress), WallRise(peak.Rise)));
         });
     }
 }

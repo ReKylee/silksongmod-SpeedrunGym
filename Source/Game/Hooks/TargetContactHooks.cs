@@ -1,12 +1,11 @@
-using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
-using SpeedrunGym.Game;
+using SpeedrunGym.Tools;
 
-namespace SpeedrunGym.Tools;
+namespace SpeedrunGym.Game;
 
 [HarmonyPatch(typeof(HeroController), nameof(HeroController.TakeDamage))]
-internal static class TargetContact {
+internal static class TargetContactHooks {
     [HarmonyPrefix]
     private static void Before(HeroController __instance, GameObject go, bool ___takeNoDamage, out bool? __state) {
         __state = null;
@@ -25,20 +24,4 @@ internal static class TargetContact {
         else __instance.EndTakeNoDamage();
     }
 #pragma warning restore HARMONIZE004
-}
-
-[HarmonyPatch]
-internal static class TargetContactToggle {
-    private static readonly MethodInfo? toggle = AccessTools.Method(typeof(DamageHero), "ToggleDamaged");
-
-    [HarmonyPrepare]
-    private static bool Available() => toggle != null;
-
-    [HarmonyTargetMethod]
-    private static MethodBase Target() => toggle!;
-
-    [HarmonyPrefix]
-    private static bool Allow(DamageHero damageHero, bool enabled) =>
-        !enabled || Runtime.Plugin?.Settings.ContactDamage.Value != DummyContactDamage.Off ||
-        !damageHero || !damageHero.GetComponentInParent<ReedTarget>();
 }

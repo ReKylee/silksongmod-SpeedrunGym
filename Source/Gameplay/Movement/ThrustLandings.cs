@@ -1,7 +1,6 @@
 using System;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Inputs;
-using SpeedrunGym.Movement;
 
 namespace SpeedrunGym.Gameplay;
 

@@ -2,19 +2,19 @@ using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Inputs.Prompt;
-using static SpeedrunGym.Practice.Sequences.SpearPractice;
+using static SpeedrunGym.Practice.Sequences.SpearSequences;
 
 namespace SpeedrunGym.Techniques.InputTiming;
 
 internal static class SpearDirection {
-    internal static void Define(SpearPractice spear) {
+    internal static void Define(SpearSequences spear) {
         var input = spear.Session.Inputs;
         var casts = spear.Session.Spear;
         var direction = spear.Session.InputTiming("spear-direction", "Silkspear direction")
             .Group("Skill inputs", Icon)
             .Describe("Holding Up or Down can select a tool and delay Silkspear, even with an empty tool slot.")
             .Target("Cast Silkspear without holding Up or Down.")
-            .Route(requires: Ability.Silkspear);
+            .Sequence(requires: Ability.Silkspear);
 
         var clear = direction.Start(casts.CastOpening, Note("pogo or dash attack"))
             .Until(casts.OpeningCancelled)

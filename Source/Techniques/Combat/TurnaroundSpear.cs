@@ -3,12 +3,12 @@ using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Inputs.Prompt;
 using static SpeedrunGym.Practice.Resource;
-using static SpeedrunGym.Practice.Sequences.SpearPractice;
+using static SpeedrunGym.Practice.Sequences.SpearSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class TurnaroundSpear {
-    internal static void Define(SpearPractice spear) {
+    internal static void Define(SpearSequences spear) {
         var input = spear.Session.Inputs;
         var casts = spear.Session.Spear;
         var turn = spear.Session.Combat("turnaround-spear", "Turnaround spear")
@@ -22,7 +22,7 @@ internal static class TurnaroundSpear {
                 CombatClip("Moorwing", "turn-around-spear.gif"),
                 CombatClip("Slower turnaround", "turn-around-spear-2.gif"),
                 Video(25, 7))
-            .Route(requires: Ability.Silkspear);
+            .Sequence(requires: Ability.Silkspear);
 
         turn.Note("face away");
         turn.Start(casts.CastStarted, Press(input.Move, "turn"), Press(input.QuickCast)).If(cast => cast.Turning);

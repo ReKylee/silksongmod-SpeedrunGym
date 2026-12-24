@@ -3,12 +3,11 @@ using System.Collections.Generic;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Gameplay;
 using SpeedrunGym.Inputs;
-using SpeedrunGym.Movement;
 using UnityEngine;
 
 namespace SpeedrunGym.Game;
 
-internal sealed class JumpHeight(Settings settings, WallJumps walls, SprintJumps sprints, Action<float> heightNotice) {
+internal sealed class JumpHeightReader(Settings settings, WallJumps walls, SprintJumps sprints, Action<float> heightNotice) {
     private enum Reading { None, Ground, Sprint, Wall, BeforeThrust, Descending, Thrust }
 
     private readonly JumpRuler ruler = new();

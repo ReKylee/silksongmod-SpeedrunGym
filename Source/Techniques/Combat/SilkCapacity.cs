@@ -12,7 +12,7 @@ internal static class SilkCapacity {
             .Group("Needle", "prompt_silkheart")
             .Describe("When the spool is full, hits give no silk. Cast a Silk Skill before your next hit to make room.")
             .Target("Spend silk before the next hit at full capacity.")
-            .Route(requires: Ability.Skill, timeoutMs: 800);
+            .Sequence(requires: Ability.Skill, timeoutMs: 800);
         silk.Note("full spool");
         silk.Start(session.SilkSpent, Press(input.QuickCast)).Then(input.Attack.Performed).Do(_ => silk.Confirm());
         silk.On(session.SilkWasted, _ => silk.Report(Verdict.Observed, "Full spool. Cast before the next hit."));

@@ -15,7 +15,7 @@ internal static class DashSlashReset {
             .Target("Time the second swing for the distance you need.")
             .Aliases("Dash attack reset")
             .Resources(Video(27, 32))
-            .Route(timeoutMs: 1200);
+            .Sequence(timeoutMs: 1200);
         var second = pair.From(cancelDash)
             .SlashAfterDash(session, SecondSlash, SecondSlashCue, withinMs: 400);
         // Wait for a possible jump beside the swing before scoring the shorter combination.

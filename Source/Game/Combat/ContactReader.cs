@@ -3,7 +3,7 @@ using SpeedrunGym.Practice;
 
 namespace SpeedrunGym.Game;
 
-internal sealed class ContactEvents(PracticeSession session) {
+internal sealed class ContactReader(PracticeSession session) {
     private bool clawline, blocked;
 
     internal void Reset() => clawline = blocked = false;

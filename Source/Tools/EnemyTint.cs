@@ -43,7 +43,7 @@ internal sealed class EnemyTint(Settings settings) {
     }
 
     [HarmonyPatch]
-    private static class PoolEvents {
+    private static class PoolHooks {
         [HarmonyPostfix, HarmonyPatch(typeof(HealthManager), nameof(HealthManager.OnEnable))]
         private static void Spawn() {
             if (Runtime.Plugin?.Tools.Tint is { } tint) tint.changed = true;

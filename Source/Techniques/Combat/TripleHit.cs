@@ -16,7 +16,7 @@ internal static class TripleHit {
             .Target("Swing as soon as each dash allows.")
             .Aliases("Triple hits")
             .Resources(Video(28, 37))
-            .Route(timeoutMs: 1200);
+            .Sequence(timeoutMs: 1200);
         var ground = triple.From(cancelDash).Await(input.Attack.Timing, withinMs: 400);
         var middle = ground.Then(input.SideSlash, Press(input.Jump, "short"), With(input.Attack))
             .Together(input.Jump.Performed).Time(new Metric("Middle slash"), "Swing sooner as you jump.");
