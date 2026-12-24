@@ -1,114 +1,122 @@
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Events;
 using SpeedrunGym.Gameplay;
+using SpeedrunGym.Gameplay.Combat;
+using SpeedrunGym.Gameplay.Movement;
 
 namespace SpeedrunGym.Inputs;
 
 internal sealed class PracticeInputs {
-    internal readonly Control<JumpLaunch> Jump = new("Jump");
-    internal readonly Control<DashMove> Dash = new("Dash", "Sprint", Ability.Dash);
-    internal readonly Control<Swing> Attack = new("Attack");
-    internal readonly Control<Tick> Cast = new("Cast", "Bind", Ability.Bind);
-    internal readonly Control QuickCast = new("Quick Cast", "Skill");
-    internal readonly Control<Tick> Harpoon = new("Super Dash", "Clawline", Ability.Clawline);
-    internal readonly Control Up = new("Up");
-    internal readonly Control Down = new("Down");
-    internal readonly Control Left = new("Left");
-    internal readonly Control Right = new("Right");
-    internal readonly Control Move = new(null, "Move");
+	internal readonly Control<Swing> Attack = new("Attack");
+	internal readonly Control<Tick> Cast = new("Cast", "Bind", Ability.Bind);
+	internal readonly Control<DashMove> Dash = new("Dash", "Sprint", Ability.Dash);
+	internal readonly Control Down = new("Down");
+	internal readonly Control<Tick> Harpoon = new("Super Dash", "Clawline", Ability.Clawline);
+	internal readonly Control<JumpLaunch> Jump = new("Jump");
+	internal readonly Control Left = new("Left");
+	internal readonly Control Move = new(null, "Move");
+	internal readonly Control QuickCast = new("Quick Cast", "Skill");
+	internal readonly Control Right = new("Right");
+	internal readonly Control Up = new("Up");
 
-    internal Signal<Tick> WallJumped { get; } = new();
-    internal Signal<Tick> ScriptedJumped { get; } = new();
-    internal Signal<Tick> AttackCooldownReset { get; } = new();
-    internal Signal<Tick> SprintStarted { get; }
-    internal Signal<Tick> SprintStopped { get; } = new();
-    internal Signal<Tick> SprintAttack { get; }
-    internal ActionTiming DownAttack { get; } = new();
+	internal PracticeInputs() {
+		SprintStarted = new Signal<Tick>();
+		SprintAttack = new Signal<Tick>();
+		(Pogo, Needle) = Attack.Performed.Split(swing => swing.Downward);
+		(SideSlash, VerticalSlash) = Attack.Performed.Split(swing => swing.Sideways);
+		(DownDash, ForwardDash) = Dash.Performed.Split(dash => dash.Downward);
+	}
 
-    internal Signal<Swing> Pogo { get; }
-    internal Signal<Swing> Needle { get; }
-    internal Signal<Swing> SideSlash { get; }
-    internal Signal<Swing> VerticalSlash { get; }
-    internal Signal<DashMove> DownDash { get; }
-    internal Signal<DashMove> ForwardDash { get; }
+	internal Signal<Tick> WallJumped { get; } = new();
+	internal Signal<Tick> ScriptedJumped { get; } = new();
+	internal Signal<Tick> AttackCooldownReset { get; } = new();
+	internal Signal<Tick> SprintStarted { get; }
+	internal Signal<Tick> SprintStopped { get; } = new();
+	internal Signal<Tick> SprintAttack { get; }
+	internal ActionTiming DownAttack { get; } = new();
 
-    internal PracticeInputs() {
-        SprintStarted = new();
-        SprintAttack = new();
-        (Pogo, Needle) = Attack.Performed.Split(swing => swing.Downward);
-        (SideSlash, VerticalSlash) = Attack.Performed.Split(swing => swing.Sideways);
-        (DownDash, ForwardDash) = Dash.Performed.Split(dash => dash.Downward);
-    }
+	internal Signal<Swing> Pogo { get; }
+	internal Signal<Swing> Needle { get; }
+	internal Signal<Swing> SideSlash { get; }
+	internal Signal<Swing> VerticalSlash { get; }
+	internal Signal<DashMove> DownDash { get; }
+	internal Signal<DashMove> ForwardDash { get; }
 }
 
-internal enum Edge { None, Pressed, Released }
+internal enum Edge {
+	None,
+	Pressed,
+	Released
+}
 
 internal readonly struct ControlState(bool held, Edge edge = Edge.None) {
-    internal bool Held { get; } = held;
-    internal Edge Edge { get; } = edge;
-    internal bool Pressed => Edge == Edge.Pressed;
-    internal bool Buffered => Held && !Pressed;
+	internal bool Held { get; } = held;
+	internal Edge Edge { get; } = edge;
+	internal bool Pressed => Edge == Edge.Pressed;
+	internal bool Buffered => Held && !Pressed;
 }
 
 internal sealed class Control<T> : Control {
-    internal Signal<T> Performed { get; }
+	internal Control(string actionName, string? label = null, Ability requires = Ability.None)
+		: base(actionName, label, requires) {
+		Performed = new Signal<T>();
+	}
 
-    internal Control(string actionName, string? label = null, Ability requires = Ability.None)
-        : base(actionName, label, requires) => Performed = new();
+	internal Signal<T> Performed { get; }
 }
 
 internal class Control {
-    private ControlState state;
-    private int? frame;
+	private int? frame;
+	private ControlState state;
+	private ActionTiming? timing;
 
-    internal int? PendingFrame { get; private set; }
-    internal string? ActionName { get; }
-    internal string Label { get; }
-    internal Ability Requires { get; }
-    private ActionTiming? timing;
-    internal ActionTiming Timing => timing ??= new();
-    internal bool Held => state.Held;
-    internal Signal<Tick> Pressed { get; }
-    internal Signal<Tick> Released { get; }
+	internal Control(string? actionName, string? label = null, Ability requires = Ability.None) {
+		ActionName = actionName;
+		Label = label ?? actionName!;
+		Requires = requires;
+		Pressed = new Signal<Tick>();
+		Released = new Signal<Tick>();
+	}
 
-    internal Control(string? actionName, string? label = null, Ability requires = Ability.None) {
-        ActionName = actionName;
-        Label = label ?? actionName!;
-        Requires = requires;
-        Pressed = new();
-        Released = new();
-    }
+	internal int? PendingFrame { get; private set; }
+	internal string? ActionName { get; }
+	internal string Label { get; }
+	internal Ability Requires { get; }
+	internal ActionTiming Timing => timing ??= new ActionTiming();
+	internal bool Held => state.Held;
+	internal Signal<Tick> Pressed { get; }
+	internal Signal<Tick> Released { get; }
 
-    internal ControlState At(int now) => frame == now ? state : new(Held);
+	internal ControlState At(int now) => frame == now ? state : new ControlState(Held);
 
-    internal bool Changed(int now, bool held) {
-        Commit(now, held);
-        if (PendingFrame == now || state.Edge == Edge.None) return false;
-        PendingFrame = now;
-        return true;
-    }
+	internal bool Changed(int now, bool held) {
+		Commit(now, held);
+		if (PendingFrame == now || state.Edge == Edge.None) return false;
+		PendingFrame = now;
+		return true;
+	}
 
-    internal void Commit(int now, bool held) {
-        bool previous = frame == now && state.Edge != Edge.None ? !Held : Held;
-        state = new(held, held == previous ? Edge.None : held ? Edge.Pressed : Edge.Released);
-        frame = now;
-    }
+	internal void Commit(int now, bool held) {
+		bool previous = frame == now && state.Edge != Edge.None ? !Held : Held;
+		state = new ControlState(held, held == previous ? Edge.None : held ? Edge.Pressed : Edge.Released);
+		frame = now;
+	}
 
-    internal void Reset(bool held) {
-        PendingFrame = frame = null;
-        state = new(held);
-    }
+	internal void Reset(bool held) {
+		PendingFrame = frame = null;
+		state = new ControlState(held);
+	}
 }
 
 internal readonly struct Prompt(Control? key, string cue = "", bool together = false) {
-    internal Control? Key => key;
-    internal bool Together => together;
-    internal string Label => key?.Label ?? cue;
-    internal string Cue => key == null ? "" : cue;
+	internal Control? Key => key;
+	internal bool Together => together;
+	internal string Label => key?.Label ?? cue;
+	internal string Cue => key == null ? "" : cue;
 
-    internal static Prompt Press(Control key, string cue = "") => new(key, cue);
-    internal static Prompt With(Control key, string cue = "") => new(key, cue, true);
-    internal static Prompt Hold(Control key) => new(key, "hold");
-    internal static Prompt Release(Control key) => new(key, "release");
-    internal static Prompt Note(string text) => new(null, text);
+	internal static Prompt Press(Control key, string cue = "") => new(key, cue);
+	internal static Prompt With(Control key, string cue = "") => new(key, cue, true);
+	internal static Prompt Hold(Control key) => new(key, "hold");
+	internal static Prompt Release(Control key) => new(key, "release");
+	internal static Prompt Note(string text) => new(null, text);
 }

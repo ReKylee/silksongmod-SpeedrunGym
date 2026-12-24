@@ -1,27 +1,27 @@
 using HarmonyLib;
-using UnityEngine;
 using SpeedrunGym.Tools;
+using UnityEngine;
 
-namespace SpeedrunGym.Game;
+namespace SpeedrunGym.Game.Hooks;
 
 [HarmonyPatch(typeof(HeroController), nameof(HeroController.TakeDamage))]
 internal static class TargetContactHooks {
-    [HarmonyPrefix]
-    private static void Before(HeroController __instance, GameObject go, bool ___takeNoDamage, out bool? __state) {
-        __state = null;
-        if (Runtime.Context?.Settings.ContactDamage.Value != DummyContactDamage.EffectOnly
-            || !go || !go.GetComponentInParent<ReedTarget>()) return;
+	[HarmonyPrefix]
+	private static void Before(HeroController __instance, GameObject go, bool ___takeNoDamage, out bool? __state) {
+		__state = null;
+		if (Runtime.Context?.Settings.ContactDamage.Value != DummyContactDamage.EffectOnly
+			|| !go || !go.GetComponentInParent<ReedTarget>()) return;
 
-        __state = ___takeNoDamage;
-        if (!___takeNoDamage) __instance.SetTakeNoDamage();
-    }
+		__state = ___takeNoDamage;
+		if (!___takeNoDamage) __instance.SetTakeNoDamage();
+	}
 
 #pragma warning disable HARMONIZE004
-    [HarmonyFinalizer]
-    private static void Restore(HeroController __instance, bool ___takeNoDamage, bool? __state) {
-        if (__state is not { } original || !__instance || original == ___takeNoDamage) return;
-        if (original) __instance.SetTakeNoDamage();
-        else __instance.EndTakeNoDamage();
-    }
+	[HarmonyFinalizer]
+	private static void Restore(HeroController __instance, bool ___takeNoDamage, bool? __state) {
+		if (__state is not { } original || !__instance || original == ___takeNoDamage) return;
+		if (original) __instance.SetTakeNoDamage();
+		else __instance.EndTakeNoDamage();
+	}
 #pragma warning restore HARMONIZE004
 }

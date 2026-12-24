@@ -1,4 +1,6 @@
 using SpeedrunGym.Gameplay;
+using SpeedrunGym.Gameplay.Movement;
+using SpeedrunGym.Inputs;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Inputs.Prompt;
@@ -7,27 +9,28 @@ using static SpeedrunGym.Practice.Sequences.JumpSequences;
 namespace SpeedrunGym.Techniques.InputTiming;
 
 internal static class WallCling {
-    internal static void Define(PracticeSession session) {
-        var input = session.Inputs;
-        var wall = session.Walls;
-        var cling = session.InputTiming("wall-cling", "Wall cling")
-            .Group("Jump inputs", TechniqueIcon.WallJump)
-            .Describe("Cling time runs from wall contact to your Jump press. After the climb, the card also shows your Jump repress and rise when measured.")
-            .Target("Press Jump as soon as Hornet clings to the wall.")
-            .Margin(80)
-            .Score(ClingTime, "Press Jump sooner after clinging.")
-            .Sequence(requires: Ability.WallJump);
+	internal static void Define(PracticeSession session) {
+		PracticeInputs input = session.Inputs;
+		WallJumps wall = session.Walls;
+		Sequence cling = session.InputTiming("wall-cling", "Wall cling")
+								.Group("Jump inputs", TechniqueIcon.WallJump)
+								.Describe("Cling time runs from wall contact to your Jump press. After the climb, the card also shows your Jump repress and rise when measured.")
+								.Target("Press Jump as soon as Hornet clings to the wall.")
+								.Margin(80)
+								.Score(ClingTime, "Press Jump sooner after clinging.")
+								.Sequence(requires: Ability.WallJump);
 
-        cling.When(wall.WallContact, Press(input.Move, "toward wall"))
-            .Until(wall.WallLost)
-            .When(wall.ClingStarted, Note("cling"))
-            .When(wall.Launched, Press(input.Jump))
-            .If(jump => jump.Cling.HasValue)
-            .Do(_ => cling.Confirm());
-        cling.On(wall.WallPeak, peak => {
-            if (peak.Launch.Cling is not { } duration) return;
-            cling.Record("Walljump on time", new(Measurement.Time(ClingTime, duration),
-                Measurement.Time(Repress, peak.Launch.Repress), WallRise(peak.Rise)));
-        });
-    }
+		cling.When(wall.WallContact, Press(input.Move, "toward wall"))
+			 .Until(wall.WallLost)
+			 .When(wall.ClingStarted, Note("cling"))
+			 .When(wall.Launched, Press(input.Jump))
+			 .If(jump => jump.Cling.HasValue)
+			 .Do(_ => cling.Confirm());
+		cling.On(wall.WallPeak, peak => {
+			if (peak.Launch.Cling is not { } duration) return;
+			cling.Record("Walljump on time", new Measurements(Measurement.Time(ClingTime, duration),
+															  Measurement.Time(Repress, peak.Launch.Repress),
+															  WallRise(peak.Rise)));
+		});
+	}
 }
