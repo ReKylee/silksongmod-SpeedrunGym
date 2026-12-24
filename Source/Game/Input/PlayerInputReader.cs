@@ -3,9 +3,10 @@ using System.Collections.Generic;
 using InControl;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Gameplay;
+using SpeedrunGym.Inputs;
 using UnityEngine;
 
-namespace SpeedrunGym.Inputs;
+namespace SpeedrunGym.Game;
 
 internal sealed class PlayerInputReader(PracticeInputs inputs) : IDisposable {
     private readonly HashSet<Control> watched = [];

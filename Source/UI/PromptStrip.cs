@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using InControl;
 using UnityEngine.UI;
 using UnityEngine;
+using SpeedrunGym.Game;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.UI.Widgets;
