@@ -27,7 +27,7 @@ internal sealed class Spear {
         CastBufferExpired.Observed || DirectionRejected.Observed;
     internal bool WaitingForCast => queue.Active;
 
-    internal Spear(PlayerInputs input, Signal<Tick> landed) {
+    internal Spear(PracticeInputs input, Signal<Tick> landed) {
         input.Pogo.Observe(swing => OpenCast(swing.Time, CastOrigin.Pogo));
         input.Needle.Observe(swing => {
             if (origin != CastOrigin.SprintAttack || queue.Start?.Frame != swing.Time.Frame) CancelOpening();

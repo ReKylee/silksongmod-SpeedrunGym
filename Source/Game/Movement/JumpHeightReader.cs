@@ -36,7 +36,7 @@ internal sealed class JumpHeightReader(Settings settings, WallJumps walls, Sprin
             || walls.WallPeak.Observed || sprints.SprintPeak.Observed);
     }
 
-    internal IEnumerable<Control> Controls(PlayerInputs input) {
+    internal IEnumerable<Control> Controls(PracticeInputs input) {
         if (!Enabled) yield break;
         if (WatchDip) yield return input.Dash;
         if (WatchDip || settings.ShowCloak.Value || settings.SprintGuide.Value) yield return input.Jump;

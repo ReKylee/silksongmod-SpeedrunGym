@@ -5,7 +5,7 @@ using SpeedrunGym.Inputs;
 namespace SpeedrunGym.Gameplay;
 
 internal sealed class ThrustLandings {
-    internal ThrustLandings(PlayerInputs input) {
+    internal ThrustLandings(PracticeInputs input) {
         input.Jump.Performed.Observe(jump => LaunchJump(jump.Time));
         input.ScriptedJumped.Observe(LaunchJump);
         input.WallJumped.Observe(CancelThrust);

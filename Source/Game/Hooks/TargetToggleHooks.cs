@@ -16,6 +16,6 @@ internal static class TargetToggleHooks {
 
     [HarmonyPrefix]
     private static bool Allow(DamageHero damageHero, bool enabled) =>
-        !enabled || Runtime.Plugin?.Settings.ContactDamage.Value != DummyContactDamage.Off ||
+        !enabled || Runtime.Context?.Settings.ContactDamage.Value != DummyContactDamage.Off ||
         !damageHero || !damageHero.GetComponentInParent<ReedTarget>();
 }

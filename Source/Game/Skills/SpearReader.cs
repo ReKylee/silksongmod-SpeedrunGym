@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace SpeedrunGym.Game;
 
-internal sealed class SpearReader(Spear spear, PlayerInputs inputs) {
+internal sealed class SpearReader(Spear spear, PlayerInputReader inputs) {
     internal static bool IsSpear(ToolItem? tool) => tool && tool!.Usage.FsmEventName == "NEEDLE THROW";
 
     private PlayMakerFSM? special;
@@ -39,7 +39,8 @@ internal sealed class SpearReader(Spear spear, PlayerInputs inputs) {
     }
 
     internal void ToolSelection(Tick now) {
-        if (spear.DirectionRejected.Observed && spear.WaitingForCast && inputs.QuickCast.State.Pressed && inputs.Vertical)
+        if (spear.DirectionRejected.Observed && spear.WaitingForCast &&
+            inputs.Inputs.QuickCast.At(now.Frame).Pressed && inputs.Vertical)
             spear.RejectDirection(now);
     }
 

@@ -8,13 +8,13 @@ namespace SpeedrunGym.Game;
 internal static class WorldHooks {
     [HarmonyPrefix, HarmonyPatch(typeof(GameManager), nameof(GameManager.BeginSceneTransition))]
     private static void Leaving(GameManager __instance) {
-        if (__instance == GameManager.UnsafeInstance) Runtime.Plugin?.LeaveScene();
+        if (__instance == GameManager.UnsafeInstance) Runtime.Context?.LeaveScene();
     }
 
     [HarmonyPrefix, HarmonyPatch(typeof(GameManager), nameof(GameManager.FinishedEnteringScene))]
     private static void Entering(GameManager __instance) {
         if (__instance != GameManager.UnsafeInstance || __instance.GameState != GameState.ENTERING_LEVEL) return;
-        Runtime.Plugin?.ApplyAbilities();
+        Runtime.Context?.ApplyAbilities();
         var hero = __instance.hero_ctrl;
         if (!hero || hero != HeroController.UnsafeInstance || !hero.sceneEntryGate) return;
         if (hero.gatePosition is GatePosition.left or GatePosition.right
@@ -25,7 +25,7 @@ internal static class WorldHooks {
     [HarmonyPrefix, HarmonyPatch(typeof(Fsm), nameof(Fsm.EnterState), typeof(FsmState))]
     private static void EnteringState(Fsm __instance, FsmState? state) {
         if (state == null) return;
-        if (state.Name == "Flap Move") Runtime.Plugin?.Tools.Craw.OnFlap(__instance, state);
+        if (state.Name == "Flap Move") Runtime.Context?.Tools.Craw.OnFlap(__instance, state);
         if (Runtime.Game is not { Running: true } game) return;
         var hero = HeroController.UnsafeInstance;
         if (!hero) return;
@@ -57,5 +57,5 @@ internal static class WorldHooks {
 
     [HarmonyPrefix, HarmonyPatch(typeof(InputHandler), nameof(InputHandler.Update))]
     private static bool ReadMenu(InputHandler __instance) =>
-        __instance != InputHandler.UnsafeInstance || Runtime.Plugin?.ProcessMenu() != true;
+        __instance != InputHandler.UnsafeInstance || Runtime.Context?.ProcessMenu() != true;
 }

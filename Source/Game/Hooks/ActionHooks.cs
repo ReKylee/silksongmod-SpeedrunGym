@@ -10,11 +10,11 @@ internal static class ActionHooks {
     private static void ReadQueues(HeroController __instance) {
         if (Runtime.Game is not { Running: true } game) return;
         bool skill = game.Session.Spear.WaitingForCast && game.Session.Spear.CastBufferExpired.Observed;
-        bool queued = game.Inputs.TimingActive;
+        bool queued = game.InputReader.TimingActive;
         if (!(skill || queued) || !Runtime.Observing(__instance)) return;
         var now = Runtime.Now;
         if (skill) game.Spear.CheckQueue(__instance, now);
-        if (queued) game.Inputs.CheckQueues(__instance, now);
+        if (queued) game.InputReader.CheckQueues(__instance, now);
     }
 
     [HarmonyPrefix, HarmonyPatch(nameof(HeroController.HeroDash))]
@@ -27,7 +27,7 @@ internal static class ActionHooks {
     private static void Dashed(HeroController __instance, (bool Airborne, float Cooldown) __state) {
         var before = __state;
         if (Runtime.Observing(__instance))
-            Runtime.Game?.Inputs.OnDash(__instance, Runtime.Now, before.Airborne, before.Cooldown,
+            Runtime.Game?.InputReader.OnDash(__instance, Runtime.Now, before.Airborne, before.Cooldown,
                 ContactReader.Protection(__instance));
     }
 
@@ -53,7 +53,7 @@ internal static class ActionHooks {
         };
         if (!state.attacking && !(direction == Direction.Down && state.downSpikeAntic)) return;
         if (direction == Direction.Down) game.Thrusts.DownAttack(__instance, __state);
-        game.Inputs.OnAttack(__instance, Runtime.Now, direction);
+        game.InputReader.OnAttack(__instance, Runtime.Now, direction);
     }
 
     [HarmonyPrefix, HarmonyPatch(nameof(HeroController.ThrowTool))]

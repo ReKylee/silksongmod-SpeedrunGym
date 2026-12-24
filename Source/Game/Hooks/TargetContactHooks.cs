@@ -9,7 +9,7 @@ internal static class TargetContactHooks {
     [HarmonyPrefix]
     private static void Before(HeroController __instance, GameObject go, bool ___takeNoDamage, out bool? __state) {
         __state = null;
-        if (Runtime.Plugin?.Settings.ContactDamage.Value != DummyContactDamage.EffectOnly
+        if (Runtime.Context?.Settings.ContactDamage.Value != DummyContactDamage.EffectOnly
             || !go || !go.GetComponentInParent<ReedTarget>()) return;
 
         __state = ___takeNoDamage;

@@ -7,6 +7,7 @@ using UnityEngine;
 using SpeedrunGym.Game;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Tools;
+using SpeedrunGym.Inputs;
 using static SpeedrunGym.UI.Widgets;
 
 namespace SpeedrunGym.UI.Journal;
@@ -45,10 +46,10 @@ internal sealed class PracticeJournal : IDisposable {
     }
 
     internal PracticeJournal(Settings settings, PracticeSession session, JournalArt art, PracticeTools tools,
-        Action<bool> visibilityChanged) {
+        PlayerInputReader inputs, Action<bool> visibilityChanged) {
         this.settings = settings;
         this.visibilityChanged = visibilityChanged;
-        controls = new JournalControls(art, session.Inputs);
+        controls = new JournalControls(art, inputs);
         icons = new Illustrations(art);
         try {
             launcher = controls.ActionButton(canvas, "Speedrun Gym Plus", Open, out _);

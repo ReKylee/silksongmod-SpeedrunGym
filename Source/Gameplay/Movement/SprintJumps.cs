@@ -19,7 +19,7 @@ internal readonly struct SprintRise(JumpRise rise, bool held, bool holding, bool
 }
 
 internal sealed class SprintJumps {
-    internal SprintJumps(PlayerInputs input) {
+    internal SprintJumps(PracticeInputs input) {
         input.WallJumped.Observe(_ => CancelDip());
         input.ScriptedJumped.Observe(_ => CancelDip());
     }

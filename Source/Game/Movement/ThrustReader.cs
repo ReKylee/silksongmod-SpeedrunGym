@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace SpeedrunGym.Game;
 
-internal sealed class ThrustReader(ThrustLandings landing, PlayerInputs inputs) {
+internal sealed class ThrustReader(ThrustLandings landing, PlayerInputReader inputs) {
     internal static ThrustProfile Profile(HeroController hero) =>
         new(hero.Config.DownspikeSpeed, hero.Config.DownSpikeTime, Time.fixedDeltaTime);
 

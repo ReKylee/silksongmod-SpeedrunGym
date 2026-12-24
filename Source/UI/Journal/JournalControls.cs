@@ -8,12 +8,12 @@ using static SpeedrunGym.UI.Widgets;
 
 namespace SpeedrunGym.UI.Journal;
 
-internal sealed class JournalControls(JournalArt art, PlayerInputs inputs) {
+internal sealed class JournalControls(JournalArt art, PlayerInputReader inputs) {
     private readonly List<Text> headings = [];
     private readonly List<Image> pointers = [];
     private readonly List<Image> handles = [];
     internal JournalArt Art => art;
-    internal PlayerInputs Inputs => inputs;
+    internal PlayerInputReader Inputs => inputs;
 
     internal void Refresh() {
         art.Refresh();

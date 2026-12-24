@@ -8,7 +8,7 @@ using static SpeedrunGym.UI.Widgets;
 
 namespace SpeedrunGym.UI;
 
-internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerInputs inputs, bool compact) {
+internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerInputReader inputs, bool compact) {
     private readonly List<Cell> cells = [];
     private int visible;
     private ulong highlighted;
@@ -81,7 +81,7 @@ internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerIn
             foreach (var item in new Graphic[] { name, cue, join, check }) item.gameObject.AddComponent<Shadow>();
         }
 
-        internal void Bind(PlayerInputs inputs, Prompt prompt, ulong mask, bool connected, bool together) {
+        internal void Bind(PlayerInputReader inputs, Prompt prompt, ulong mask, bool connected, bool together) {
             Root.SetVisible(true);
             Mask = mask;
             key = prompt.Key;
@@ -97,16 +97,16 @@ internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerIn
             name.rectTransform.TopRow(key == null ? 0 : KeyHeight + 1, key == null ? KeyHeight : 22);
             cue.rectTransform.TopRow(KeyHeight + 23, 32);
 
-            movement = key == inputs.Move;
+            movement = key == inputs.Inputs.Move;
             float width = Mathf.Max(name.preferredWidth, cue.preferredWidth) + 8;
             first?.Face.SetVisible(key != null);
             second?.Face.SetVisible(movement);
             if (key != null) {
                 first ??= new Keycap(body, art, check != null);
-                float keys = first.Bind(inputs, movement ? inputs.Left : key, 0, movement ? .5f : 1);
+                float keys = first.Bind(inputs, movement ? inputs.Inputs.Left : key, 0, movement ? .5f : 1);
                 if (movement) {
                     second ??= new Keycap(body, art, check != null);
-                    keys = 2 * Mathf.Max(keys, second.Bind(inputs, inputs.Right, .5f, 1));
+                    keys = 2 * Mathf.Max(keys, second.Bind(inputs, inputs.Inputs.Right, .5f, 1));
                 }
                 width = Mathf.Max(width, keys);
             }
@@ -144,7 +144,7 @@ internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerIn
             caption.gameObject.AddComponent<Shadow>();
         }
 
-        internal float Bind(PlayerInputs inputs, Control key, float left, float right) {
+        internal float Bind(PlayerInputReader inputs, Control key, float left, float right) {
             var (icon, text) = Legend(inputs, key);
             caption.text = text;
             Face.sprite = icon ? icon : blank;
@@ -158,7 +158,7 @@ internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerIn
             return Mathf.Clamp(width, 44, 96) + 4;
         }
 
-        private static (Sprite? Icon, string Text) Legend(PlayerInputs inputs, Control key) {
+        private static (Sprite? Icon, string Text) Legend(PlayerInputReader inputs, Control key) {
             if (inputs.Binding(key) is not { } action) return (null, "?");
             var ui = UIManager._instance;
             var skins = ui ? ui.uiButtonSkins : null;

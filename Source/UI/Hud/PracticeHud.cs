@@ -24,13 +24,13 @@ internal sealed class PracticeHud : IDisposable {
     private float retry;
     private RulerSnapshot flight;
 
-    internal PracticeHud(Settings settings, PracticeSession session, JournalArt art) {
+    internal PracticeHud(Settings settings, PracticeSession session, JournalArt art, PlayerInputReader inputs) {
         this.settings = settings;
         this.session = session;
         try {
             cards = new FeedbackStack(canvas, art, settings);
             ruler = new RulerView(canvas, art);
-            pin = new PinDisplay(canvas, art, settings, session.Inputs);
+            pin = new PinDisplay(canvas, art, settings, inputs);
             velocity = new SpeedPanel(canvas, art);
             Canvas.preWillRenderCanvases += Render;
             session.Feedback += Show;
@@ -120,14 +120,14 @@ internal sealed class PinDisplay {
     private readonly Text caption;
     private readonly Image frame;
     private readonly PromptStrip strip;
-    private readonly PlayerInputs inputs;
+    private readonly PlayerInputReader inputs;
     private int bindingRevision = -1;
     private Sequence? current;
     private StripPosition position;
     private float opacity;
     private bool reserveCorner;
 
-    internal PinDisplay(RectTransform parent, JournalArt art, Settings settings, PlayerInputs inputs) {
+    internal PinDisplay(RectTransform parent, JournalArt art, Settings settings, PlayerInputReader inputs) {
         this.inputs = inputs;
         this.art = art;
         this.settings = settings;

@@ -4,20 +4,17 @@ using SpeedrunGym.Attempts;
 using SpeedrunGym.Gameplay;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Practice.Sequences;
-using SpeedrunGym.Techniques.Combat;
-using SpeedrunGym.Techniques.InputTiming;
-using SpeedrunGym.Techniques.Movement;
 
 namespace SpeedrunGym.Practice;
 
 internal sealed class PracticeSession {
     private readonly List<Technique> techniques = [];
-    private readonly List<Sequence> sequences = [];
+    private readonly List<Sequence> allSequences = [];
     private readonly List<Sequence> timed = [];
     private readonly HashSet<Control> controls = [];
     internal event Action<Result>? Feedback;
 
-    internal PlayerInputs Inputs { get; } = new();
+    internal PracticeInputs Inputs { get; } = new();
 
     internal PracticeSession(GameVersion version) {
         Version = version;
@@ -28,52 +25,7 @@ internal sealed class PracticeSession {
         Thrusts = new(Inputs);
         Spear = new(Inputs, Landed);
         Circlet = new(Inputs, Landed);
-
-        var (cancel, combo) = this.SprintCancel();
-        var pogo = this.PogoContact();
-        var clawline = this.Clawline();
-        NeutralPogo.Define(this);
-        JumpDash.Define(this);
-        PogoDash.Define(this);
-        TransitionDash.Define(this);
-        CoyoteJump.Define(this);
-        var dip = this.DashIntoDip();
-        LazymanJump.Define(this, dip);
-        StepJump.Define(this, dip);
-        WallJump.Define(this);
-        Vault.Define(this);
-        DashBind.Define(this);
-        DownDashGlide.Define(this, pogo);
-        ClawlineDash.Define(this, clawline);
-        PogoDashThrough.Define(this, pogo, clawline);
-        DashAttackDash.Define(this, cancel);
-        BrewMovement.Define(this);
-
-        NeedleReset.Define(this);
-        Sequence? triple = null;
-        var pair = DashSlashReset.Define(this, combo, () => triple is { Tracked: true, Running: true });
-        triple = TripleHit.Define(this, combo, pair);
-        PogoDashSlash.Define(this, pogo);
-        ClawlineCombo.Define(this, clawline);
-        var spear = new SpearSequences(this);
-        Silkspear.Define(spear);
-        LandingSpear.Define(spear);
-        TurnaroundSpear.Define(spear);
-        WallSpear.Define(spear);
-        DashAttackSpear.Define(spear);
-        PogoSpear.Define(spear);
-        var circlet = new CircletSequences(this);
-        SawtoothFloat.Define(circlet);
-        SawtoothDoubleJump.Define(circlet);
-        SawtoothPogo.Define(circlet);
-        SawtoothTurnaround.Define(circlet);
-        SawtoothRetrigger.Define(circlet);
-        SilkCapacity.Define(this);
-
-        SprintJump.Define(this);
-        WallCling.Define(this);
-        JumpRepress.Define(this);
-        SpearDirection.Define(spear);
+        TechniqueCatalog.Register(this);
     }
 
     internal Technique.Builder Movement(string id, string title) => new(this, Category.Movement, id, title);
@@ -110,13 +62,13 @@ internal sealed class PracticeSession {
     internal Sequence Sequence(int timeoutMs = 0, Ability requires = Ability.None, Technique? technique = null,
         string id = "", string label = "") {
         var sequence = new Sequence(this, technique, id, label, requires, timeoutMs);
-        sequences.Add(sequence);
+        allSequences.Add(sequence);
         return sequence;
     }
 
     internal IEnumerable<Control> Connect() {
         controls.Clear();
-        foreach (var sequence in sequences)
+        foreach (var sequence in allSequences)
             if (sequence.IsRoot) sequence.Connect(controls);
         if (Spear.CastOpening.Observed) {
             controls.Add(Inputs.Up);
@@ -135,7 +87,7 @@ internal sealed class PracticeSession {
     internal void StopTimeout(Sequence sequence) => timed.Remove(sequence);
 
     internal void Reset() {
-        foreach (var sequence in sequences) sequence.Reset();
+        foreach (var sequence in allSequences) sequence.Reset();
         Edges.Reset();
         Walls.Reset();
         Sprints.Reset();

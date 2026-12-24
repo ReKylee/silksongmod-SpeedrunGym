@@ -46,12 +46,12 @@ internal sealed class EnemyTint(Settings settings) {
     private static class PoolHooks {
         [HarmonyPostfix, HarmonyPatch(typeof(HealthManager), nameof(HealthManager.OnEnable))]
         private static void Spawn() {
-            if (Runtime.Plugin?.Tools.Tint is { } tint) tint.changed = true;
+            if (Runtime.Context?.Tools.Tint is { } tint) tint.changed = true;
         }
 
         [HarmonyPostfix, HarmonyPatch(typeof(HealthManager), nameof(HealthManager.OnDisable))]
         private static void Despawn(HealthManager __instance) {
-            if (Runtime.Plugin?.Tools.Tint is not { } tint) return;
+            if (Runtime.Context?.Tools.Tint is not { } tint) return;
             if (tint.active.Remove(__instance, out var enemy)) enemy.Restore();
         }
     }

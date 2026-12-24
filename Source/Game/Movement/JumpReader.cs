@@ -1,9 +1,11 @@
 using SpeedrunGym.Attempts;
+using SpeedrunGym.Inputs;
 using SpeedrunGym.Practice;
 
 namespace SpeedrunGym.Game;
 
-internal sealed class JumpReader(PracticeSession session, JumpHeightReader height, ThrustReader thrusts) {
+internal sealed class JumpReader(PracticeSession session, JumpHeightReader height, ThrustReader thrusts,
+    PlayerInputReader inputs) {
     private bool? bufferedJump;
     internal bool ExecutingQueue { get; set; }
 
@@ -29,7 +31,7 @@ internal sealed class JumpReader(PracticeSession session, JumpHeightReader heigh
     private void Launch(HeroController hero, Tick now, bool fromLedge) {
         bool sprint = hero.cState.shuttleCock;
         if (height.Enabled) height.Jump(hero, now, sprint, fromLedge, session.Inputs.Jump.Held, session.LandingTiming?.LandingMs);
-        session.Inputs.OnJump(hero, now, sprint);
+        inputs.OnJump(hero, now, sprint);
     }
 
     internal void Landing(HeroController hero, Tick now) {

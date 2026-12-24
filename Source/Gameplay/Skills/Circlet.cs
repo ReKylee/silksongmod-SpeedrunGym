@@ -20,7 +20,7 @@ internal sealed class Circlet {
     internal bool Observed => StrikeStarted.Observed || StrikeRejected.Observed || StrikeEnded.Observed
         || StrikePogo.Observed || StrikeTurn.Observed || ReopenBlocked.Observed || CloakReleased.Observed || CloakReady.Observed;
 
-    internal Circlet(PlayerInputs input, Signal<Tick> landed) {
+    internal Circlet(PracticeInputs input, Signal<Tick> landed) {
         input.Pogo.Observe(swing => {
             if (StrikePogo.Observed) lastPogo = swing.Time;
         });

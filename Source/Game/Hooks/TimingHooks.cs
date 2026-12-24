@@ -14,7 +14,7 @@ internal static class TimingHooks {
         __state = game;
         var session = game.Session;
         var state = __instance.cState;
-        var jump = game.Inputs.Jump.State;
+        var jump = game.Inputs.Jump.At(now.Frame);
         if (jump.Edge != Edge.None && (game.Height.Measuring || game.Height.Visible))
             game.Height.BeforeHero(__instance, jump, session.Abilities);
         if (session.Edges.NearEdge || state.onGround && jump.Pressed && session.Edges.Observed)
@@ -25,7 +25,7 @@ internal static class TimingHooks {
             var press = session.Presses.Sample(now, jump.Edge, !state.onGround && !state.dashing,
                 session.Sprints.MeasuringDip, session.Walls.TrackingCling);
             if (session.Sprints.PreparingDip)
-                session.Sprints.DipInput(now, game.Inputs.Dash.State.Edge, press,
+                session.Sprints.DipInput(now, game.Inputs.Dash.At(now.Frame).Edge, press,
                     state.onGround && state.dashing && !state.airDashing);
         }
         if (session.Thrusts.Active) game.Thrusts.BeforeHero(__instance, now);

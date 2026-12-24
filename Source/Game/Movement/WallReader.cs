@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace SpeedrunGym.Game;
 
-internal sealed class WallReader(WallJumps walls, JumpPresses presses, PlayerInputs inputs) {
+internal sealed class WallReader(WallJumps walls, JumpPresses presses, PlayerInputReader inputs) {
     internal void BeforeHero(HeroController hero, Tick now, Ability abilities, ControlState jump) {
         var state = hero.cState;
         if (state.onGround) return;

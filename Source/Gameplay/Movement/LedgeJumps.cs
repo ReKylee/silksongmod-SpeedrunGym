@@ -4,7 +4,7 @@ using SpeedrunGym.Inputs;
 namespace SpeedrunGym.Gameplay;
 
 internal sealed class LedgeJumps {
-    internal LedgeJumps(PlayerInputs input, Signal<Tick> landed) {
+    internal LedgeJumps(PracticeInputs input, Signal<Tick> landed) {
         input.Dash.Performed.Observe(dash => {
             if (!dash.Grounded || !Observed) return;
             ledge = new Ledge { Dashing = true };

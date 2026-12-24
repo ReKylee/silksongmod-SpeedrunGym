@@ -7,13 +7,13 @@ namespace SpeedrunGym.Game;
 
 // The Harmony entry points are static. Instance state lives only as long as the plugin.
 internal static class Runtime {
-    internal static SpeedrunGymPlusPlugin? Plugin { get; set; }
-    internal static GameReader? Game => Plugin?.Game;
+    internal static IGameRuntimeContext? Context { get; set; }
+    internal static GameReader? Game => Context?.Game;
 
-    internal static void InputChanged(InControl.PlayerAction action) => Game?.Inputs.Changed(action);
+    internal static void InputChanged(InControl.PlayerAction action) => Game?.InputReader.Changed(action);
 
     // Unity keeps counting rendered frames while the game clock is stopped.
-    internal static int Frame => Time.frameCount - (Plugin?.PausedFrames ?? 0);
+    internal static int Frame => Time.frameCount - (Context?.PausedFrames ?? 0);
     internal static Tick Now => new(Frame, Time.timeAsDouble);
 
     internal static bool Playable([NotNullWhen(true)] HeroController? hero) =>
@@ -23,12 +23,12 @@ internal static class Runtime {
         };
 
     internal static bool Observing([NotNullWhen(true)] HeroController? hero) =>
-        Plugin is { Paused: false, Game.Running: true } && Time.timeScale > 0 &&
+        Context is { Paused: false, Game.Running: true } && Time.timeScale > 0 &&
         hero == HeroController.UnsafeInstance && Playable(hero);
 }
 
 internal static class Log {
-    internal static void Warning(string text) => Runtime.Plugin?.Output.LogWarning(text);
+    internal static void Warning(string text) => Runtime.Context?.Output.LogWarning(text);
     internal static void Error(Exception error) => Error("Practice callback failed", error);
 
     internal static void Error(string message, Exception error) {
@@ -36,6 +36,6 @@ internal static class Log {
         string detail;
         try { detail = error.ToString(); }
         catch (Exception) { detail = error.Message; }
-        Runtime.Plugin?.Output.LogError($"{message}: {detail}");
+        Runtime.Context?.Output.LogError($"{message}: {detail}");
     }
 }
