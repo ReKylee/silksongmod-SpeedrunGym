@@ -181,6 +181,7 @@ internal sealed class Sequence : ISequence {
     internal Tick Advance(Stage stage, ulong mask) {
         if (stage == Stage.Start) {
             if (Running) Cancel();
+            completed = 0;
             Attempt++;
             if (source != null) {
                 progress = source.progress & inherited;
