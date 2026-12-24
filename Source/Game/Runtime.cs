@@ -7,7 +7,7 @@ namespace SpeedrunGym.Game;
 
 // The Harmony entry points are static. Instance state lives only as long as the plugin.
 internal static class Runtime {
-    internal static SpeedrunGymPlugin? Plugin { get; set; }
+    internal static SpeedrunGymPlusPlugin? Plugin { get; set; }
     internal static GameReader? Game => Plugin?.Game;
 
     internal static void InputChanged(InControl.PlayerAction action) => Game?.Inputs.Changed(action);

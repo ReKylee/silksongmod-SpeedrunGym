@@ -17,7 +17,7 @@ namespace SpeedrunGym;
 
 [BepInAutoPlugin("io.github.rekylee.speedrungymplus")]
 [BepInDependency("org.silksong-modding.assethelper")]
-public partial class SpeedrunGymPlugin : BaseUnityPlugin {
+public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
     private readonly Harmony hooks = new(Id);
     private PracticeSession session = null!;
     private JournalArt? art;
@@ -45,7 +45,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
             Tools = new PracticeTools(this, Settings);
             Refresh();
             Runtime.Plugin = this;
-            hooks.PatchAll(typeof(SpeedrunGymPlugin).Assembly);
+            hooks.PatchAll(typeof(SpeedrunGymPlusPlugin).Assembly);
             SceneManager.sceneLoaded += OnScene;
             Config.SettingChanged += SettingChanged;
             active = true;
