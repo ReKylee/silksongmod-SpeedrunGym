@@ -29,7 +29,7 @@ internal struct SpeedSamples {
     }
 
     internal readonly SpeedReading Read(HeroController? hero, SpeedMeasurement mode) =>
-        source != null && source == hero && Time.timeScale > 0
+        source != null && source == hero
             ? mode == SpeedMeasurement.Horizontal ? horizontal : total
             : default;
 
@@ -37,34 +37,31 @@ internal struct SpeedSamples {
 }
 
 internal sealed class PracticeTools(MonoBehaviour host, Settings settings) : IDisposable {
-    private readonly PracticeTargets targets = new(host, settings);
-    private SpeedSamples speeds;
+    internal PracticeTargets Targets { get; } = new(host, settings);
+    internal SpeedSamples Speeds;
     internal EnemyTint Tint { get; } = new(settings);
     internal CrawEncounter Craw { get; } = new(settings);
 
-    internal void Spawn() => targets.Spawn();
-    internal void DespawnAll() => targets.DespawnAll();
-    internal void ResetTop() => speeds = default;
-    internal void SampleSpeed(HeroController? hero) => speeds.Sample(hero);
+    internal void ResetTop() => Speeds = default;
     internal SpeedReading Speed(HeroController? hero) =>
-        settings.SpeedEnabled.Value ? speeds.Read(hero, settings.SpeedMode.Value) : default;
+        settings.SpeedEnabled.Value ? Speeds.Read(hero, settings.SpeedMode.Value) : default;
 
     internal void Changed(object entry) {
-        if (entry == settings.SpeedEnabled) speeds.Invalidate();
+        if (entry == settings.SpeedEnabled) Speeds.Invalidate();
         if (entry == settings.Craw) Craw.Reset();
         if (entry == settings.TintEnabled) Tint.Reset();
-        if (entry == settings.TakeKnockback || entry == settings.ContactDamage) targets.ApplySettings();
+        if (entry == settings.TakeKnockback || entry == settings.ContactDamage) Targets.ApplySettings();
     }
 
     internal void Leave() {
-        speeds.Invalidate();
-        targets.CancelPending();
+        Speeds.Invalidate();
+        Targets.CancelPending();
         Craw.Reset();
         Tint.Reset();
     }
 
     public void Dispose() {
         Leave();
-        targets.Dispose();
+        Targets.Dispose();
     }
 }

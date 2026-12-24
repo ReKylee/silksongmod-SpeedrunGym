@@ -1,42 +1,40 @@
-using SpeedrunGym.Combat;
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Attempts;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Resource;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Movement;
 
-internal partial class Technique {
-    internal static readonly Technique PogoDashThrough = new(
-        "pogo-dash-through", "Pogo dash through", Category.Movement, "Pogos", "prompt_hornet_needle_throw",
-        Watch.None, order: 130,
-        variations: [Variant("pogo", "Pogo", [.. PogoThrough, EndDash]),
-            Variant("clawline", "Clawline", Clawline, Hit, EndDash)],
-        description: "Dash through the enemy during the brief protection after a hit.",
-        target: "Dash horizontally as soon as the pogo or Clawline connects.",
-        name: "Pogo / Clawline Dashing through enemies",
-        aliases: "Dash throughs Harpoon",
-        resources: [
-            MovementGuide("pogo--clawline-dashing-through-enemies"),
-            MovementClip("Pogo", "pogo-dash-through.gif"),
-            MovementClip("Clawline", "clawline-dash-through.gif"),
-            Video(26, 53),
-        ],
-        compose: static (play, move) => {
-            Through(play.Contacts.Pogo, 0, "Protected pogo dash");
-            Through(play.Contacts.Clawline, 1, "Protected Clawline dash");
+internal static class PogoDashThrough {
+    internal static void Define(PracticeSession session, Step<bool> pogoHit, Step<Tick> clawline) {
+        var input = session.Inputs;
+        var through = session.Movement("pogo-dash-through", "Pogo dash through")
+            .Group("Pogos", "prompt_hornet_needle_throw")
+            .Name("Pogo / Clawline Dashing through enemies")
+            .Describe("Dash through the enemy during the brief protection after a hit.")
+            .Target("Dash horizontally as soon as the pogo or Clawline connects.")
+            .Aliases("Dash throughs Harpoon")
+            .Resources(
+                MovementGuide("pogo--clawline-dashing-through-enemies"),
+                MovementClip("Pogo", "pogo-dash-through.gif"),
+                MovementClip("Clawline", "clawline-dash-through.gif"),
+                Video(26, 53));
+        var pogo = through.Route("pogo", "Pogo", timeoutMs: 1200);
+        Finish(pogo, pogo.From(pogoHit), "Protected pogo dash");
+        var hook = through.Route("clawline", "Clawline", timeoutMs: 1200);
+        Finish(hook, hook.From(clawline).Then(session.ClawlineHit, Note("hit")), "Protected Clawline dash");
 
-            void Through(ContactRoute route, int variant, string message) {
-                route.AfterDash(move, hit => {
-                    if (hit.Dash.Downward || !hit.Connected) return;
-                    if (hit.ProtectedAtDash) {
-                        move.Report(Verdict.Good, message, variant: variant);
-                        return;
-                    }
-                    move.Confirm(Mark.Finish, variant);
-                    if (hit.ProtectedAtHit) move.Report(Verdict.Almost, "Dash sooner after the hit.", compact: "Dash sooner");
-                    else move.Report(Verdict.Observed, "No hit protection recorded");
-                }, variant);
-            }
-        });
+        void Finish(Sequence route, Step<bool> hit, string message) {
+            bool protectedAtHit = false;
+            hit.Do(protection => protectedAtHit = protection)
+                .Until(input.DownDash)
+                .Then(input.ForwardDash)
+                .Do(dash => {
+                    if (dash.Protected) route.Report(Verdict.Good, message);
+                    else if (protectedAtHit) route.Report(Verdict.Almost, "Dash sooner after the hit.", compact: "Dash sooner");
+                    else route.Report(Verdict.Observed, "No hit protection recorded");
+                });
+        }
+    }
 }

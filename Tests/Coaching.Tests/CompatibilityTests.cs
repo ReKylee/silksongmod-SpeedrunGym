@@ -10,7 +10,7 @@ namespace SpeedrunGym.Tests;
 public sealed class CompatibilityTests {
     [Fact]
     public void PluginDoesNotReferenceTheDownspikeFieldRemovedInPatch33404() {
-        var path = Path.Combine(AppContext.BaseDirectory, "Compatibility", "SpeedrunGymPlus.dll");
+        var path = Path.Combine(AppContext.BaseDirectory, "SpeedrunGymPlus.dll");
         using var plugin = new PEReader(File.OpenRead(path));
         var metadata = plugin.GetMetadataReader();
         var owners = from handle in metadata.MemberReferences

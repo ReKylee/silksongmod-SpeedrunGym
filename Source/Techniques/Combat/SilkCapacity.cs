@@ -1,29 +1,20 @@
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Combat;
 
-internal partial class Technique {
-    internal static readonly Technique SilkCapacity = new(
-        "silk-capacity", "Silk capacity", Category.Combat, "Needle", "prompt_silkheart",
-        Watch.None, order: 170,
-        variations: [Line(At(Mark.Ready, Cue("full spool")), Cast, Slash.On(Mark.Attack))],
-        description: "When the spool is full, hits give no silk. Cast a Silk Skill before your next hit to make room.",
-        target: "Spend silk before the next hit at full capacity.",
-        compose: static (play, move) => {
-            var silk = play.Silk;
-            var chain = move.Chain(800);
-            silk.Spends.Add(chain);
-            silk.Spent += now => {
-                if (!move.Pinned) return;
-                chain.Begin(now);
-                move.Confirm(Mark.Cast);
-            };
-            silk.Wasted += () => move.Report(Verdict.Observed, "Full spool. Cast before the next hit.");
-            silk.Attacked += now => {
-                if (chain.Accept(Mark.Attack, now)) move.Confirm(Mark.Finish);
-                chain.Reset();
-            };
-        });
+internal static class SilkCapacity {
+    internal static void Define(PracticeSession session) {
+        var input = session.Inputs;
+        var silk = session.Combat("silk-capacity", "Silk capacity")
+            .Group("Needle", "prompt_silkheart")
+            .Describe("When the spool is full, hits give no silk. Cast a Silk Skill before your next hit to make room.")
+            .Target("Spend silk before the next hit at full capacity.")
+            .Route(requires: Ability.Skill, timeoutMs: 800);
+        silk.Note("full spool");
+        silk.Start(session.SilkSpent, Press(input.QuickCast)).Then(input.Attack.Performed).Do(_ => silk.Confirm());
+        silk.On(session.SilkWasted, _ => silk.Report(Verdict.Observed, "Full spool. Cast before the next hit."));
+    }
 }

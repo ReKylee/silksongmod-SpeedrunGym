@@ -1,67 +1,44 @@
-using SpeedrunGym.Attempts;
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Resource;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Movement;
 
-internal partial class Technique {
-    internal static readonly Technique TransitionDash = new(
-        "transition-dash", "Transition dash", Category.Movement, "Dashes", "prompt_swiftstep",
-        Watch.Dash, order: 40,
-        variations: [Line(Sprint, At(Mark.Gate, Cue("room edge")), ReleaseSprint, EndDash)],
-        description: "Release Sprint as you leave through the side of a room. Press it again as the next room opens.",
-        target: "Dash as soon as control returns.", timing: new(60, [Metric.Dash], dashCue: "Press Dash sooner as the room opens."), aliases: "Dash out of transitions",
-        showDuringTransition: true,
-        resources: [Video(26, 38)],
-        compose: static (play, move) => {
-            var jumps = play.Jumps;
-            bool carriedSprint = false, carriedDash = false, enteredGround = false;
-            var attempt = jumps.AfterEntry(move);
-            jumps.Entered += (sprinting, dashing) => {
-                if (!move.Active) return;
-                attempt.Entering = true;
-                carriedSprint = sprinting;
-                carriedDash = dashing;
-                enteredGround = false;
-                if (sprinting) move.Confirm(Mark.Sprint);
-                move.Confirm(Mark.Gate);
-            };
-            jumps.SprintSampled += sprint => {
-                // A release during loading leaves the first playable sample up, without an edge.
-                if (!attempt.Active || !(sprint.Released || carriedSprint && !sprint.Held)) return;
-                carriedSprint = false;
-                move.Confirm(Mark.ReleaseDash);
-            };
-            jumps.Dashed += (dash, _, groundDash) => {
-                if (groundDash && attempt.Next.Active) Finish(dash.Time);
-            };
-            jumps.EntryUpdated += (now, grounded, dashing, sprinting, interrupted) => {
-                if (!attempt.Next.Active) return;
-                if (interrupted || enteredGround && !grounded || attempt.Next.Expired(now)) {
-                    attempt.Reset();
-                    return;
-                }
-                enteredGround = grounded;
-                if (!dashing) carriedDash = false;
-                else if (grounded && !carriedDash) {
-                    Finish(now);
-                    return;
-                }
-                if (attempt.Next.Delay(now) is not { Milliseconds: > 400 }) return;
-                if (carriedSprint && sprinting)
-                    move.Report(Verdict.Missed, "Release Sprint in the doorway, then dash.");
-                attempt.Reset();
-            };
-
-            void Finish(Tick now) {
-                var delay = attempt.Next.Delay(now);
-                if (attempt.Next.Expired(now) || delay is { Milliseconds: > 400 }) attempt.Reset();
-                else {
-                    attempt.Next = default;
-                    move.Complete("Dashed on entry", new(Measure.Time(Metric.Dash, delay)));
-                }
-            }
+internal static class TransitionDash {
+    internal static void Define(PracticeSession session) {
+        var input = session.Inputs;
+        var entry = session.Movement("transition-dash", "Transition dash")
+            .Group("Dashes", "prompt_swiftstep")
+            .Describe("Release Sprint as you leave through the side of a room. Press it again as the next room opens.")
+            .Target("Dash as soon as control returns.")
+            .Aliases("Dash out of transitions")
+            .DuringTransitions()
+            .Resources(Video(26, 38))
+            .Route(timeoutMs: 1200);
+        var dash = input.Dash;
+        var carried = entry.When(session.Entered, Hold(input.Dash)).If(sprinting => sprinting);
+        var entered = entry.Start(session.Entered, Note("room edge")).Await(input.Dash.Timing);
+        var released = entry.When(dash.Released).If(_ => entry.Running);
+        entered.Do(sprinting => {
+            if (sprinting && !dash.Held) released.Receive(entry.Now);
         });
+        entry.Then(input.Dash.Performed).If(dash => dash.Grounded)
+            .Time(Metric.Dash, "Press Dash sooner as the room opens.")
+            .Do(_ => {
+                if (entry.Delay is { Milliseconds: > 400 }) Miss();
+                else entry.Complete("Dashed on entry");
+            });
+        entry.CancelOn(input.Jump.Performed);
+        entry.CancelOn(input.Attack.Performed);
+        entry.CancelOn(session.Interrupted);
+        entry.TimedOut = Miss;
+
+        void Miss() {
+            if (entry.Has(carried) && !entry.Has(released) && dash.Held)
+                entry.Report(Verdict.Missed, "Release Sprint in the doorway, then dash.");
+            else entry.Cancel();
+        }
+    }
 }

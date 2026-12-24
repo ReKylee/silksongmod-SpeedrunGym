@@ -1,79 +1,44 @@
-using SpeedrunGym.Attempts;
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Practice.Resource;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Movement;
 
-internal partial class Technique {
-    internal static readonly Technique PogoDash = new(
-        "pogo-dash", "Pogo dash", Category.Movement, "Pogos", "prompt_nail_art",
-        Watch.Dash | Watch.Attack, order: 30,
-        variations: [Line(Sprint, Jump, ReleaseSprint, Pogo.On(Mark.DownAttack, Metric.Pogo), EndDash.On(Mark.Dash, Metric.Dash))],
-        description: "Buffer each transition. Release Sprint only for the pogo.",
-        target: "Start the pogo and next dash as soon as each becomes available.",
-        timing: new(60, dashCue: "Repress Sprint as the pogo ends."),
-        name: "Pogo Dashing", aliases: "Dive dashing Wave dashing",
-        requires: Requirement.Downspike, enabledByDefault: true,
-        resources: [
-            MovementGuide("pogo-dashing--dive-dashing--wave-dashing"),
-            MovementClip("Pogo dash chain", "pogo-dashing.gif"),
-            MovementClip("Sprint release", "pogo-dashing-slow.gif", "Slow motion"),
-            Video(20, 33),
-        ],
-        compose: static (play, move) => {
-            var jumps = play.Jumps;
-            var chain = move.Chain(1500);
-            Tick? landed = null;
-            bool wasSprinting = false;
-            var attempt = jumps.AfterSprint(move);
-            jumps.SprintJumped += (now, dash, attack) => {
-                if (!move.Active) return;
-                chain.Begin(now);
-                attempt.Next.Begin(QueuedAction.Attack, now, attack);
-                wasSprinting = true;
-                move.Confirm(Mark.Sprint);
-                move.Confirm(Mark.Jump);
-                if (dash.Released) move.Confirm(Mark.ReleaseDash);
-            };
-            jumps.SprintSampled += sprint => {
-                if (sprint.Released && attempt.Next.Waiting == Watch.Attack) move.Confirm(Mark.ReleaseDash);
-            };
-            jumps.Downspiked += (now, held, queued) => {
-                if (chain.Accept(Mark.DownAttack, now, attempt.Next.Delay(now)))
-                    attempt.Next.Begin(QueuedAction.Dash, now, new(false, queued, held));
-            };
-            jumps.Landed += now => {
-                if (attempt.Next.Waiting == Watch.Attack) Miss();
-                else if (chain.Active) landed ??= now;
-            };
-            jumps.Dashed += (dash, _, _) => Finish(dash.Time);
-            jumps.AirborneUpdated += (now, sprinting, spiking) => {
-                if (!chain.Active) return;
-                if (chain.Expired(now) || !InRecovery(now)) Miss();
-                else if (sprinting && !wasSprinting && !spiking) Finish(now);
-                wasSprinting = sprinting;
-            };
+internal static class PogoDash {
+    internal static void Define(PracticeSession session) {
+        var input = session.Inputs;
+        var route = session.Movement("pogo-dash", "Pogo dash")
+            .Group("Pogos", "prompt_nail_art")
+            .Name("Pogo Dashing")
+            .Describe("Buffer each transition. Release Sprint only for the pogo.")
+            .Target("Start the pogo and next dash as soon as each becomes available.")
+            .Aliases("Dive dashing Wave dashing")
+            .EnabledByDefault()
+            .Resources(
+                MovementGuide("pogo-dashing--dive-dashing--wave-dashing"),
+                MovementClip("Pogo dash chain", "pogo-dashing.gif"),
+                MovementClip("Sprint release", "pogo-dashing-slow.gif", "Slow motion"),
+                Video(20, 33))
+            .Route(requires: Ability.Downspike, timeoutMs: 1500);
 
-            bool InRecovery(Tick now) => !landed.HasValue || now.Within(landed, 400);
-
-            void Finish(Tick now) {
-                if (!InRecovery(now) || !chain.Accept(Mark.Dash, now, attempt.Next.Delay(now))) return;
-                move.RecordOutcome("Pogo dash chained", chain.Times);
-                attempt.Reset();
-            }
-
-            void Miss() {
-                if (attempt.Next.Requested)
-                    move.Report(Verdict.Missed, attempt.Next.Waiting != Watch.Attack ? "Repress Sprint as the pogo finishes."
-                        : jumps.SprintHeld ? "Release Sprint before the down attack." : "Press Down and Attack sooner.");
-                attempt.Reset();
-            }
-
-            attempt.Cleared += () => {
-                chain.Reset();
-                landed = null;
-            };
+        route.When(input.SprintStarted);
+        route.Start(input.Jump.Performed).If(jump => jump.Sprint).Await(input.DownAttack);
+        route.When(input.Dash.Released).If(_ => route.Running);
+        var pogo = route.Then(input.Pogo)
+            .Time(Metric.Pogo, "Start the pogo sooner.").Await(input.Dash.Timing);
+        route.Then(input.Dash.Performed).Time(Metric.Dash, "Repress Sprint as the pogo ends.").Finish("Pogo dash chained");
+        route.CancelOn(session.Interrupted);
+        route.On(session.Landed, _ => {
+            if (route.Has(pogo)) route.SetTimeout(400);
+            else Miss();
         });
+        route.TimedOut = Miss;
+
+        void Miss() {
+            if (!route.Requested) route.Cancel();
+            else route.Report(Verdict.Missed, route.Has(pogo) ? "Repress Sprint as the pogo finishes."
+                : input.Dash.Held ? "Release Sprint before the down attack." : "Press Down and Attack sooner.");
+        }
+    }
 }

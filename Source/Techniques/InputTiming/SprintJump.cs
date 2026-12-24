@@ -1,34 +1,29 @@
-using SpeedrunGym.Inputs;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.InputTiming;
 
-internal partial class Technique {
-    internal static readonly Technique SprintJump = new(
-        "sprint-height", "Sprint jump height", Category.InputTiming, "Jump inputs", "prompt_swiftstep",
-        Watch.Jump, order: 10,
-        variations: [Line(Sprint, At(Mark.Jump, Hold(Control.Jump)), At(Mark.Finish, Cue("reach full height")))],
-        description: "Hold Jump until Hornet stops gaining height.",
-        target: "Match the height of a full sprint jump.",
-        compose: static (play, move) => {
-            var sprint = play.Sprints;
-            sprint.Configuring += () => sprint.ReadHeight |= move.Active;
-            sprint.Launched += held => {
-                move.Confirm(Mark.Sprint);
-                if (held) move.Confirm(Mark.Jump);
-            };
-            sprint.Cancelled += move.Cancel;
-            sprint.Peaked += peak => {
-                if (!peak.Level || !move.Active) return;
-                sprint.Reported |= move.Tracked;
-                if (peak.HeldThroughout) move.Confirm(Mark.Finish);
+internal static class SprintJump {
+    internal static void Define(PracticeSession session) {
+        var input = session.Inputs;
+        var sprint = session.Sprints;
+        var height = session.InputTiming("sprint-height", "Sprint jump height")
+            .Group("Jump inputs", "prompt_swiftstep")
+            .Describe("Hold Jump until Hornet stops gaining height.")
+            .Target("Match the height of a full sprint jump.")
+            .Route();
+
+        height.Start(sprint.SprintLaunch, Hold(input.Dash))
+            .Until(sprint.SprintCancelled)
+            .When(sprint.SprintLaunch, Hold(input.Jump)).If(launch => launch.Held)
+            .Then(sprint.SprintPeak, Note("reach full height"))
+            .Do(peak => {
                 var (grade, cue) = peak.Gained ? (Verdict.Observed, "Above full height")
                     : !peak.Low ? (Verdict.Good, "Full height")
                     : !peak.HeldThroughout ? (Verdict.Almost, "Hold Jump longer.")
                     : (Verdict.Observed, "Below full height");
-                move.RecordOutcome(grade, cue,
-                    new(new Measure(Metric.HeightGain, peak.Extra), new Measure(Metric.Peak, peak.Height)));
-            };
-        });
+                height.Report(grade, cue, new(new Measure(Metric.HeightGain, peak.Extra), new Measure(Metric.Peak, peak.Height)));
+            });
+    }
 }

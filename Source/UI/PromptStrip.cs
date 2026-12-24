@@ -1,0 +1,186 @@
+using System.Collections.Generic;
+using System;
+using InControl;
+using UnityEngine.UI;
+using UnityEngine;
+using SpeedrunGym.Game;
+using SpeedrunGym.Inputs;
+using SpeedrunGym.Practice.Sequences;
+using SpeedrunGym.Practice;
+using static SpeedrunGym.UI.Widgets;
+
+namespace SpeedrunGym.UI;
+
+internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerInputs inputs, bool compact) {
+    private readonly List<Cell> cells = [];
+    private int visible;
+    private ulong highlighted;
+    internal readonly RectTransform Root = Row(parent, "Inputs", 0, alignment: TextAnchor.UpperCenter);
+
+    internal void Bind(Sequence sequence) {
+        visible = 0;
+        highlighted = 0;
+        foreach (var step in sequence.Steps) {
+            if (compact && !HasButton(step.Prompts)) continue;
+            foreach (var prompt in step.Prompts) {
+                if (visible == cells.Count) cells.Add(new Cell(Root, art, compact));
+                cells[visible].Bind(inputs, prompt, step.Mask, visible != 0);
+                visible++;
+            }
+        }
+        for (int i = visible; i < cells.Count; ++i) cells[i].Root.SetVisible(false);
+    }
+
+    private static bool HasButton(ReadOnlySpan<Prompt> prompts) {
+        foreach (var prompt in prompts)
+            if (prompt.Key != null) return true;
+        return false;
+    }
+
+    internal void Highlight(ulong confirmed) {
+        ulong changed = confirmed ^ highlighted;
+        if (changed == 0) return;
+        highlighted = confirmed;
+        float direction = inputs.Horizontal;
+        for (int i = 0; i < visible; ++i) {
+            var cell = cells[i];
+            if ((changed & cell.Mask) != 0) cell.Highlight((cell.Mask & confirmed) != 0, direction);
+        }
+    }
+
+    private sealed class Cell {
+        private const int KeyHeight = 44;
+        private readonly JournalArt art;
+        private readonly LayoutElement size;
+        private readonly RectTransform body;
+        private readonly Image join;
+        private readonly Text name, cue;
+        private readonly Image? check;
+        private Keycap? first, second;
+        private Control? key;
+        private bool movement;
+
+        internal readonly RectTransform Root;
+        internal ulong Mask { get; private set; }
+
+        internal Cell(RectTransform parent, JournalArt art, bool compact) {
+            this.art = art;
+            Root = Box(parent, "Prompt");
+            size = Root.Size();
+            join = Box(Root, "Connector").Paint(art[Motif.Next], Gold);
+            body = Box(Root, "Action");
+            name = art.Text(body, "", 16, Ivory, TextAnchor.MiddleCenter);
+            cue = art.Text(body, "", 15, Gold, TextAnchor.UpperCenter);
+            name.resizeTextForBestFit = cue.resizeTextForBestFit = true;
+            name.resizeTextMinSize = cue.resizeTextMinSize = 12;
+            name.resizeTextMaxSize = 16;
+            cue.resizeTextMaxSize = 15;
+            if (!compact) return;
+            check = Box(body, "Confirmed").Paint(art[Motif.Checked], Jade);
+            check.rectTransform.At(Vector2.one, 3, 5, 20, 20);
+            foreach (var item in new Graphic[] { name, cue, join, check }) item.gameObject.AddComponent<Shadow>();
+        }
+
+        internal void Bind(PlayerInputs inputs, Prompt prompt, ulong mask, bool connected) {
+            Root.SetVisible(true);
+            Mask = mask;
+            key = prompt.Key;
+            int gap = connected ? prompt.Together ? 16 : 25 : 0;
+            join.enabled = connected;
+            join.sprite = art[prompt.Together ? Motif.Close : Motif.Next];
+            join.rectTransform.At(Vector2.up, (gap - 18) * .5f, -13, 18, 18);
+            join.rectTransform.localRotation = Quaternion.Euler(0, 0, prompt.Together ? 45 : 0);
+            body.Fill(gap);
+            name.text = prompt.Label;
+            cue.text = prompt.Cue;
+            name.rectTransform.TopRow(key == null ? 0 : KeyHeight + 1, key == null ? KeyHeight : 22);
+            cue.rectTransform.TopRow(KeyHeight + 23, 32);
+
+            movement = key == inputs.Move;
+            float width = Mathf.Max(name.preferredWidth, cue.preferredWidth) + 8;
+            first?.Face.SetVisible(key != null);
+            second?.Face.SetVisible(movement);
+            if (key != null) {
+                first ??= new Keycap(body, art, check != null);
+                float keys = first.Bind(inputs, movement ? inputs.Left : key, 0, movement ? .5f : 1);
+                if (movement) {
+                    second ??= new Keycap(body, art, check != null);
+                    keys = 2 * Mathf.Max(keys, second.Bind(inputs, inputs.Right, .5f, 1));
+                }
+                width = Mathf.Max(width, keys);
+            }
+
+            size.minWidth = gap + (movement ? 70 : 40);
+            size.preferredWidth = gap + Mathf.Ceil(width);
+            size.preferredHeight = key == null ? KeyHeight : prompt.Cue.Length == 0 ? 68 : 92;
+            if (check) check!.transform.SetAsLastSibling();
+            Highlight(false, 0);
+        }
+
+        internal void Highlight(bool matched, float direction) {
+            name.color = matched ? Jade : key == null ? Gold : Ivory;
+            if (check) check!.enabled = matched;
+            first?.Tint(matched && (!movement || direction <= 0));
+            second?.Tint(matched && direction >= 0);
+        }
+    }
+
+    private sealed class Keycap {
+        private readonly Text caption;
+        private readonly Sprite blank;
+        internal readonly Image Face;
+
+        internal Keycap(RectTransform parent, JournalArt art, bool compact) {
+            blank = art[Motif.Button];
+            Face = Box(parent, "Binding").Paint(blank, Color.white);
+            caption = art.Text(Face.rectTransform, "", 19, Ivory, TextAnchor.MiddleCenter);
+            caption.rectTransform.Fill(3, 0, 3);
+            caption.resizeTextForBestFit = true;
+            caption.resizeTextMinSize = 10;
+            caption.resizeTextMaxSize = 19;
+            if (!compact) return;
+            Face.gameObject.AddComponent<Shadow>();
+            caption.gameObject.AddComponent<Shadow>();
+        }
+
+        internal float Bind(PlayerInputs inputs, Control key, float left, float right) {
+            var (icon, text) = Legend(inputs, key);
+            caption.text = text;
+            Face.sprite = icon ? icon : blank;
+            Face.type = icon ? Image.Type.Simple : Image.Type.Sliced;
+            var rect = Face.rectTransform;
+            rect.anchorMin = new Vector2(left, 1);
+            rect.anchorMax = new Vector2(right, 1);
+            rect.offsetMin = new Vector2(2, -44);
+            rect.offsetMax = new Vector2(-2, 0);
+            float width = icon ? 44 * icon!.rect.width / icon.rect.height : caption.preferredWidth + 12;
+            return Mathf.Clamp(width, 44, 96) + 4;
+        }
+
+        private static (Sprite? Icon, string Text) Legend(PlayerInputs inputs, Control key) {
+            if (inputs.Binding(key) is not { } action) return (null, "?");
+            var ui = UIManager._instance;
+            var skins = ui ? ui.uiButtonSkins : null;
+            var skin = skins ? skins!.GetButtonSkinFor(action) : null;
+            string text = skin?.symbol ?? "";
+            if (skin != null && skin.sprite) return (skin.sprite, text);
+            if (text.Length == 0) {
+                foreach (var source in action.Bindings) {
+                    if (Gamepad(source.BindingSourceType) != Gamepad(inputs.Source)) continue;
+                    text = source.Name;
+                    break;
+                }
+            }
+            if (text.Length == 0) text = "Unbound";
+            return (skins ? text.Length == 1 ? skins!.blankKey : skins!.rectangleKey : null, text);
+
+            static bool Gamepad(BindingSourceType source) =>
+                source is BindingSourceType.DeviceBindingSource or BindingSourceType.UnknownDeviceBindingSource;
+        }
+
+        internal void Tint(bool matched) {
+            Face.color = matched ? Jade : Color.white;
+            caption.color = matched ? Jade : Ivory;
+        }
+    }
+}

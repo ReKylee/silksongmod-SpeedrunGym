@@ -1,19 +1,25 @@
-using SpeedrunGym.Inputs;
-using static SpeedrunGym.Techniques.Instructions;
+using SpeedrunGym.Gameplay;
+using SpeedrunGym.Practice;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Sequences.CircletPractice;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Combat;
 
-internal partial class Technique {
-    internal static readonly Technique SawtoothDoubleJump = new(
-        "sawtooth-double-jump", "Double jump circlet", Category.Combat, "Sawtooth Circlet", "Brolly Spike",
-        Watch.Jump, order: 130,
-        variations: [Line(DoubleJump)],
-        description: "Trigger Circlet with a double jump near the target.",
-        target: "Deal damage with the double jump.",
-        compose: static (play, move) => {
-            var circlet = play.Circlet;
-            circlet.WatchJump(move);
-            circlet.JumpReleasedInAir += () => move.Confirm(Mark.ReleaseJump);
-            circlet.WatchHit(move, Mark.DoubleJump, static slash => slash.DoubleJump);
-        });
+internal static class SawtoothDoubleJump {
+    internal static void Define(CircletPractice circlet) {
+        var session = circlet.Session;
+        var input = session.Inputs;
+        var jump = session.Combat("sawtooth-double-jump", "Double jump circlet")
+            .Group(GroupName, Icon)
+            .Describe("Trigger Circlet with a double jump near the target.")
+            .Target("Deal damage with the double jump.")
+            .Route(requires: Ability.Circlet | Ability.DoubleJump);
+
+        var takeoff = jump.When(input.Jump.Performed).Until(session.Landed);
+        jump.When(input.Jump.Released).If(_ => jump.Has(takeoff));
+        jump.Start(session.Circlet.StrikeStarted, Press(input.Jump, "near target"))
+            .If(hit => hit.DoubleJump).Until(session.Circlet.StrikeRejected);
+        circlet.DirectHit(jump, doubleJump: true);
+    }
 }

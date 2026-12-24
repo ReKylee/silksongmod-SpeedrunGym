@@ -1,28 +1,26 @@
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Attempts;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Practice.Resource;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Combat;
 
-internal partial class Technique {
-    internal static readonly Technique ClawlineCombo = new(
-        "clawline-combo", "Clawline combo", Category.Combat, "Clawline", "prompt_hornet_needle_throw",
-        Watch.Attack, order: 50,
-        variations: [Line(Clawline, DownDash, EndSlash)],
-        description: "Follow Clawline with a downward dash and needle attack.",
-        target: "Attack as soon as the down dash releases control.",
-        timing: new(60, [Metric.Slash]), name: "Clawline Combos",
-        resources: [
-            CombatGuide("clawline-combos"),
-            CombatClip("Lace 2", "clawline-combo.gif"),
-        ],
-        compose: static (play, move) => {
-            play.Contacts.Clawline.AfterDash(move, hit => {
-                if (!hit.Dash.Downward) return;
-                move.Confirm(Mark.Dash);
-                play.Contacts.FollowSlash(move, hit, static (attempt, delay, _) =>
-                    attempt.Complete("Clawline combo confirmed", new(Measure.Time(Metric.Slash, delay))));
-            });
-        });
+internal static class ClawlineCombo {
+    internal static void Define(PracticeSession session, Step<Tick> clawline) {
+        var input = session.Inputs;
+        var claw = session.Combat("clawline-combo", "Clawline combo")
+            .Group("Clawline", "prompt_hornet_needle_throw")
+            .Name("Clawline Combos")
+            .Describe("Follow Clawline with a downward dash and needle attack.")
+            .Target("Attack as soon as the down dash releases control.")
+            .Resources(
+                CombatGuide("clawline-combos"),
+                CombatClip("Lace 2", "clawline-combo.gif"))
+            .Route(timeoutMs: 1200);
+        claw.From(clawline)
+            .Then(input.DownDash)
+            .SlashAfterDash(session, Metric.Slash, "Slash sooner after the dash.")
+            .Finish("Clawline combo confirmed");
+    }
 }

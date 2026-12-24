@@ -1,60 +1,64 @@
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Resource;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Combat;
 
-internal partial class Technique {
-    internal static readonly Technique NeedleReset = new(
-        "needle-reset", "Needle dash reset", Category.Combat, "Needle", "prompt_nail_art",
-        Watch.Dash | Watch.Attack, order: 10,
-        variations: [Variant("air", "Air", Jump, Slash,
-                At(Mark.AirDash, Press(Control.Dash)), EndSlash),
-            Variant("low-jump", "Low jump", Slash, At(Mark.Jump, ShortJump),
-                At(Mark.AirDash, Press(Control.Dash)), EndSlash, At(Mark.Ready, Cue("repeat")))],
-        description: "Air dash to cancel the first swing. A short jump lets you land sooner and dash again.",
-        target: "Swing on the first frame the dash allows.",
-        timing: new(60, [Metric.SecondSlash]), name: "Nail dash resets",
-        aliases: "Slash dash slash Nail dash canceling",
-        resources: [
-            CombatGuide("nail-dash-resets"),
-            CombatClip("Air reset", "nail-dash-reset.gif"),
-            CombatClip("Low jump reset", "nail-jump-dash.gif"),
-            CombatClip("Low jump reset", "nail-jump-dash-slow.gif", "Slow motion"),
-            Video(21, 34),
-        ],
-        compose: static (play, move) => {
-            var swings = play.Nail;
-            bool lowJump = false;
-            int variant = 0;
-            swings.AfterSwing(move, airborne => {
-                lowJump = false;
-                variant = airborne ? 0 : 1;
-                move.Confirm(Mark.Attack, variant);
-                move.Hint = "Swing registered. Waiting for an air dash.";
-            });
-            swings.Jumped += afterGroundSwing => {
-                lowJump = afterGroundSwing;
-                move.Confirm(Mark.Jump, lowJump ? 1 : 0);
+internal static class NeedleReset {
+    internal static void Define(PracticeSession session) {
+        var input = session.Inputs;
+        var reset = session.Combat("needle-reset", "Needle dash reset")
+            .Group("Needle", "prompt_nail_art")
+            .Name("Nail dash resets")
+            .Describe("Air dash to cancel the first swing. A short jump lets you land sooner and dash again.")
+            .Target("Swing on the first frame the dash allows.")
+            .Aliases("Slash dash slash Nail dash canceling")
+            .Resources(
+                CombatGuide("nail-dash-resets"),
+                CombatClip("Air reset", "nail-dash-reset.gif"),
+                CombatClip("Low jump reset", "nail-jump-dash.gif"),
+                CombatClip("Low jump reset", "nail-jump-dash-slow.gif", "Slow motion"),
+                Video(21, 34));
+        Define(reset.Route("air", "Air", timeoutMs: 1500), true);
+        Define(reset.Route("low-jump", "Low jump", timeoutMs: 1500), false);
+
+        void Define(Sequence route, bool airborne) {
+            double deadline = 0;
+            bool resetEarly = false, late = false;
+            if (airborne) route.When(input.Jump.Performed);
+            route.Start(input.Needle).If(swing => swing.Airborne == airborne)
+                .Do(swing => {
+                    deadline = swing.Time.Seconds + swing.Cooldown;
+                    route.Entry!.Hint = "Swing registered. Waiting for an air dash.";
+                });
+            if (!airborne) route.Then(input.Jump.Performed, Press(input.Jump, "short"));
+            var dash = route.Then(input.Dash.Performed)
+                .If(move => {
+                    if (move.Airborne && !input.Attack.Timing.Active) return true;
+                    route.Cancel();
+                    return false;
+                }).Do(move => {
+                    resetEarly = move.Reset;
+                    late = move.Cooldown <= 0 && deadline <= move.Time.Seconds;
+                    if (move.Cooldown > 0) deadline = move.Time.Seconds + move.Cooldown;
+                    route.Entry!.Hint = "Air dash registered. Waiting for the next swing.";
+                }).Await(input.Attack.Timing);
+            dash.Then(input.Attack.Performed).Time(Metric.SecondSlash, "Swing sooner after the dash.")
+                .Do(swing => {
+                    if (resetEarly || swing.Time.Seconds < deadline) route.Complete("Reset confirmed", "Reset");
+                    else if (late) route.Report(Verdict.Almost, "Dash sooner after the first attack.", compact: "Dash sooner");
+                    else route.Report(Verdict.Observed, "Air dash between swings");
+                });
+            if (!airborne) route.Note("repeat");
+            route.CancelOn(session.Interrupted);
+            route.CancelOn(input.Harpoon.Performed);
+            route.CancelOn(input.SprintAttack);
+            route.TimedOut = () => {
+                if (route.Has(dash)) route.Report(route.Requested ? Verdict.Missed : Verdict.Almost,
+                    route.Requested ? "Repress Attack after the dash." : "Attack again after the dash.", compact: "Attack again");
             };
-            swings.Dashed += startedInAir => {
-                if (startedInAir || lowJump) move.Confirm(Mark.AirDash, variant);
-                else move.Cancel();
-                move.Hint = "Air dash registered. Waiting for the next swing.";
-            };
-            swings.Followed += (recovery, dash, now, delay) => {
-                if (recovery.Confirmed(now))
-                    move.Complete("Reset confirmed", new(Measure.Time(Metric.SecondSlash, delay)), "Reset", variant);
-                else if (recovery.TooLate(dash))
-                    move.Report(Verdict.Almost, "Dash sooner after the first attack.", compact: "Dash sooner");
-                else move.Report(Verdict.Observed, "Air dash between swings");
-            };
-            swings.DashMissed += spent => move.Report(Verdict.Missed,
-                spent ? "Land to refresh the air dash." : "Press Dash after the needle swing starts.",
-                compact: spent ? "Land first" : "Swing first");
-            swings.SwingMissed += pressed => move.Report(pressed ? Verdict.Missed : Verdict.Almost,
-                pressed ? "Repress Attack after the dash." : "Attack again after the dash.", compact: "Attack again");
-            swings.Cleared += move.Cancel;
-        });
+        }
+    }
 }

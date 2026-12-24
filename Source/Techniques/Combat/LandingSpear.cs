@@ -1,34 +1,40 @@
 using SpeedrunGym.Attempts;
-using SpeedrunGym.Combat;
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Resource;
+using static SpeedrunGym.Practice.Sequences.SpearPractice;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Combat;
 
-internal partial class Technique {
-    internal static readonly Technique LandingSpear = new(
-        "landing-spear", "Landing spear", Category.Combat, "Silkspear", "Silk Spear",
-        Watch.None, order: 70,
-        variations: [Line(Jump, Together(Mark.Finish, Cue("land"), Press(Control.QuickCast)))],
-        description: "Cast on landing to shorten the spear and needle animations.",
-        target: "Start the cast on landing.",
-        name: "Landing Spears",
-        resources: [
-            CombatGuide("landing-spears"),
-            CombatClip("Bell Beast", "landing-spear.gif"),
-            Video(23, 29),
-        ],
-        compose: static (play, move) => {
-            var spear = play.Spears;
-            const int windowMs = 250;
-            spear.WatchCast(move, SpearWatch.Landing, windowMs);
-            spear.Jumped += () => move.Confirm(Mark.Jump);
-            spear.LandingExpired += move.Cancel;
-            spear.Resolved += () => {
-                if (spear.Offset is { } offset && Interval.WithinMargin(offset.Milliseconds, windowMs))
-                    spear.Match(move, MatchKind.Timing, "Cast near landing", new(Measure.Time(Metric.LandingOffset, offset)));
-            };
+internal static class LandingSpear {
+    internal static void Define(SpearPractice spear) {
+        var session = spear.Session;
+        var input = session.Inputs;
+        var casts = session.Spear;
+        const int landingMs = 250;
+        var landing = session.Combat("landing-spear", "Landing spear")
+            .Group(GroupName, Icon)
+            .Name("Landing Spears")
+            .Describe("Cast on landing to shorten the spear and needle animations.")
+            .Target("Start the cast on landing.")
+            .Resources(
+                CombatGuide("landing-spears"),
+                CombatClip("Bell Beast", "landing-spear.gif"),
+                Video(23, 29))
+            .Route(requires: Ability.Silkspear, timeoutMs: landingMs);
+
+        landing.When(input.Jump.Performed);
+        landing.Start(session.Landed, Note("land"))
+            .When(casts.Released, With(input.QuickCast)).If(NearLanding);
+        landing.On(casts.CastEnded, cast => {
+            if (!NearLanding(cast)) return;
+            landing.Measure(Measure.Time(Metric.LandingOffset, cast.LandingOffset));
+            spear.Resolve(landing, cast, SkillMatch.Timing, "Cast near landing");
         });
+
+        static bool NearLanding(SpearCast cast) =>
+            cast.LandingOffset is { } gap && Interval.WithinMargin(gap.Milliseconds, landingMs);
+    }
 }

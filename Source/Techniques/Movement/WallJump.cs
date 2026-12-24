@@ -1,70 +1,60 @@
-using SpeedrunGym.Inputs;
-using SpeedrunGym.Movement;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Sequences.JumpSequences;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Movement;
 
-internal partial class Technique {
-    internal static readonly Technique WallJump = new(
-        "walljump", "Queued walljump", Category.Movement, "Jumps", "Wall_Jump_Prompt",
-        Watch.Jump | Watch.Move, order: 80,
-        variations: [Line(At(Mark.Move, Press(Control.Move, "toward wall")),
-            At(Mark.Buffer, Buffer(Control.Jump, "before contact")))],
-        description: "Queue Jump while approaching the wall. Use Wall cling to time a jump from contact.",
-        target: "Jump as soon as the wall comes within reach.", timing: new(60, [Metric.WallJump]),
-        requires: Requirement.WalljumpQueue,
-        compose: static (play, move) => {
-            var wall = play.Walls;
-            wall.Configuring += () => wall.ReadReach |= move.Active;
-            wall.AllowCloakless |= move.Capabilities.CloaklessWalljumpQueue == Support.Supported;
-            wall.Approached += () => move.Confirm(Mark.Move);
-            wall.ReachLost += move.Cancel;
-            wall.TookOff += jump => {
-                if (jump.Wait.HasValue) {
-                    move.Confirm(Mark.Buffer);
-                    move.Confirm(Mark.Finish);
-                }
-                if (move.Tracked && NearWall(jump)) wall.MeasureRise(jump);
-            };
-            wall.Peaked += (jump, height) => {
-                if (!NearWall(jump)) return;
-                var cling = Measure.Time(Metric.WallCling, jump.Cling);
-                var delay = Measure.Time(Metric.Repress, jump.Repress);
-                var rise = Measure.WallRise(height);
-                if (jump.Wait is { } wait) {
-                    var extra = wait.Frames > 0 ? Measure.Time(Metric.QueueWait, wait) : cling;
-                    move.RecordOutcome("Queued walljump confirmed",
-                        new(Measure.Time(Metric.WallJump, jump.Queue), delay, extra, rise));
-                }
-                else if (jump.Queue is { Milliseconds: < 150 })
-                    move.RecordOutcome(Verdict.Almost, "Queue Jump before touching the wall.",
-                        new(Measure.Time(Metric.Duration, jump.Queue), delay, cling, rise));
-                else
-                    move.RecordOutcome(Verdict.Observed, "Contact walljump confirmed",
-                        new(Measure.Time(Metric.Duration, jump.Touch), delay, cling, rise));
-            };
-            wall.OutsideReach += delay => {
-                if (delay.Milliseconds > 0)
-                    move.RecordOutcome(Verdict.Missed, "Press Jump before leaving walljump reach.",
-                        new(Measure.Time(Metric.PastReach, delay)));
-                else move.RecordOutcome(Verdict.Missed, "Press Jump once the wall is in reach.",
-                    new(Measure.Time(Metric.WallJump, delay)));
-            };
-            wall.Short += distance => move.RecordOutcome(Verdict.Missed, "Move closer before pressing Jump.",
-                new(new Measure(Metric.Distance, distance)));
-            wall.Blocked += (reason, blocked) => {
-                if (reason == WallBlock.NoDirection)
-                    move.Report(Verdict.Missed, "Hold a direction when pressing Jump.");
-                else move.Report(Verdict.Observed, reason switch {
-                    WallBlock.NonSlider => "This wall blocks sliding.",
-                    WallBlock.TooShort => "This wall is too short.",
-                    WallBlock.DownDash => "Downward dash blocked the queue.",
-                    _ => blocked ? "Direction held but movement was blocked." : "Jump did not queue."
-                });
-            };
+internal static class WallJump {
+    internal static void Define(PracticeSession session) {
+        var input = session.Inputs;
+        var wall = session.Walls;
+        var queue = session.Movement("walljump", "Queued walljump")
+            .Group("Jumps", "Wall_Jump_Prompt")
+            .Describe("Queue Jump while approaching the wall. Use Wall cling to time a jump from contact.")
+            .Target("Jump as soon as the wall comes within reach.")
+            .Route(requires: Ability.WallJump | Ability.WallQueue);
+        queue.Entry!.Timing.Require(Metric.WallJump, "Queue Jump sooner.");
 
-            static bool NearWall(WallTakeoff jump) =>
-                jump.Wait.HasValue || jump.Queue is { Milliseconds: < 150 } || jump.Touch is { Milliseconds: < 150 };
+        queue.When(wall.ReachStarted, Press(input.Move, "toward wall"))
+            .Until(wall.ReachLost)
+            .When(wall.Launched, Press(input.Jump, "buffer before contact"))
+            .If(jump => jump.Wait.HasValue)
+            .Do(_ => queue.Confirm());
+        queue.On(wall.WallPeak, peak => {
+            if (peak.Launch.NearWall) GradeQueue(queue, peak.Launch, peak.Rise);
         });
+        queue.On(wall.OutsideReach, delay => {
+            if (delay.Milliseconds > 0)
+                queue.Publish(Verdict.Missed, "Press Jump before leaving walljump reach.",
+                    new(Measure.Time(Metric.PastReach, delay)));
+            else queue.Publish(Verdict.Missed, "Press Jump once the wall is in reach.",
+                new(Measure.Time(Metric.WallJump, delay)));
+        });
+        queue.On(wall.WallBlocked, block => {
+            if (block.Reason == WallBlock.NoDirection && !block.DirectionBlocked)
+                queue.Report(Verdict.Missed, "Hold a direction when pressing Jump.");
+            else queue.Report(Verdict.Observed, block.Reason switch {
+                WallBlock.NonSlider => "This wall blocks sliding.",
+                WallBlock.DownDash => "Downward dash blocked the queue.",
+                _ => block.DirectionBlocked ? "Direction held but movement was blocked." : "Jump did not queue."
+            });
+        });
+    }
+
+    private static void GradeQueue(Sequence queue, WallLaunch jump, float? height) {
+        var delay = Measure.Time(Metric.Repress, jump.Repress);
+        var cling = Measure.Time(Metric.WallCling, jump.Cling);
+        var rise = Measure.WallRise(height);
+        if (jump.Wait is { } wait) {
+            var extra = wait.Frames > 0 ? Measure.Time(Metric.QueueWait, wait) : cling;
+            queue.Record("Queued walljump confirmed", new(Measure.Time(Metric.WallJump, jump.Queue), delay, extra, rise));
+        }
+        else if (jump.ShortQueue)
+            queue.Publish(Verdict.Almost, "Queue Jump before touching the wall.",
+                new(Measure.Time(Metric.Duration, jump.Queue), delay, cling, rise));
+        else queue.Publish(Verdict.Observed, "Contact walljump confirmed",
+            new(Measure.Time(Metric.Duration, jump.Touch), delay, cling, rise));
+    }
 }

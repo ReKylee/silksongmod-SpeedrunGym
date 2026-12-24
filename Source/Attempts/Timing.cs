@@ -40,7 +40,7 @@ internal struct RepressWindow {
     internal Interval? Gap { get; private set; }
     internal Interval? Delay { get; private set; }
 
-    internal bool Observe(Tick now, Edge edge, double timeoutMs = 250) {
+    internal bool Observe(Tick now, Edge edge, double timeoutMs) {
         if (edge == Edge.Released) {
             Reset();
             Release = now;

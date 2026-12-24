@@ -1,48 +1,39 @@
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Attempts;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Resource;
+using static SpeedrunGym.Practice.Sequences.JumpSequences;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Movement;
 
-internal partial class Technique {
-    internal static readonly Technique StepJump = new(
-        "stepjump", "Stepjump", Category.Movement, "Jumps", "prompt_swiftstep",
-        Watch.Jump | Watch.Dash, order: 70,
-        variations: [Line([.. StepStart,
-            At(Mark.Buffer, Buffer(Control.Jump)),
-            At(Mark.ReleaseJump, Release(Control.Jump, "during peck")), At(Mark.Finish, Hold(Control.Jump))])],
-        description: "Release Jump as Hornet dips, then press and hold it again. A good Stepjump rises about 0.6 units higher than a normal jump.",
-        target: "Press Jump again on the next input frame.",
-        timing: new(80, [Metric.Repress]), name: "Stepjumps",
-        resources: [
-            MovementGuide("stepjumps--lazyman-jumps"),
-            MovementClip("Jump repress", "stepjump-slow.gif", "Slow motion"),
-            MovementClip("Height comparison", "stepjump-comparison.mp4"),
-        ],
-        compose: static (play, move) => {
-            var sprint = play.Sprints;
-            sprint.Configuring += () => sprint.ReadRepress |= move.Active;
-            sprint.Dashed += () => move.Confirm(Mark.Dash);
-            sprint.Released += () => move.Confirm(Mark.ReleaseDash);
-            sprint.Buffered += () => move.Confirm(Mark.Buffer);
-            sprint.Cancelled += move.Cancel;
-            sprint.JumpReleased += () => {
-                if (sprint.Anticipating) move.Confirm(Mark.ReleaseJump);
-            };
-            sprint.Peaked += peak => {
-                if (!sprint.Rejump) return;
-                sprint.Reported |= move.Tracked;
-                var data = new Measurements(Measure.Time(Metric.Repress, sprint.Delay),
-                    new Measure(Metric.HeightGain, peak.Extra), Measure.Time(Metric.Gap, sprint.Gap));
-                if (sprint.Broken || !peak.Held)
-                    move.Report(Verdict.Almost, "Keep Jump held after the repress.", data);
-                else if (sprint.Uncertain) move.Report(Verdict.Observed, "Jump input reset", data);
-                else if (!peak.Gained) {
-                    move.Confirm(Mark.Finish);
-                    move.Report(Verdict.Observed, "No extra height", data);
-                }
-                else move.Complete("Jump repressed and held", data);
-            };
-        });
+internal static class StepJump {
+    internal static void Define(PracticeSession session, Step<Tick> dip) {
+        var input = session.Inputs;
+        var sprint = session.Sprints;
+        var step = session.Movement("stepjump", "Stepjump")
+            .Group("Jumps", "prompt_swiftstep")
+            .Name("Stepjumps")
+            .Describe("Release Jump as Hornet dips, then press and hold it again. A good Stepjump rises about 0.6 units higher than a normal jump.")
+            .Target("Press Jump again on the next input frame.")
+            .Margin(80)
+            .Resources(
+                StepGuide,
+                MovementClip("Jump repress", "stepjump-slow.gif", "Slow motion"),
+                StepComparison)
+            .Route();
+
+        step.From(dip)
+            .Then(sprint.DipBuffered, Press(input.Jump, "buffer"))
+            .Then(sprint.DipReleased, Press(input.Jump, "release during peck"))
+            .Then(sprint.DipPeak, Hold(input.Jump))
+            .Time(Metric.Repress, peak => peak.Delay, RepressCue)
+            .Collect(peak => new Measure(Metric.HeightGain, peak.Extra))
+            .Collect(peak => Measure.Time(Metric.Gap, peak.Gap))
+            .Do(peak => {
+                if (peak.Broken || !peak.Held) step.Report(Verdict.Almost, "Keep Jump held after the repress.");
+                else if (!peak.Gained) step.Report(Verdict.Observed, "No extra height");
+                else step.Complete("Jump repressed and held");
+            });
+    }
 }

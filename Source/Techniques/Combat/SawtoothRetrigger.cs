@@ -1,35 +1,40 @@
-using SpeedrunGym.Combat;
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Sequences.CircletPractice;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Combat;
 
-internal partial class Technique {
-    internal static readonly Technique SawtoothRetrigger = new(
-        "sawtooth-retrigger", "Circlet retrigger", Category.Combat, "Sawtooth Circlet", "Brolly Spike",
-        Watch.Jump, order: 160,
-        variations: [Line(At(Mark.Effect, Cue("cloak strike")),
-            At(Mark.ReleaseJump, Release(Control.Jump)), At(Mark.Ready, Cue("slash ends")), At(Mark.Finish, Hold(Control.Jump)))],
-        description: "Open the cloak again once the previous slash has ended.",
-        target: "Hit with the second cloak slash.",
-        compose: static (play, move) => {
-            var circlet = play.Circlet;
-            const int windowMs = 1200;
-            circlet.WatchStrike(move, CircletWatch.Reopen, windowMs);
-            circlet.Began += slash => {
-                if (slash.DoubleJump) move.Cancel();
-                else if (slash.Reopen is not { } gap || gap.Milliseconds > windowMs) move.Confirm(Mark.Effect);
-            };
-            circlet.FloatReleased += () => move.Confirm(Mark.ReleaseJump);
-            circlet.Reopened += () => move.Confirm(Mark.Ready);
-            circlet.ReopenCancelled += move.Cancel;
-            circlet.RejectedStrike += _ => move.Cancel();
-            circlet.Blocked += gap => move.Report(Verdict.Almost, "Wait for the previous slash to end.",
-                new(Measure.Time(Metric.Gap, gap)));
-            circlet.Finished += slash => {
-                if (slash.Reopen is { } gap && gap.Milliseconds <= windowMs)
-                    slash.Damage(move, MatchKind.Timing, "Retrigger connected");
-            };
+internal static class SawtoothRetrigger {
+    internal static void Define(CircletPractice circlet) {
+        var session = circlet.Session;
+        var input = session.Inputs;
+        var strikes = session.Circlet;
+        const int reopenMs = 1200;
+        var repeat = session.Combat("sawtooth-retrigger", "Circlet retrigger")
+            .Group(GroupName, Icon)
+            .Describe("Open the cloak again once the previous slash has ended.")
+            .Target("Hit with the second cloak slash.")
+            .Route(requires: Cloak, timeoutMs: reopenMs);
+
+        repeat.Start(strikes.StrikeStarted, Note("cloak strike")).If(hit => !hit.DoubleJump && !Reopened(hit))
+            .Until(session.Landed)
+            .Until(strikes.StrikeRejected)
+            .Then(strikes.CloakReleased, Release(input.Jump))
+            .Then(strikes.CloakReady, Note("slash ends"))
+            .Then(strikes.StrikeStarted, Hold(input.Jump)).If(Reopened);
+        repeat.On(strikes.StrikeStarted, hit => {
+            if (hit.DoubleJump) repeat.Cancel();
         });
+        repeat.On(strikes.ReopenBlocked, gap => repeat.Report(Verdict.Almost, "Wait for the previous slash to end.",
+            new(Measure.Time(Metric.Gap, gap))));
+        repeat.On(strikes.StrikeEnded, hit => {
+            if (!Reopened(hit)) return;
+            repeat.Measure(Measure.Time(Metric.Gap, hit.Reopen));
+            circlet.Damage(repeat, hit, SkillMatch.Timing, "Retrigger connected");
+        });
+
+        static bool Reopened(CircletStrike hit) => hit.Reopen is { Milliseconds: <= reopenMs };
+    }
 }

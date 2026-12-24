@@ -1,33 +1,31 @@
-using SpeedrunGym.Combat;
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Sequences.SpearPractice;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.InputTiming;
 
-internal partial class Technique {
-    internal static readonly Technique SpearDirection = new(
-        "spear-direction", "Silkspear direction", Category.InputTiming, "Skill inputs", "Silk Spear",
-        Watch.None, order: 40,
-        variations: [Line(At(Mark.Ready, Cue("pogo or dash attack")), Together(Mark.Direction, Release(Control.Up), Release(Control.Down)), Cast)],
-        description: "Holding Up or Down can select a tool and delay Silkspear, even with an empty tool slot.",
-        target: "Cast Silkspear without holding Up or Down.",
-        compose: static (play, move) => {
-            var spear = play.Spears;
-            spear.WatchCast(move, SpearWatch.Direction);
-            spear.Opened += () => move.Confirm(Mark.Ready);
-            spear.OpeningCancelled += move.Cancel;
-            spear.Started += () => {
-                if (spear.Input is not { Clear: true }) return;
-                move.Confirm(Mark.Direction);
-                move.Confirm(Mark.Cast);
-            };
-            spear.Resolved += () => {
-                if (spear.Fired && spear.Input is { Clear: true }) move.Report(Verdict.Good, "Up and Down released");
-            };
-            spear.DirectionFailed += () => {
-                move.Cancel();
-                move.Report(Verdict.Observed, "Release Up and Down before spearing.");
-            };
+internal static class SpearDirection {
+    internal static void Define(SpearPractice spear) {
+        var input = spear.Session.Inputs;
+        var casts = spear.Session.Spear;
+        var direction = spear.Session.InputTiming("spear-direction", "Silkspear direction")
+            .Group("Skill inputs", Icon)
+            .Describe("Holding Up or Down can select a tool and delay Silkspear, even with an empty tool slot.")
+            .Target("Cast Silkspear without holding Up or Down.")
+            .Route(requires: Ability.Silkspear);
+
+        var clear = direction.Start(casts.CastOpening, Note("pogo or dash attack"))
+            .Until(casts.OpeningCancelled)
+            .Then(casts.CastStarted, Release(input.Up), With(input.Down, "release"), Press(input.QuickCast))
+            .If(cast => cast.Clear == true);
+        direction.On(casts.DirectionRejected, _ =>
+            direction.Report(Verdict.Observed, "Release Up and Down before spearing."));
+        direction.On(casts.CastEnded, cast => {
+            if (cast.Released && direction.Has(clear))
+                spear.Result.Offer(direction, SkillMatch.Input, Verdict.Good, "Up and Down released");
+            else direction.Cancel();
         });
+    }
 }

@@ -1,34 +1,37 @@
-using SpeedrunGym.Attempts;
-using SpeedrunGym.Inputs;
+using System;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Resource;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Combat;
 
-internal partial class Technique {
-    internal static readonly Technique TripleHit = new(
-        "triple-hit", "Triple hit", Category.Combat, "Needle", "prompt_nail_art",
-        Watch.Dash | Watch.Attack, order: 30,
-        variations: [Line([.. SprintAttack, .. DashCancel,
-            Together(Mark.MiddlePair, ShortJump, Press(Control.Attack)).On(Mark.Jump | Mark.Attack, Metric.MiddleSlash),
-            At(Mark.AirDash, Press(Control.Dash)).On(Mark.AirDash),
-            EndSlash.On(Mark.Attack, Metric.FinalSlash)])],
-        description: "Cancel a sprint attack with a dash. Tap Jump just before the second slash, then air dash low and slash sideways.",
-        target: "Swing as soon as each dash allows.", timing: new(60), aliases: "Triple hits",
-        resources: [Video(28, 37)],
-        compose: static (play, move) => {
-            var combo = move.Chain(400);
-            play.Cancels.AfterCancel(combo, times => move.RecordOutcome("Three swings registered", times, "Triple hit"),
-                missing => {
-                    string? cue = missing switch {
-                        Mark.Jump => "Jump with the second slash.",
-                        Mark.Attack when combo.Partial => "Slash sideways as you jump.",
-                        Mark.AirDash => "Dash forward in the air.",
-                        Mark.Attack => "Slash sideways after the air dash.",
-                        _ => null
-                    };
-                    if (cue != null) move.Report(Verdict.Missed, cue);
-                });
+internal static class TripleHit {
+    internal static Sequence Define(PracticeSession session, Step<DashMove> cancelDash, Func<bool> hasShorter) {
+        var input = session.Inputs;
+        var triple = session.Combat("triple-hit", "Triple hit")
+            .Group("Needle", "prompt_nail_art")
+            .Describe("Cancel a sprint attack with a dash. Tap Jump just before the second slash, then air dash low and slash sideways.")
+            .Target("Swing as soon as each dash allows.")
+            .Aliases("Triple hits")
+            .Resources(Video(28, 37))
+            .Route(timeoutMs: 1200);
+        var ground = triple.From(cancelDash).Await(input.Attack.Timing, withinMs: 400);
+        var middle = ground.Then(input.SideSlash, Press(input.Jump, "short"), With(input.Attack))
+            .Together(input.Jump.Performed).Time(Metric.MiddleSlash, "Swing sooner as you jump.");
+        var air = middle.Then(input.ForwardDash).If(dash => dash.Airborne);
+        air.SlashAfterDash(session, Metric.FinalSlash, "Slash sooner after the air dash.")
+            .Finish("Three swings registered", "Triple hit");
+        triple.TimedOut = () => {
+            if (triple.Has(air)) triple.Report(Verdict.Missed, "Slash sideways after the air dash.");
+            else if (triple.Has(middle)) triple.Report(Verdict.Missed, "Dash forward in the air.");
+            else if (middle.HasPartner) triple.Report(Verdict.Missed, "Slash sideways as you jump.");
+            else if (middle.HasValue && !hasShorter()) triple.Report(Verdict.Missed, "Jump with the second slash.");
+        };
+        triple.On(session.Landed, _ => {
+            if (triple.Has(middle) || middle.HasPartner) triple.Cancel();
         });
+        return triple;
+    }
 }

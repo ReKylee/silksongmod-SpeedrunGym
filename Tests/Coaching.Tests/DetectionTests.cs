@@ -1,55 +1,77 @@
+using System.Linq;
 using Xunit;
 using SpeedrunGym.Attempts;
-using SpeedrunGym.Combat;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Inputs;
-using SpeedrunGym.Movement;
+using SpeedrunGym.Practice;
 
 namespace SpeedrunGym.Tests;
 
 public sealed class DetectionTests {
     [Fact]
     public void ACancelledQueueCannotMoveALaterPressToTheStartOfTheWindow() {
-        var window = new ActionWindow();
-        window.Begin(QueuedAction.Attack, new(1, 0), new(false, true));
-        window.Observe(new(new(2, .01), QueuedAction.Attack, new ActionSample(true, false)));
-        window.Observe(new(new(4, .03), QueuedAction.Attack, new ActionSample(true, true)));
+        var attack = new ActionTiming();
+        var start = new Tick(1, 0);
+        attack.Begin(start);
+        attack.Sample(start, new(false, true));
+        attack.Sample(new(2, .01), new(true, false));
+        attack.Sample(new(4, .03), new(true, true));
         var swing = new Tick(5, .04);
-        window.Observe(new(swing, QueuedAction.Attack, new ActionSample(true, true)));
-        window.Observe(new(swing, QueuedAction.Attack, new ActionSample(false, false)));
-        Assert.Equal(2, window.Delay(swing)?.Frames);
+        attack.Sample(swing, new(true, true));
+        attack.Sample(swing, new(false, false));
+        Assert.Equal(2, attack.Delay(swing)?.Frames);
     }
 
     [Fact]
     public void ClearingLogicalInputDoesNotFakeAStepjumpRelease() {
-        var sprint = new ButtonTracker();
-        var step = new StepBuffer();
-        sprint.Sample(true, false);
-        sprint.Cleared();
-        sprint.Sample(false, false);
-        step.Observe(new(1, .01), sprint.Current.Edge, Edge.Pressed, true);
-        Assert.False(step.Consume(new(2, .02)));
-        sprint.Sample(true, true);
-        sprint.Sample(false, true);
-        step.Observe(new(3, .03), sprint.Current.Edge, Edge.Pressed, true);
-        Assert.True(step.Consume(new(4, .04)));
+        var session = new PracticeSession(default) { Abilities = Ability.Dash };
+        var step = session.Sprints;
+        var sprint = session.Inputs.Dash;
+        sprint.Commit(0, true);
+        sprint.Commit(1, false);
+        sprint.Commit(1, true);
+        step.BeginDash(new(1, .01));
+        step.DipInput(new(1, .01), sprint.At(1).Edge, new(Edge.Pressed), true);
+        Assert.False(step.DipStart(new(2, .02)));
+
+        sprint.Commit(3, false);
+        step.BeginDash(new(3, .03));
+        step.DipInput(new(3, .03), sprint.At(3).Edge, new(Edge.Pressed), true);
+        Assert.True(step.DipStart(new(4, .04)));
     }
 
     [Fact]
     public void AnEarlySwingCanProveAResetWithoutACooldownCallback() {
-        var recovery = new NailRecovery();
-        recovery.Sample(new(5, .08), .1f);
-        Assert.True(recovery.Confirmed(new(7, .12)));
-        Assert.False(recovery.Confirmed(new(11, .20)));
+        Assert.Equal(Verdict.Good, SwingAt(new(7, .12)));
+        Assert.Equal(Verdict.Observed, SwingAt(new(11, .20)));
+
+        static Verdict SwingAt(Tick followUp) {
+            var session = new PracticeSession(default) { Abilities = Ability.Dash };
+            var reset = session.Techniques.Single(t => t.Id == "needle-reset");
+            reset.Enabled = true;
+            session.Connect();
+
+            session.BeginFrame(new(5, .08));
+            session.Inputs.Attack.Performed.Emit(new(session.Now, Direction.Side, true, true, .1f));
+            session.BeginFrame(new(6, .10));
+            session.Inputs.Dash.Performed.Emit(new(session.Now, airborne: true, grounded: false, downward: false,
+                facingRight: true, binding: false, protection: false, cooldown: 0, reset: false));
+            session.BeginFrame(followUp);
+            session.Inputs.Attack.Timing.Sample(followUp, new(true, false, pressed: true));
+            session.Inputs.Attack.Performed.Emit(new(followUp, Direction.Side, true, true, .1f));
+            return reset.History[0].Verdict;
+        }
     }
 
     [Fact]
     public void CircletHitsMustDamageTheSameTarget() {
-        var hits = new TargetHits();
+        var window = new CircletWindow();
+        var hits = window.Hits;
         hits.Record(1, Strike.Pogo, 5);
         hits.Record(2, Strike.Circlet, 5);
         hits.Record(1, Strike.Circlet, 0);
-        Assert.False(hits.SameTarget(Strike.Pogo | Strike.Circlet));
+        Assert.False(new CircletStrike(window).SameTarget(Strike.Pogo | Strike.Circlet));
         hits.Record(1, Strike.Left, 5);
-        Assert.True(hits.SameTarget(Strike.Pogo | Strike.Circlet));
+        Assert.True(new CircletStrike(window).SameTarget(Strike.Pogo | Strike.Circlet));
     }
 }

@@ -1,47 +1,58 @@
+using System.Linq;
 using Xunit;
 using SpeedrunGym.Attempts;
-using SpeedrunGym.Combat;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Movement;
 using SpeedrunGym.Practice;
-using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Tests;
 
 public sealed class PracticeTests {
+    private readonly PracticeSession session = new(default) { Abilities = Ability.Dash | Ability.WallJump | Ability.Downspike };
+
+    private Technique Track(string id) {
+        var technique = session.Techniques.Single(t => t.Id == id);
+        technique.Enabled = true;
+        return technique;
+    }
+
+    private Tick Frame(int frame, double? seconds = null) {
+        session.BeginFrame(new(frame, seconds ?? frame * .01));
+        return session.Now;
+    }
+
+    private static ulong FirstSteps(int count) => (1UL << count) - 1;
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void TripleHitWaitsForBothMiddleActions(bool jumpFirst) {
-        var session = new PracticeSession(default);
-        session[Technique.TripleHit].Configure(true);
-        session[Technique.DashSlashReset].Configure(true);
-        session.Progress.Select(Technique.TripleHit.Inputs[0]);
-        var sequence = session.Cancels;
+        var triple = Track("triple-hit");
+        var pair = Track("dash-slash-reset");
+        var route = triple.Preferred;
+        session.Pin = route;
+        session.Connect();
 
-        Tick Frame(int frame) {
-            var now = new Tick(frame, frame * .01);
-            session.Progress.BeginFrame(now, 1);
-            return now;
-        }
+        session.Inputs.SprintStarted.Emit(Frame(1));
+        session.Inputs.SprintAttack.Emit(session.Now);
+        session.Inputs.Dash.Released.Emit(session.Now);
+        session.Inputs.Dash.Performed.Emit(new(Frame(2), airborne: false, grounded: true, downward: false,
+            facingRight: true, binding: false, protection: false, cooldown: 0, reset: false));
+        session.Inputs.Attack.Timing.Sample(Frame(3), new(true, false));
+        if (jumpFirst) session.Inputs.Jump.Performed.Emit(new(Frame(4), false, false));
+        session.Inputs.Attack.Performed.Emit(new(Frame(5), Direction.Side, jumpFirst, true, .2f));
+        if (!jumpFirst) session.Inputs.Jump.Performed.Emit(new(Frame(6), false, false));
+        Assert.Equal(FirstSteps(5), route.Matched);
 
-        sequence.OnSprintAttack(Frame(1));
-        sequence.OnRelease();
-        sequence.OnDash(new(Frame(2), airborne: false, downward: false, facingRight: true,
-            grounded: true, airDash: false, cooldown: 0, attackQueued: false));
-        sequence.Observe(new(Frame(3), QueuedAction.Attack, new ActionSample(true, false)));
-        if (jumpFirst) sequence.OnJump(Frame(4));
-        sequence.OnSwing(new(Frame(5), Swing.Side, jumpFirst, true, .2f));
-        if (!jumpFirst) sequence.OnJump(Frame(6));
-        Assert.Equal(Mark.Sprint | Mark.SprintAttack | Mark.ReleaseDash | Mark.CancelDash | Mark.MiddlePair, session.Progress.Matched);
-
-        sequence.OnDash(new(Frame(7), airborne: true, downward: false, facingRight: true,
-            grounded: false, airDash: true, cooldown: 0, attackQueued: true));
-        sequence.Observe(new(Frame(8), QueuedAction.Attack, new ActionSample(true, true)));
-        sequence.OnSwing(new(Frame(8), Swing.Side, true, true, .2f));
-        Assert.Equal(session.Progress.Selected!.Checkpoints, session.Progress.Matched);
-        Assert.Equal(0, session[Technique.DashSlashReset].History.Count);
-        var result = session[Technique.TripleHit].History[0];
+        session.Inputs.Dash.Performed.Emit(new(Frame(7), airborne: true, grounded: false, downward: false,
+            facingRight: true, binding: false, protection: false, cooldown: 0, reset: false));
+        session.Inputs.Attack.Timing.Sample(session.Now, new(false, true));
+        session.Inputs.Attack.Timing.Sample(Frame(8), new(true, true));
+        session.Inputs.Attack.Performed.Emit(new(session.Now, Direction.Side, true, true, .2f));
+        Assert.Equal(FirstSteps(route.Steps.Count), route.Matched);
+        Assert.Equal(0, pair.History.Count);
+        var result = triple.History[0];
         Assert.Equal(Verdict.Good, result.Verdict);
         Assert.Equal(2, result.Measurements[0]?.Frames);
         Assert.Equal(0, result.Measurements[1]?.Frames);
@@ -49,56 +60,63 @@ public sealed class PracticeTests {
 
     [Fact]
     public void APracticePinCanExpireWithoutRecordingAnAttempt() {
-        var session = new PracticeSession(default);
-        session.Progress.Select(Technique.DashSlashReset.Inputs[0]);
-        var move = session.Cancels;
-        move.OnSprintAttack(new(1, 0));
-        Assert.True(move.Enabled);
-        Assert.Equal(Mark.Sprint | Mark.SprintAttack, session.Progress.Matched);
-        session.Progress.BeginFrame(new(61, 1), 0);
-        move.Expire(new(61, 1));
-        Assert.Equal(Mark.Sprint | Mark.SprintAttack, session.Progress.Matched);
-        move.Expire(new(62, 1.21));
-        Assert.Equal(Mark.None, session.Progress.Matched);
-        Assert.False(move.OnDash(new(new(63, 1.22), false, false, true, true, false, 0, false)));
-        Assert.Equal(0, session[Technique.DashSlashReset].History.Count);
+        var pair = session.Techniques.Single(t => t.Id == "dash-slash-reset");
+        var route = pair.Preferred;
+        session.Pin = route;
+        session.Connect();
+
+        session.Inputs.SprintStarted.Emit(Frame(1, 0));
+        session.Inputs.SprintAttack.Emit(session.Now);
+        Assert.True(session.Inputs.Dash.Timing.Active);
+        Assert.Equal(FirstSteps(2), route.Matched);
+        Frame(61, 1);
+        Assert.Equal(FirstSteps(2), route.Matched);
+        Frame(62, 1.21);
+        Assert.Equal(0UL, route.Matched);
+        session.Inputs.Dash.Performed.Emit(new(Frame(63, 1.22), airborne: false, grounded: true, downward: false,
+            facingRight: true, binding: false, protection: false, cooldown: 0, reset: false));
+        Assert.False(session.Inputs.Attack.Timing.Active);
+        Assert.Equal(0, pair.History.Count);
     }
 
     [Fact]
     public void WallClingPublishesOneCompleteCardAtThePeak() {
-        var session = new PracticeSession(default);
-        session[Technique.WallCling].Configure(true);
-        session[Technique.JumpRepress].Configure(true);
+        var cards = new System.Collections.Generic.List<Result>();
+        session.Feedback += cards.Add;
+        var cling = Track("wall-cling");
+        var repress = Track("jump-repress");
+        session.Connect();
         var wall = session.Walls;
-        wall.BeforeJump(new(1, .01), Edge.Released, false, false, false, false);
-        wall.ObserveContact(new(2, .02), true, true, toward: true);
-        wall.BeforeJump(new(2, .02), Edge.None, false, false, false, false);
-        wall.BeforeJump(new(3, .03), Edge.Pressed, false, false, false, false);
-        wall.Launch(new(3, .03), false);
-        Assert.False(session.TryRead(out _));
-        wall.Peak(5.25f);
-        Assert.True(session.TryRead(out var card));
-        Assert.False(session.TryRead(out _));
-        Assert.Equal(Technique.WallCling, card.Technique);
+        var presses = session.Presses;
+        presses.Sample(Frame(1), Edge.Released, true, false, wall.TrackingCling);
+        wall.Contact(Frame(2), true, true, toward: true);
+        presses.Sample(session.Now, Edge.None, true, false, wall.TrackingCling);
+        wall.Press(Frame(3));
+        presses.Sample(session.Now, Edge.Pressed, true, false, wall.TrackingCling);
+        wall.LaunchWall(session.Now, false, presses);
+        Assert.Empty(cards);
+        wall.WallTop(5.25f);
+        var card = Assert.Single(cards);
+        Assert.Same(cling, card.Technique);
         Assert.Equal(1, card.Measurements[1]?.Frames);
         Assert.Equal(5.25, card.Measurements[2]?.Value);
-        Assert.Equal(1, session[Technique.JumpRepress].History.Count);
+        Assert.Equal(1, repress.History.Count);
     }
 
     [Fact]
     public void NeutralPogoDistinguishesAnEarlyLandingFromALateJump() {
-        var session = new PracticeSession(default);
-        session[Technique.NeutralPogo].Configure(true);
-        var pogo = session.Jumps.Neutral;
-        pogo.Begin(new(1, 0), new ThrustProfile(20, .2f, .02f), 0, true);
-        pogo.Land(new(6, .10), .10f, queued: true, idle: true);
-        var next = new Tick(7, .12);
-        pogo.Observe(next, .10f, false, true);
-        pogo.ObserveJump(next, true);
-        pogo.Launch(next);
-        pogo.Settle(next, false);
+        var neutral = Track("neutral-pogo");
+        session.Connect();
+        var pogo = session.Thrusts;
+        pogo.StartThrust(Frame(1, 0), new ThrustProfile(20, .2f, .02f), 0, true);
+        pogo.LandThrust(Frame(6, .10), .10f, queued: true, idle: true);
+        var next = Frame(7, .12);
+        pogo.SampleThrust(next, .10f, false, true);
+        pogo.JumpEligibility(next, true);
+        session.Inputs.Jump.Performed.Emit(new(next, false, false));
+        pogo.SettleThrust(next, false);
 
-        var attempt = session[Technique.NeutralPogo].History[0];
+        var attempt = neutral.History[0];
         Assert.Equal(Verdict.Almost, attempt.Verdict);
         Assert.True(attempt.Measurements[0]?.Value < -40);
         Assert.Equal(0, attempt.Measurements[2]?.Frames);
@@ -106,15 +124,14 @@ public sealed class PracticeTests {
 
     [Fact]
     public void CoyoteMissIsMeasuredFromTheLastGraceFrame() {
-        var session = new PracticeSession(default);
-        session[Technique.CoyoteJump].Configure(true);
-        var move = session.Jumps.Ledge;
-        move.ObserveFloor(new(1, 0), true, false);
-        move.ObserveFloor(new(2, .02), false, false);
-        move.ObserveInput(new(4, .06), Edge.None, false, 1);
-        move.ObserveInput(new(6, .10), Edge.Pressed, false, 0);
-        move.Settle(new(7, .12), false, false, false, false);
-        var miss = session[Technique.CoyoteJump].History[0];
+        var coyote = Track("coyote-jump");
+        session.Connect();
+        var edge = session.Edges;
+        edge.LeaveEdge(Frame(2, .02), 0);
+        edge.EdgeInput(Frame(4, .06), Edge.None, false, 1);
+        edge.EdgeInput(Frame(6, .10), Edge.Pressed, false, 0);
+        edge.SettleEdge(Frame(7, .12), false, false, false, false);
+        var miss = coyote.History[0];
         Assert.Equal(Verdict.Missed, miss.Verdict);
         Assert.Equal(2, miss.Measurements[0]?.Frames);
     }

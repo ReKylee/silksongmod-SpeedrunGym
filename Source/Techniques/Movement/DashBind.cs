@@ -1,40 +1,26 @@
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Resource;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Movement;
 
-internal partial class Technique {
-    internal static readonly Technique DashBind = new(
-        "dash-bind", "Dash bind", Category.Movement, "Dashes", "prompt_silkheart",
-        Watch.None, order: 100,
-        variations: [Line(Dash, At(Mark.Finish, Hold(Control.Cast)).On(Mark.Cast, Metric.Duration))],
-        description: "Bind just after an air dash to keep moving forward without losing height.",
-        target: "Start binding after the dash while still airborne.",
-        name: "Dash Bind Stalling",
-        resources: [
-            MovementGuide("dash-bind-stalling"),
-            MovementClip("Coyote jump into bind", "bind-dash-stalling.gif"),
-        ],
-        compose: static (play, move) => {
-            var chain = move.Chain(1200);
-            var air = play.Air;
-            air.Dashed += (dash, binding) => {
-                if (!move.Active) return;
-                if (binding || dash.Downward || !dash.Airborne || dash.Grounded) {
-                    chain.Reset();
-                    return;
-                }
-                chain.Begin(dash.Time);
-                move.Confirm(Mark.Dash);
-            };
-            air.Landed += chain.Reset;
-            air.Binding.Add(chain);
-            air.Bound += now => {
-                if (chain.Accept(Mark.Cast, now, chain.Elapsed(now)))
-                    move.RecordOutcome("Air bind confirmed", chain.Times);
-                chain.Reset();
-            };
-        });
+internal static class DashBind {
+    internal static void Define(PracticeSession session) {
+        var input = session.Inputs;
+        var bind = session.Movement("dash-bind", "Dash bind")
+            .Group("Dashes", "prompt_silkheart")
+            .Name("Dash Bind Stalling")
+            .Describe("Bind just after an air dash to keep moving forward without losing height.")
+            .Target("Start binding after the dash while still airborne.")
+            .Resources(
+                MovementGuide("dash-bind-stalling"),
+                MovementClip("Coyote jump into bind", "bind-dash-stalling.gif"))
+            .Route(timeoutMs: 1200);
+        bind.Start(input.ForwardDash).If(dash => dash.Airborne && !dash.Binding)
+            .Until(session.Landed)
+            .Then(input.Cast.Performed, Hold(input.Cast))
+            .Duration().Finish("Air bind confirmed");
+    }
 }

@@ -5,9 +5,11 @@ using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using SpeedrunGym.Display;
+using SpeedrunGym.UI;
+using SpeedrunGym.UI.Hud;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Game;
-using SpeedrunGym.Journal;
+using SpeedrunGym.UI.Journal;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Tools;
 
@@ -18,17 +20,16 @@ namespace SpeedrunGym;
 public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     private readonly Harmony hooks = new(Id);
     private PracticeSession session = null!;
-    private BeforeHero? early;
     private JournalArt? art;
     private PracticeHud? hud;
     private PracticeJournal? journal;
     private SaveStates? saves;
     private bool active;
     private bool editing, dirty, autosave, reconfigure;
-    private int menuFrame = -1;
+    private bool leaving;
 
     internal Settings Settings { get; private set; } = null!;
-    internal ActionCapture Actions { get; private set; } = null!;
+    internal GameReader Game { get; private set; } = null!;
     internal PracticeTools Tools { get; private set; } = null!;
     internal ManualLogSource Output => Logger;
     internal int PausedFrames { get; private set; }
@@ -36,17 +37,19 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
 
     private void Awake() {
         try {
-            session = new PracticeSession(new GameCapabilities(Application.version));
+            session = new PracticeSession(new GameVersion(Application.version));
+            session.Inputs.Connect();
             Settings = new Settings(Config, session);
-            Actions = new ActionCapture(session, new PlayerInputs(), Settings);
+            Game = new GameReader(session, Settings, extra =>
+                hud?.Notice("Jump height", $"{extra:+0.000;-0.000;0.000} units vs regular jump"));
             Tools = new PracticeTools(this, Settings);
-            early = gameObject.AddComponent<BeforeHero>();
             Refresh();
             Runtime.Plugin = this;
             hooks.PatchAll(typeof(SpeedrunGymPlugin).Assembly);
             SceneManager.sceneLoaded += OnScene;
             Config.SettingChanged += SettingChanged;
             active = true;
+            AbilitiesChanged();
         } catch (Exception error) {
             Logger.LogError($"Could not start Speedrun Gym Plus: {error.Message}");
             Stop();
@@ -58,7 +61,6 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         try {
             art = new JournalArt();
             hud = new PracticeHud(Settings, session, art);
-            session.NoticeReady += hud.Notice;
         } catch (Exception error) { Log.Error("Could not open the practice display", error); }
         try {
             if (art != null) journal = new PracticeJournal(Settings, session, art, Tools, Editing);
@@ -80,8 +82,8 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         Config.SaveOnConfigSet = autosave;
         if (active) {
             // Keep hints readable while paused. Closing the journal clears the game's input queues.
-            Actions.Reset();
             if (reconfigure) Refresh();
+            else Game.Reset();
         }
         if (dirty) Config.Save();
         dirty = false;
@@ -96,24 +98,65 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         else if (reconfigure) Refresh();
     }
 
+    // Tool changes can raise several notifications before the new equipment is installed.
+    internal void AbilitiesChanged() {
+        if (active && !IsInvoking(nameof(ApplyAbilities))) Invoke(nameof(ApplyAbilities), 0);
+    }
+
+    internal void ApplyAbilities() {
+        var hero = HeroController.UnsafeInstance;
+        if (!hero || hero.playerData == null || !hero.Config || !ToolItemManager.UnsafeInstance) return;
+        var save = hero.playerData;
+        var crest = hero.Config;
+        Ability available = Ability.None;
+        if (save.hasDash) {
+            available |= Ability.Dash;
+            if (!GlobalSettings.Gameplay.ScuttleCharmTool.IsEquipped) available |= Ability.DownDash;
+        }
+        if (save.hasWalljump) available |= session.Version.WallJumps(save.hasBrolly);
+        if (save.hasBrolly && crest.CanBrolly) available |= Ability.Cloak;
+        if (save.hasDoubleJump && crest.CanDoubleJump) available |= Ability.DoubleJump;
+        if (crest.CanBind) available |= Ability.Bind;
+        if (crest.DownSlashType == HeroControllerConfig.DownSlashTypes.DownSpike) available |= Ability.Downspike;
+        if (hero.HasHarpoonDash()) available |= Ability.Clawline;
+        if (GlobalSettings.Gameplay.BrollySpikeTool.IsEquipped) available |= Ability.Circlet;
+        available |= Bound(AttackToolBinding.Neutral) | Bound(AttackToolBinding.Up) | Bound(AttackToolBinding.Down);
+        if (session.Abilities == available) return;
+        session.Abilities = available;
+        Settings.SelectDefaultPin();
+        if (editing) reconfigure = true;
+        else Refresh();
+    }
+
+    private static Ability Bound(AttackToolBinding slot) {
+        var tool = ToolItemManager.GetBoundAttackTool(slot, ToolEquippedReadSource.Active, out var bound);
+        if (!tool || bound != slot) return Ability.None;
+        if (slot == AttackToolBinding.Neutral && SpearReader.IsSpear(tool)) return Ability.Skill | Ability.Silkspear;
+        if (tool!.Type == ToolItemType.Skill) return Ability.Skill;
+        return tool.Usage.FsmEventName == "FLEA BREW" ? Ability.FleaBrew : Ability.None;
+    }
+
     private void Refresh() {
         reconfigure = false;
-        Actions.Configure();
-        if (early) early!.enabled = Actions.Running;
-        if (!Settings.Enabled.Value) {
-            session.ClearFeedback();
-            hud?.Clear();
-        }
+        Game.Configure();
+        if (!Settings.Enabled.Value) hud?.Clear();
     }
 
     internal bool ProcessMenu() {
-        if (!active || journal == null) return false;
-        if (menuFrame != Time.frameCount) {
-            menuFrame = Time.frameCount;
-            try { journal.Update(); }
-            catch (Exception error) { DisableJournal(error); }
-        }
-        return journal is { BlocksGameInput: true };
+        if (!active) return false;
+        bool keyDown = Input.anyKeyDown;
+        if (!keyDown && journal is not { BlocksGameInput: true }) return false;
+        try { journal?.Update(); }
+        catch (Exception error) { DisableJournal(error); }
+        if (journal is { BlocksGameInput: true }) return true;
+        if (!keyDown || Paused) return false;
+        try {
+            if (ShortcutEditor.Pressed(Settings.TogglePin.Value)) Settings.PinEnabled.Value = !Settings.PinEnabled.Value;
+            else if (ShortcutEditor.Pressed(Settings.NextPin.Value)) Settings.CyclePin();
+            else if (ShortcutEditor.Pressed(Settings.ClearShortcut.Value)) Tools.Targets.DespawnAll();
+            else if (ShortcutEditor.Pressed(Settings.SpawnShortcut.Value)) Tools.Targets.Spawn();
+        } catch (Exception error) { Log.Error(error); }
+        return false;
     }
 
     private void DisableJournal(Exception error) {
@@ -124,18 +167,8 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         Editing(false);
     }
 
-    private void Update() {
-        if (!active || ProcessMenu() || Paused || !Input.anyKeyDown) return;
-        try {
-            if (ShortcutEditor.Pressed(Settings.TogglePin.Value)) Settings.PinEnabled.Value = !Settings.PinEnabled.Value;
-            else if (ShortcutEditor.Pressed(Settings.NextPin.Value)) Settings.CyclePin();
-            else if (ShortcutEditor.Pressed(Settings.ClearShortcut.Value)) Tools.DespawnAll();
-            else if (ShortcutEditor.Pressed(Settings.SpawnShortcut.Value)) Tools.Spawn();
-        } catch (Exception error) { Log.Error(error); }
-    }
-
     private void FixedUpdate() {
-        if (active && !Paused && Settings.SpeedEnabled.Value) Tools.SampleSpeed(HeroController.UnsafeInstance);
+        if (active && !Paused && Settings.SpeedEnabled.Value) Tools.Speeds.Sample(HeroController.UnsafeInstance);
     }
 
     private void LateUpdate() {
@@ -144,28 +177,22 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         bool paused = Paused || Time.timeScale <= 0 || hero && hero.cState is { isPaused: true };
         if (paused) PausedFrames++;
         try {
-            if (!paused && Actions.Prepare(hero)) Actions.AfterHero(hero, Runtime.Now);
-        } catch (Exception error) {
-            Log.Error(error);
-            Actions.Reset();
-        }
-        try {
-            while (session.TryRead(out var result)) hud?.Show(result);
             Tools.Tint.Update();
             var reading = paused ? default : Tools.Speed(hero);
-            hud?.Update(hero, paused, Actions.Running ? Actions.Movement.Ruler : default, reading);
+            hud?.Update(hero, paused, Game.Running ? Game.Height.Ruler : default, reading);
         } catch (Exception error) { Log.Error(error); }
     }
 
     private void ResetRoom() {
-        Actions.Reset();
-        Actions.Movement.ClearComparisons();
-        session.ClearFeedback();
+        Game.Reset();
+        Game.Height.ClearComparisons();
+        AbilitiesChanged();
         hud?.Clear();
         Tools.Leave();
     }
 
     internal void LeaveScene() {
+        leaving = true;
         try { journal?.Close(); }
         catch (Exception error) { DisableJournal(error); }
         Cleanup(ResetRoom);
@@ -173,7 +200,8 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
 
     private void OnScene(Scene scene, LoadSceneMode mode) {
         if (mode == LoadSceneMode.Additive) return;
-        LeaveScene();
+        if (!leaving) LeaveScene();
+        leaving = false;
         try { journal?.BindPauseMenu(); }
         catch (Exception error) { DisableJournal(error); }
     }
@@ -186,15 +214,13 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         active = false;
         Config.SettingChanged -= SettingChanged;
         SceneManager.sceneLoaded -= OnScene;
-        if (early) Destroy(early);
+        CancelInvoke(nameof(ApplyAbilities));
         Cleanup(() => saves?.Dispose());
         Cleanup(() => hooks.UnpatchSelf());
         Cleanup(() => journal?.Dispose());
         Cleanup(() => Editing(false));
-        if (hud != null) {
-            session.NoticeReady -= hud.Notice;
-        }
-        Cleanup(() => Actions?.Reset());
+        Cleanup(() => Game?.Reset());
+        Cleanup(() => session?.Inputs.Dispose());
         Cleanup(() => Tools?.Dispose());
         Cleanup(() => hud?.Dispose());
         Cleanup(() => art?.Dispose());
@@ -204,20 +230,5 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     private static void Cleanup(Action action) {
         try { action(); }
         catch (Exception error) { Log.Error(error); }
-    }
-}
-
-// Sample just before HeroController (208) can spend a queue or clear an input.
-[DefaultExecutionOrder(207)]
-internal sealed class BeforeHero : MonoBehaviour {
-    private void Update() {
-        if (Runtime.Plugin is not { Paused: false } plugin) return;
-        var hero = HeroController.UnsafeInstance;
-        try {
-            if (plugin.Actions.Prepare(hero)) plugin.Actions.BeforeHero(hero, Runtime.Now);
-        } catch (Exception error) {
-            Log.Error(error);
-            plugin.Actions.Reset();
-        }
     }
 }

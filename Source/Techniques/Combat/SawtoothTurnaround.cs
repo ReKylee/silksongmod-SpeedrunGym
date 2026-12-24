@@ -1,48 +1,45 @@
-using SpeedrunGym.Combat;
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Resource;
+using static SpeedrunGym.Practice.Sequences.CircletPractice;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Combat;
 
-internal partial class Technique {
-    internal static readonly Technique SawtoothTurnaround = new(
-        "sawtooth-turnaround", "Circlet turnaround", Category.Combat, "Sawtooth Circlet", "Brolly Spike",
-        Watch.None, order: 150,
-        variations: [Line(At(Mark.Ready, Cue("face away")), Jump, At(Mark.Effect, Hold(Control.Jump)), Together(Mark.Turn, Turn, Press(Control.Attack)))],
-        description: "Hit with both circlet sides and the needle.",
-        target: "Both circlet sides and the needle damage one target.",
-        name: "Sawtooth turn-arounds",
-        requires: Requirement.CircletTurnaround,
-        resources: [
-            CombatGuide("sawtooth-turn-arounds"),
-            CombatClip("Choir Clapper", "sawtooth-turn-arounds.gif"),
-        ],
-        compose: static (play, move) => {
-            var circlet = play.Circlet;
-            circlet.WatchCloak(move, CircletWatch.Turn);
-            circlet.TurnWithSwing += () => move.Confirm(Mark.Turn);
-            circlet.Finished += slash => {
-                if (!move.Active || !slash.Turned) {
-                    move.Cancel();
-                    return;
-                }
-                if (play.Capabilities.CircletTurnaround != Support.Supported) {
-                    slash.Match(move, MatchKind.Turn, Verdict.Observed, play.Capabilities.CircletTurnaround == Support.Unsupported
-                        ? "Extra turnaround hit patched on this version"
-                        : "Turnaround hit unverified on this version");
-                    return;
-                }
-                if (slash.Hits.CircletDamage == 0) {
-                    slash.Miss(move, MatchKind.Turn);
-                    return;
-                }
-                bool full = slash.Hits.SameTarget(Strike.Left | Strike.Right | Strike.Needle);
-                slash.Match(move, MatchKind.Turn, full ? Verdict.Good : Verdict.Almost,
-                    full ? "Both sides and needle connected"
-                    : slash.Hits.SameTarget(Strike.Left | Strike.Right) ? "Add the needle follow-up."
-                    : "Turn while the slash is active.");
-            };
+internal static class SawtoothTurnaround {
+    internal static void Define(CircletPractice circlet) {
+        var session = circlet.Session;
+        var input = session.Inputs;
+        var strikes = session.Circlet;
+        if (!session.Version.CircletTurnaround) return;
+        var turn = session.Combat("sawtooth-turnaround", "Circlet turnaround")
+            .Group(GroupName, Icon)
+            .Name("Sawtooth turn-arounds")
+            .Describe("Hit with both circlet sides and the needle.")
+            .Target("Both circlet sides and the needle damage one target.")
+            .Resources(
+                CombatGuide("sawtooth-turn-arounds"),
+                CombatClip("Choir Clapper", "sawtooth-turn-arounds.gif"))
+            .Route();
+
+        var turned = turn.From(circlet.OpenCloak)
+            .Then(strikes.StrikeTurn, Press(input.Move, "turn"), With(input.Attack)).If(hit => !hit.DoubleJump);
+        turn.On(strikes.StrikeEnded, hit => {
+            if (hit.DoubleJump) return;
+            if (!turn.Has(turned)) {
+                turn.Cancel();
+                return;
+            }
+            if (hit.Damage == 0) {
+                circlet.Miss(turn, hit, SkillMatch.Turn);
+                return;
+            }
+            const Strike both = Strike.Left | Strike.Right;
+            bool full = hit.SameTarget(both | Strike.Needle);
+            circlet.Score(turn, hit, SkillMatch.Turn, full ? Verdict.Good : Verdict.Almost,
+                full ? "Both sides and needle connected" : hit.SameTarget(both)
+                    ? "Add the needle follow-up." : "Turn while the slash is active.");
         });
+    }
 }

@@ -1,28 +1,30 @@
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Attempts;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Resource;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Movement;
 
-internal partial class Technique {
-    internal static readonly Technique ClawlineDash = new(
-        "clawline-dash", "Clawline dash", Category.Movement, "Clawline", "prompt_hornet_needle_throw",
-        Watch.Dash, order: 120,
-        variations: [Line(Clawline, EndDash, At(Mark.Ready, Cue("pogo dashes"), Cue("repeat")))],
-        description: "Cross flat ground faster by weaving Clawline into your pogo dashes. Only the first dash is timed.",
-        target: "Dash as soon as Clawline releases control.",
-        timing: new(60, [Metric.Dash]),
-        name: "Clawline Pogo Dashing",
-        resources: [
-            MovementGuide("clawline-pogo-dashing"),
-            MovementClip("Full silk", "clawline-pogo-dash.gif"),
-            MovementClip("Silk refilling", "clawline-regen-dash.gif"),
-        ],
-        compose: static (play, move) => {
-            play.Contacts.Clawline.AfterDash(move, hit => {
-                if (hit.Dash.Downward || hit.Connected) return;
-                move.Complete("Clawline dash confirmed", new(Measure.Time(Metric.Dash, hit.Delay)));
-            });
-        });
+internal static class ClawlineDash {
+    internal static void Define(PracticeSession session, Step<Tick> clawline) {
+        var input = session.Inputs;
+        var claw = session.Movement("clawline-dash", "Clawline dash")
+            .Group("Clawline", "prompt_hornet_needle_throw")
+            .Name("Clawline Pogo Dashing")
+            .Describe("Cross flat ground faster by weaving Clawline into your pogo dashes. Only the first dash is timed.")
+            .Target("Dash as soon as Clawline releases control.")
+            .Resources(
+                MovementGuide("clawline-pogo-dashing"),
+                MovementClip("Full silk", "clawline-pogo-dash.gif"),
+                MovementClip("Silk refilling", "clawline-regen-dash.gif"))
+            .Route(timeoutMs: 1200);
+        claw.From(clawline).Await(input.Dash.Timing)
+            .Until(session.ClawlineHit)
+            .Then(input.ForwardDash)
+            .Time(Metric.Dash, "Dash sooner after Clawline.")
+            .Finish("Clawline dash confirmed");
+        claw.Note("pogo dashes");
+    }
 }

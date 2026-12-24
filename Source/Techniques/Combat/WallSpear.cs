@@ -1,36 +1,34 @@
-using SpeedrunGym.Combat;
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Resource;
+using static SpeedrunGym.Practice.Sequences.SpearPractice;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Combat;
 
-internal partial class Technique {
-    internal static readonly Technique WallSpear = new(
-        "wall-spear", "Wall-cancel spear", Category.Combat, "Silkspear", "Silk Spear",
-        Watch.None, order: 90,
-        variations: [Line(At(Mark.Ready, Cue("enemy before wall")), Cast)],
-        description: "Aim through the enemy into a nearby wall to bring the spear back sooner.",
-        target: "Damage the target and shorten the spear's return against the wall.",
-        name: "Wall cancel Spears",
-        aliases: "Wounces Wall bounce spears",
-        resources: [
-            CombatGuide("wall-cancel-spears"),
-            CombatClip("Grand Mother Silk", "wall-cancel-spear.gif"),
-            Video(22, 44),
-        ],
-        compose: static (play, move) => {
-            var spear = play.Spears;
-            spear.WatchCast(move, SpearWatch.Wall);
-            spear.Started += () => move.Confirm(Mark.Cast);
-            spear.Contact += () => {
-                if (spear.Hit && spear.AtWall) move.Confirm(Mark.Finish);
-            };
-            spear.Recovered += () => {
-                if (!spear.AtWall) return;
-                spear.WallResult(move, spear.Hit ? Verdict.Good : Verdict.Almost,
-                    spear.Hit ? "Wall cancel confirmed" : "Line up a target before the wall.");
-            };
+internal static class WallSpear {
+    internal static void Define(SpearPractice spear) {
+        var casts = spear.Session.Spear;
+        var wall = spear.Session.Combat("wall-spear", "Wall-cancel spear")
+            .Group(GroupName, Icon)
+            .Name("Wall cancel Spears")
+            .Describe("Aim through the enemy into a nearby wall to bring the spear back sooner.")
+            .Target("Damage the target and shorten the spear's return against the wall.")
+            .Aliases("Wounces Wall bounce spears")
+            .Resources(
+                CombatGuide("wall-cancel-spears"),
+                CombatClip("Grand Mother Silk", "wall-cancel-spear.gif"),
+                Video(22, 44))
+            .Route();
+
+        wall.From(spear.Cast);
+        wall.Note("enemy before wall");
+        var contact = wall.Then(casts.Contact, Note("wall hit")).If(cast => cast.Hit && cast.Wall);
+        wall.On(casts.CastEnded, cast => {
+            if (!cast.Wall) wall.Cancel();
+            else if (wall.Has(contact)) spear.Result.Offer(wall, SkillMatch.Contact, Verdict.Good, "Wall cancel confirmed");
+            else spear.Result.Offer(wall, SkillMatch.Contact, Verdict.Almost, "Line up a target before the wall.");
         });
+    }
 }

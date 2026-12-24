@@ -1,36 +1,37 @@
-using SpeedrunGym.Combat;
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Practice.Sequences.CircletPractice;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Combat;
 
-internal partial class Technique {
-    internal static readonly Technique SawtoothPogo = new(
-        "sawtooth-pogo", "Circlet pogo cancel", Category.Combat, "Sawtooth Circlet", "Brolly Spike",
-        Watch.None, order: 140,
-        variations: [Line(Jump, At(Mark.Effect, Hold(Control.Jump)), Pogo)],
-        description: "Combine a circlet strike and a pogo on the same target.",
-        target: "Damage one target with both hits.",
-        compose: static (play, move) => {
-            var circlet = play.Circlet;
-            circlet.WatchCloak(move, CircletWatch.Pogo);
-            circlet.DownAttack += () => move.Confirm(Mark.DownAttack);
-            circlet.Finished += slash => {
-                if (!move.Active || !slash.PogoStart.HasValue) {
-                    move.Cancel();
-                    return;
-                }
-                var hits = slash.Hits;
-                if (!hits.PogoDamage && hits.CircletDamage == 0) {
-                    slash.Miss(move, MatchKind.Combination);
-                    return;
-                }
-                bool paired = hits.SameTarget(Strike.Circlet | Strike.Pogo);
-                slash.Match(move, MatchKind.Combination, paired ? Verdict.Good : Verdict.Almost,
-                    paired ? "Circlet and pogo hit the same target"
-                    : !hits.PogoDamage ? "Bring the down attack into range."
-                    : hits.CircletDamage == 0 ? "Open the cloak closer to the target." : "Aim both hits at the same target.");
-            };
+internal static class SawtoothPogo {
+    internal static void Define(CircletPractice circlet) {
+        var strikes = circlet.Session.Circlet;
+        var pogo = circlet.Session.Combat("sawtooth-pogo", "Circlet pogo cancel")
+            .Group(GroupName, Icon)
+            .Describe("Combine a circlet strike and a pogo on the same target.")
+            .Target("Damage one target with both hits.")
+            .Route();
+
+        var strike = pogo.From(circlet.OpenCloak)
+            .Then(strikes.StrikePogo, circlet.Session.Inputs.Pogo.Prompts).If(hit => !hit.DoubleJump);
+        pogo.On(strikes.StrikeEnded, hit => {
+            if (hit.DoubleJump) return;
+            if (!pogo.Has(strike)) {
+                pogo.Cancel();
+                return;
+            }
+            pogo.Measure(Measure.Time(Metric.Duration, hit.PogoDelay));
+            if (!hit.PogoDamage && hit.Damage == 0) {
+                circlet.Miss(pogo, hit, SkillMatch.Combination);
+                return;
+            }
+            bool paired = hit.SameTarget(Strike.Circlet | Strike.Pogo);
+            circlet.Score(pogo, hit, SkillMatch.Combination, paired ? Verdict.Good : Verdict.Almost,
+                paired ? "Circlet and pogo hit the same target"
+                : !hit.PogoDamage ? "Bring the down attack into range."
+                : hit.Damage == 0 ? OutOfRange : "Aim both hits at the same target.");
         });
+    }
 }

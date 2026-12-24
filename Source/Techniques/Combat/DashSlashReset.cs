@@ -1,21 +1,30 @@
-using SpeedrunGym.Attempts;
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Practice.Resource;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Combat;
 
-internal partial class Technique {
-    internal static readonly Technique DashSlashReset = new(
-        "dash-slash-reset", "Dash slash into slash", Category.Combat, "Needle", "prompt_nail_art",
-        Watch.Dash | Watch.Attack, order: 20,
-        variations: [Line([.. SprintAttack, .. DashCancel, EndSlash.On(Mark.Attack, Metric.SecondSlash)])],
-        description: "Cancel a sprint attack with a ground dash, then swing sideways. Swing early to stay in place or wait a beat to lunge forward.",
-        target: "Time the second swing for the distance you need.", timing: new(60), aliases: "Dash attack reset",
-        resources: [Video(27, 32)],
-        compose: static (play, move) => {
-            var slash = move.Chain(400);
-            play.Cancels.AfterCancel(slash, times => move.RecordOutcome("Both swings registered", times));
+internal static class DashSlashReset {
+    internal static Sequence Define(PracticeSession session, Step<DashMove> cancelDash, Sequence triple) {
+        var input = session.Inputs;
+        var pair = session.Combat("dash-slash-reset", "Dash slash into slash")
+            .Group("Needle", "prompt_nail_art")
+            .Describe("Cancel a sprint attack with a ground dash, then swing sideways. Swing early to stay in place or wait a beat to lunge forward.")
+            .Target("Time the second swing for the distance you need.")
+            .Aliases("Dash attack reset")
+            .Resources(Video(27, 32))
+            .Route(timeoutMs: 1200);
+        var second = pair.From(cancelDash)
+            .SlashAfterDash(session, Metric.SecondSlash, "Swing sooner after the dash.", withinMs: 400);
+        // Wait for a possible jump beside the swing before scoring the shorter combination.
+        second.Do(_ => {
+            if (!triple.Tracked || !triple.Running) pair.Complete("Both swings registered");
         });
+        pair.CancelOn(input.Jump.Performed);
+        pair.TimedOut = () => {
+            if (pair.Has(second)) pair.Complete("Both swings registered");
+        };
+        return pair;
+    }
 }

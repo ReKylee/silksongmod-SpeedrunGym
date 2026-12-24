@@ -1,45 +1,50 @@
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Resource;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Movement;
 
-internal partial class Technique {
-    internal static readonly Technique NeutralPogo = new(
-        "neutral-pogo", "Neutral pogo", Category.Movement, "Pogos", "prompt_nail_art",
-        Watch.Move, order: 10,
-        variations: [Line(Jump, Pogo, At(Mark.ReleaseMove, Release(Control.Move)),
-            At(Mark.Buffer, Buffer(Control.Jump)), At(Mark.Landing, Cue("land")), At(Mark.Finish, Press(Control.Move)))],
-        description: "Buffer Jump just before landing. Release Left and Right until you touch down to skip the stun. You can keep holding Down.",
-        target: "End the pogo on landing and jump again immediately.",
-        timing: new(60, [Metric.Direction, Metric.Jump], landingMs: 40), name: "Neutral Pogos",
-        aliases: "Pogo NILs Pogo lag canceling",
-        requires: Requirement.Downspike,
-        resources: [
-            MovementGuide("neutral-pogos--pogo-nils--pogo-lag-canceling"),
-            MovementClip("Neutral landing", "npogo.gif"),
-            MovementClip("Pogo height", "ox-pogo-examples.mp4", "Ox"),
-            Video(19, 21, "Jump buffer"),
-        ],
-        compose: static (play, move) => {
-            var landing = play.Jumps.Neutral;
-            landing.Watch(move);
-            landing.Jumped += () => move.Confirm(Mark.Jump);
-            landing.Started += () => move.Confirm(Mark.DownAttack);
-            landing.Centered += () => move.Confirm(Mark.ReleaseMove);
-            landing.Buffered += () => move.Confirm(Mark.Buffer);
-            landing.Landed += () => move.Confirm(Mark.Landing);
-            landing.Cancelled += move.Cancel;
-            landing.LostNeutral += early => move.Report(Verdict.Missed, early.HasValue
-                ? "Wait for the landing before moving." : "Release movement before landing.",
-                new(Measure.Time(Metric.Direction, early)));
-            landing.Settled += (alignment, direction, jump, moved, launched) => {
-                var data = new Measurements(alignment is { } ms ? new Measure(Metric.HeightAlignment, ms) : null,
-                    Measure.Time(Metric.Direction, direction), Measure.Time(Metric.Jump, jump));
-                if (moved && launched) move.Complete("Pogo landing and follow-up confirmed", data);
-                else move.Report(Verdict.Almost, moved
-                    ? "Buffer Jump just before landing." : "Move again after landing.", data);
-            };
+internal static class NeutralPogo {
+    internal static void Define(PracticeSession session) {
+        var input = session.Inputs;
+        const string buffer = "Buffer Jump just before landing.";
+        var pogo = session.Movement("neutral-pogo", "Neutral pogo")
+            .Group("Pogos", "prompt_nail_art")
+            .Name("Neutral Pogos")
+            .Describe(buffer + " Release Left and Right until you touch down to skip the stun. You can keep holding Down.")
+            .Target("End the pogo on landing and jump again immediately.")
+            .Aliases("Pogo NILs Pogo lag canceling")
+            .LandingMargin(40)
+            .Resources(
+                MovementGuide("neutral-pogos--pogo-nils--pogo-lag-canceling"),
+                MovementClip("Neutral landing", "npogo.gif"),
+                MovementClip("Pogo height", "ox-pogo-examples.mp4", "Ox"),
+                Video(19, 21, "Jump buffer"));
+
+        var dive = session.Thrusts;
+        var route = pogo.Route(requires: Ability.Downspike);
+        session.LandingTiming = route.Entry!.Timing;
+        route.When(input.Jump.Performed).If(_ => !route.Running);
+        route.On(session.Landed, _ => {
+            if (!route.Running) route.Cancel();
         });
+        route.Start(dive.ThrustStarted, input.Pogo.Prompts)
+            .Until(dive.ThrustCancelled)
+            .When(dive.Centered, Release(input.Move))
+            .When(dive.ThrustBuffered, Press(input.Jump, "buffer"))
+            .Then(dive.ThrustLanded, Note("land"))
+            .Then(dive.ThrustFollowUp, Press(input.Move))
+            .Collect(follow => follow.Alignment is { } ms ? new Measure(Metric.HeightAlignment, ms) : null)
+            .Time(Metric.Direction, follow => follow.Direction, "Move sooner after landing.")
+            .Time(Metric.Jump, follow => follow.Jump, buffer)
+            .Do(follow => {
+                if (follow.Moved && follow.Launched) route.Complete("Pogo landing and follow-up confirmed");
+                else route.Report(Verdict.Almost, follow.Moved ? buffer : "Move again after landing.");
+            });
+        route.On(dive.LostNeutral, early => route.Report(Verdict.Missed,
+            early.HasValue ? "Wait for the landing before moving." : "Release movement before landing.",
+            new(Measure.Time(Metric.Direction, early))));
+    }
 }

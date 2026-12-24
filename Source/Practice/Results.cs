@@ -1,6 +1,5 @@
 using System;
 using SpeedrunGym.Attempts;
-using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Practice;
 
@@ -44,9 +43,9 @@ internal readonly struct Measurements {
     private static Measure? Valid(Measure? m) => m.HasValue && double.IsFinite(m.Value.Value) ? m : null;
 
     internal Measurements Append(Measure sample) {
-        if (!a.HasValue) return new(sample);
-        if (!b.HasValue) return new(a, sample);
-        if (!c.HasValue) return new(a, b, sample);
+        if (!a.HasValue) return new(sample, b, c, d);
+        if (!b.HasValue) return new(a, sample, c, d);
+        if (!c.HasValue) return new(a, b, sample, d);
         if (!d.HasValue) return new(a, b, c, sample);
         throw new InvalidOperationException("Too many measurements in one attempt.");
     }

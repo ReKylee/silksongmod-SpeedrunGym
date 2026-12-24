@@ -1,0 +1,92 @@
+using System;
+using System.Linq;
+using SpeedrunGym.Attempts;
+using SpeedrunGym.Gameplay;
+using SpeedrunGym.Inputs;
+using SpeedrunGym.Practice;
+using UnityEngine;
+
+namespace SpeedrunGym.Game;
+
+internal sealed class GameReader {
+    private bool inPlay;
+    private bool? sideEntry;
+
+    internal PracticeSession Session { get; }
+    internal PlayerInputs Inputs { get; }
+    internal JumpHeight Height { get; }
+    internal WallReader Walls { get; }
+    internal ThrustReader Thrusts { get; }
+    internal VaultReader Vaults { get; }
+    internal JumpEvents Jumps { get; }
+    internal ContactEvents Contacts { get; }
+    internal SpearReader Spear { get; }
+    internal CircletReader Circlet { get; }
+    internal bool Running { get; private set; }
+
+    internal GameReader(PracticeSession session, Settings settings, Action<float> heightNotice) {
+        Session = session;
+        Inputs = session.Inputs;
+        Height = new(settings, session.Walls, session.Sprints, heightNotice);
+        Walls = new(session.Walls, session.Presses, Inputs);
+        Thrusts = new(session.Thrusts, Inputs);
+        Vaults = new(session.Vaults);
+        Jumps = new(session, Height, Thrusts);
+        Contacts = new(session);
+        Spear = new(session.Spear, Inputs);
+        Circlet = new(session.Circlet, Inputs.Jump);
+        Session.Landed.Observe(_ => Contacts.Reset());
+        Inputs.Dash.Performed.Observe(dash => {
+            if (dash.Grounded && Height.WatchDip) session.Sprints.BeginDash(dash.Time);
+            Contacts.Reset();
+        });
+    }
+
+    internal void Configure() {
+        ResetAttempts();
+        var controls = Session.Connect();
+        Height.Configure(Session.Abilities);
+        Inputs.Configure(controls.Concat(Height.Controls(Inputs)));
+        Running = Session.Enabled && (Height.Enabled || Session.Techniques.Any(t => t.Tracked)
+            || Session.Pin is { Missing: Ability.None });
+    }
+
+    internal void Reset() {
+        Inputs.Reset();
+        ResetAttempts();
+    }
+
+    private void ResetAttempts() {
+        inPlay = false;
+        sideEntry = null;
+        Jumps.Reset();
+        Contacts.Reset();
+        Spear.Reset();
+        Circlet.Reset();
+        Height.Reset();
+        Session.Reset();
+    }
+
+    internal void Enter(HeroController hero) {
+        if (Session.Entered.Observed) sideEntry = hero.exitedSprinting;
+    }
+
+    internal bool BeginFrame(HeroController hero, Tick now) {
+        if (Runtime.Plugin!.Paused || Time.timeScale <= 0 || hero.cState.isPaused) return false;
+        if (!Runtime.Playable(hero)) {
+            if (inPlay) {
+                Session.Spear.EndCast();
+                Reset();
+            }
+            return false;
+        }
+        inPlay = true;
+        Session.BeginFrame(now);
+        Inputs.Publish(now);
+        if (sideEntry is { } sprint) {
+            sideEntry = null;
+            Session.Entered.Emit(sprint);
+        }
+        return true;
+    }
+}

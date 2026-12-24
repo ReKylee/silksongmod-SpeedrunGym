@@ -1,51 +1,41 @@
-using SpeedrunGym.Inputs;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
-using static SpeedrunGym.Techniques.Instructions;
-using static SpeedrunGym.Techniques.Resource;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
+using static SpeedrunGym.Practice.Resource;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Movement;
 
-internal partial class Technique {
-    internal static readonly Technique JumpDash = new(
-        "jump-dash", "Jump dash", Category.Movement, "Dashes", "prompt_swiftstep",
-        Watch.Jump | Watch.Dash, order: 20,
-        variations: [Variant("sequential", "Sequential", Jump, EndDash, At(Mark.Landing, Cue("land"), Cue("repeat"))),
-            Variant("together", "Together", Together(Mark.Finish, Press(Control.Jump), Press(Control.Dash)), At(Mark.Landing, Cue("land"), Cue("repeat")))],
-        description: "Use a low air dash so landing refreshes the next dash.",
-        target: "Jump and dash together, or dash on the first allowed update.",
-        timing: new(60, [Metric.Dash]), name: "Jump dashing",
-        resources: [
-            MovementGuide("jump-dashing"),
-            MovementClip("Low air dash", "jump-dashing.gif"),
-        ],
-        compose: static (play, move) => {
-            var jumps = play.Jumps;
-            int variant = 0;
-            var attempt = jumps.AfterJump(move);
-            jumps.Jumped += (now, dash, pressed) => {
-                if (!move.Active) return;
-                variant = pressed && dash.Pressed ? 1 : 0;
-                attempt.Next.Begin(QueuedAction.Dash, now, dash, 1500);
-                if (variant == 0) move.Confirm(Mark.Jump);
-            };
-            jumps.Dashed += (dash, claimed, _) => {
-                if (!attempt.Next.Active) return;
-                if (claimed) attempt.Reset();
-                else if (!dash.Grounded && !attempt.Next.Expired(dash.Time)) {
-                    var delay = attempt.Next.Delay(dash.Time);
-                    attempt.Next = default;
-                    move.Complete("Jump dash confirmed", new(Measure.Time(Metric.Dash, delay)), variant: variant);
-                }
-            };
-            jumps.Landed += _ => Miss();
-            jumps.AirborneUpdated += (now, _, _) => {
-                if (attempt.Next.Expired(now)) Miss();
-            };
+internal static class JumpDash {
+    internal static void Define(PracticeSession session) {
+        var input = session.Inputs;
+        var jumpDash = session.Movement("jump-dash", "Jump dash")
+            .Group("Dashes", "prompt_swiftstep")
+            .Name("Jump dashing")
+            .Describe("Use a low air dash so landing refreshes the next dash.")
+            .Target("Jump and dash together, or dash on the first allowed update.")
+            .Resources(
+                MovementGuide("jump-dashing"),
+                MovementClip("Low air dash", "jump-dashing.gif"));
+        Define(jumpDash.Route("sequential", "Sequential", timeoutMs: 1500), false);
+        Define(jumpDash.Route("together", "Together", timeoutMs: 1500), true);
+
+        void Define(Sequence route, bool together) {
+            route.Start(input.Jump.Performed).If(jump => !jump.Sprint && jump.Together == together).Await(input.Dash.Timing);
+            route.Then(input.Dash.Performed, together ? With(input.Dash) : Press(input.Dash)).If(dash => dash.Airborne)
+                .Time(Metric.Dash, "Dash sooner after jumping.")
+                .Finish("Jump dash confirmed");
+            route.Note("land and repeat");
+            route.CancelOn(input.Attack.Performed);
+            route.CancelOn(session.Interrupted);
+            route.CancelOn(input.Harpoon.Performed);
+            route.On(session.Landed, _ => Miss());
+            route.TimedOut = Miss;
 
             void Miss() {
-                if (!attempt.Next.Active) return;
-                if (attempt.Next.Requested) move.Report(Verdict.Missed, "Press Jump and Dash together.");
-                attempt.Reset();
+                if (route.Requested) route.Report(Verdict.Missed, "Press Jump and Dash together.");
+                else route.Cancel();
             }
-        });
+        }
+    }
 }

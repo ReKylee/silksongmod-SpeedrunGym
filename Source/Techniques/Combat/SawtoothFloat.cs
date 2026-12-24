@@ -1,16 +1,18 @@
-using SpeedrunGym.Inputs;
-using static SpeedrunGym.Techniques.Instructions;
+using SpeedrunGym.Practice;
+using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Practice.Sequences.CircletPractice;
 
-namespace SpeedrunGym.Techniques;
+namespace SpeedrunGym.Techniques.Combat;
 
-internal partial class Technique {
-    internal static readonly Technique SawtoothFloat = new(
-        "sawtooth-float", "Float circlet", Category.Combat, "Sawtooth Circlet", "Brolly Spike",
-        Watch.None, order: 120,
-        variations: [Line(At(Mark.Effect, Hold(Control.Jump, "open cloak")))],
-        description: "Open the cloak with Circlet equipped. An available double jump may trigger first.",
-        target: "Hit the target with the cloak slash.",
-        compose: static (play, move) => {
-            play.Circlet.WatchHit(move, Mark.Effect, static slash => !slash.DoubleJump);
-        });
+internal static class SawtoothFloat {
+    internal static void Define(CircletPractice circlet) {
+        var floating = circlet.Session.Combat("sawtooth-float", "Float circlet")
+            .Group(GroupName, Icon)
+            .Describe("Open the cloak with Circlet equipped. An available double jump may trigger first.")
+            .Target("Hit the target with the cloak slash.")
+            .Route();
+
+        floating.From(circlet.OpenCloak);
+        circlet.DirectHit(floating, doubleJump: false);
+    }
 }

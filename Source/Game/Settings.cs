@@ -1,9 +1,11 @@
 using System.Collections.Generic;
+using System.Linq;
 using BepInEx.Configuration;
-using UnityEngine;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Movement;
 using SpeedrunGym.Practice;
-using SpeedrunGym.Techniques;
+using SpeedrunGym.Practice.Sequences;
+using UnityEngine;
 
 namespace SpeedrunGym.Game;
 
@@ -15,98 +17,94 @@ internal enum DummyContactDamage { Off, EffectOnly, Damage }
 internal enum CrawMode { Normal, Early, Late1, Late2 }
 
 internal sealed class TechniqueSettings {
+    private readonly Technique technique;
     internal ConfigEntry<bool> Enabled { get; }
     internal ConfigEntry<float>? MarginMs { get; }
     internal ConfigEntry<float>? LandingMarginMs { get; }
 
-    internal TechniqueSettings(ConfigFile file, Technique entry) {
-        string section = "Technique - " + entry.ShortName;
+    internal TechniqueSettings(ConfigFile file, string section, Technique entry) {
+        technique = entry;
         Enabled = file.Bind(section, "Enabled", entry.EnabledByDefault, entry.Description);
         MarginMs = Margin("Input", entry.Timing.InputMs);
         LandingMarginMs = Margin("Landing", entry.Timing.LandingMs);
+        Apply();
 
         ConfigEntry<float>? Margin(string name, float? ms) => ms is { } value
             ? file.Bind(section, name + " margin in ms", value,
                 new ConfigDescription("Allowed timing error in milliseconds.", new AcceptableValueRange<float>(0, 250)))
             : null;
     }
+
+    internal void Apply() {
+        technique.Enabled = Enabled.Value;
+        technique.Timing.SetMargins(MarginMs?.Value, LandingMarginMs?.Value);
+    }
 }
 
 internal sealed class Settings {
+    private readonly PracticeSession session;
+    private readonly Dictionary<string, TechniqueSettings> techniques = new();
     private readonly Dictionary<string, Sequence> sequences = new();
+    internal Technique Default { get; }
+    internal TechniqueSettings this[Technique entry] => techniques[Section(entry)];
 
-    private void ApplyPin() {
-        if (!PinEnabled.Value) session.Progress.Select(null);
-        else session.Progress.Select(sequences.TryGetValue(PinId.Value, out var sequence) ? sequence : Next(null));
+    private static string Section(Technique entry) => "Technique - " + entry.Id;
+
+    internal void SelectDefaultPin() {
+        if (!PinEnabled.Value) session.Pin = null;
+        else session.Pin = sequences.TryGetValue(PinId.Value, out var sequence) ? sequence : Next(null);
     }
 
     private Sequence Next(Sequence? after) {
         Sequence? first = null;
         bool found = after == null;
-        foreach (var item in Technique.All) {
+        foreach (var item in session.Techniques) {
             foreach (var variation in item.Inputs) {
-                if (this[item].Enabled.Value) {
+                if (item.Enabled && variation.Missing == Ability.None) {
                     first ??= variation;
                     if (found) return variation;
                 }
                 if (variation == after) found = true;
             }
         }
-        return first ?? after ?? Technique.Default.Inputs[0];
+        return first ?? after ?? Default.Preferred;
     }
 
     internal void CyclePin() {
-        if (PinEnabled.Value) PinId.Value = Next(session.Progress.Selected).Id;
+        if (PinEnabled.Value) PinId.Value = Next(session.Pin).Id;
         else PinEnabled.Value = true;
     }
 
     internal void SelectPin(Sequence sequence) {
-        bool pin = session.Progress.Selected != sequence;
+        bool pin = session.Pin != sequence;
         PinId.Value = sequence.Id;
         PinEnabled.Value = pin;
     }
 
-    private readonly Dictionary<ConfigEntryBase, Technique> owners = new();
-    private bool changingSelection;
-    private readonly PracticeSession session;
-
     internal void SetAll(bool enabled) {
-        changingSelection = true;
-        try {
-            if (enabled) Enabled.Value = true;
-            foreach (var item in techniques) item.Enabled.Value = enabled;
-        } finally {
-            changingSelection = false;
-            SelectDefaultPin();
-        }
+        if (enabled) Enabled.Value = true;
+        foreach (var item in techniques.Values) item.Enabled.Value = enabled;
     }
 
-    private void SelectDefaultPin() {
-        if (PinEnabled.Value && !sequences.ContainsKey(PinId.Value)) session.Progress.Select(Next(null));
-    }
-
-    private void Apply(Technique key) {
-        var item = this[key];
-        session[key].Configure(item.Enabled.Value, item.MarginMs?.Value, item.LandingMarginMs?.Value);
-    }
-
-    // A change to timing or appearance never needs to reconfigure the input sampler.
     internal bool Update(ConfigEntryBase entry) {
-        if (owners.TryGetValue(entry, out var key)) {
-            Apply(key);
-            if (entry != this[key].Enabled) return false;
-            if (!changingSelection) SelectDefaultPin();
+        if (techniques.TryGetValue(entry.Definition.Section, out var item)) {
+            item.Apply();
+            if (entry != item.Enabled) return false;
+            SelectDefaultPin();
             return true;
         }
-        if (entry == Enabled) session.Enabled = Enabled.Value;
-        else if (entry == PinEnabled || entry == PinId) ApplyPin();
-        else return entry == AlwaysShowLines || entry == ShowCloak || entry == GroundGuide ||
+        if (entry == Enabled) {
+            session.Enabled = Enabled.Value;
+            return true;
+        }
+        if (entry == PinEnabled || entry == PinId) {
+            var previous = session.Pin;
+            SelectDefaultPin();
+            return session.Pin != previous;
+        }
+        return entry == AlwaysShowLines || entry == ShowCloak || entry == GroundGuide ||
             entry == SprintGuide || entry == PogoGuide || entry == WallHeight || entry == StepHeight;
-        return true;
     }
-
-    private readonly TechniqueSettings[] techniques = new TechniqueSettings[Technique.All.Count];
-    internal TechniqueSettings this[Technique key] => techniques[key.Index];
 
     internal ConfigEntry<bool> Enabled { get; }
 
@@ -120,7 +118,7 @@ internal sealed class Settings {
     internal ConfigEntry<bool> LastThree { get; }
     internal ConfigEntry<float> Duration { get; }
 
-    internal ConfigEntry<string> PinId { get; }
+    private ConfigEntry<string> PinId { get; }
     internal ConfigEntry<bool> PinEnabled { get; }
     internal ConfigEntry<StripPosition> PinPosition { get; }
     internal ConfigEntry<float> BackgroundOpacity { get; }
@@ -154,14 +152,11 @@ internal sealed class Settings {
 
     internal Settings(ConfigFile file, PracticeSession session) {
         this.session = session;
-        foreach (var entry in Technique.All) {
+        Default = session.Techniques.FirstOrDefault(static entry => entry.EnabledByDefault) ?? session.Techniques[0];
+        foreach (var entry in session.Techniques) {
+            string section = Section(entry);
+            techniques.Add(section, new TechniqueSettings(file, section, entry));
             foreach (var sequence in entry.Inputs) sequences.Add(sequence.Id, sequence);
-            var item = new TechniqueSettings(file, entry);
-            techniques[entry.Index] = item;
-            owners.Add(item.Enabled, entry);
-            if (item.MarginMs != null) owners.Add(item.MarginMs, entry);
-            if (item.LandingMarginMs != null) owners.Add(item.LandingMarginMs, entry);
-            Apply(entry);
         }
 
         Enabled = file.Bind("Tracking", "Enabled", true);
@@ -211,7 +206,6 @@ internal sealed class Settings {
         TintColor = file.Bind("Practice - Visibility", "Unhittable tint color", new Color(.3f, .3f, 1f, .5f));
 
         session.Enabled = Enabled.Value;
-        if (!sequences.ContainsKey(PinId.Value)) PinId.Value = "";
-        ApplyPin();
+        SelectDefaultPin();
     }
 }

@@ -76,27 +76,3 @@ With **Cloak repress** on, a blue tick replaces the gold line when you open the 
 - **Stepjump gain** compares a jump buffered at the end of a dash with a normal jump. Regular jumps stay silent.
 
 Changing rooms clears the gold comparison mark. Your results stay in the journal.
-
-## Adding a technique
-
-Add a declaration to the matching folder in [Source/Techniques](Source/Techniques). Give it a stable ID, journal prompts, timing and a `compose` function. The journal, settings and pinned strip pick it up automatically. Each practice session calls `compose` once, so keep attempt state inside it.
-
-[TripleHit.cs](Source/Techniques/Combat/TripleHit.cs) shows how to extend a sprint attack cancel. Attach accepted actions and their timing measurements to the prompts with `.On(...)`. Pass `move.Chain(400)` to `AfterCancel` to allow 400 ms between steps. Actions grouped in one step can arrive in either order.
-
-[PogoDash.cs](Source/Techniques/Movement/PogoDash.cs) uses the sprint jump and two action windows. Each window measures from the first opportunity to act. Use `Watch` for the controls that need sampling. Add a shared observation in [Source/Game](Source/Game) only when the game event you need is missing.
-
-Use `move.Complete` to finish the pin and grade an attempt. If a chain already confirmed the final step, use `move.RecordOutcome`. A pinned technique can show progress with tracking off. Only tracked attempts enter history.
-
-## Build
-
-Use the .NET 10 SDK. The locked packages include the game references.
-
-```sh
-dotnet restore Tests/Coaching.Tests/Coaching.Tests.csproj --locked-mode
-dotnet test Tests/Coaching.Tests/Coaching.Tests.csproj -c Release --no-restore -p:SkipModPackaging=true
-dotnet build SpeedrunGym.csproj -c Release --no-restore
-```
-
-The DLL goes to `bin/Release/netstandard2.1` and the Thunderstore package to `thunderstore/dist`.
-
-Fork of [Jakob Hellermann's SpeedrunGym](https://github.com/jakobhellermann/silksongmod-SpeedrunGym). See the [MIT license](https://github.com/ReKylee/silksongmod-SpeedrunGym/blob/main/LICENSE) and [artwork credits](https://github.com/ReKylee/silksongmod-SpeedrunGym/blob/main/Assets/UI/NOTICES.txt).
