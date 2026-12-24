@@ -41,6 +41,25 @@ public sealed class DetectionTests {
     }
 
     [Fact]
+    public void ClearingJumpInputMarksStepjumpTimingUncertain() {
+        var sprints = new SprintJumps(new PracticeInputs());
+        sprints.BeginDash(new(0, 0));
+        sprints.DipInput(new(1, .01), Edge.Released, default, true);
+        sprints.DipInput(new(2, .02), Edge.None, new(Edge.Pressed), true);
+        Assert.True(sprints.DipStart(new(3, .03)));
+        sprints.DipInput(new(4, .04), Edge.None, new(Edge.Released), true);
+        sprints.DipInput(new(5, .05), Edge.None, new(Edge.Pressed, new(0, 0), new(1, 10)), true);
+        sprints.SprintTakeoff(new(6, .06), true);
+
+        sprints.InputCleared();
+
+        var rise = new JumpRise(0, true);
+        rise.Sample(6);
+        var peak = sprints.SprintTop(rise, level: false, held: true).Peak;
+        Assert.True(peak.Uncertain);
+    }
+
+    [Fact]
     public void AnEarlySwingCanProveAResetWithoutACooldownCallback() {
         Assert.Equal(Verdict.Good, SwingAt(new(7, .12)));
         Assert.Equal(Verdict.Observed, SwingAt(new(11, .20)));

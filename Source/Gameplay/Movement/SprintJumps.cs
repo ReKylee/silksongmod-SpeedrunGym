@@ -4,7 +4,7 @@ using SpeedrunGym.Inputs;
 
 namespace SpeedrunGym.Gameplay;
 
-internal readonly struct SprintRise(JumpRise rise, bool held, bool holding, bool broken,
+internal readonly struct SprintRise(JumpRise rise, bool held, bool holding, bool broken, bool uncertain,
     Interval? delay, Interval? gap) {
     internal float Height => rise.Height;
     internal float Extra => Height - HeightReference.FullHeight;
@@ -14,6 +14,7 @@ internal readonly struct SprintRise(JumpRise rise, bool held, bool holding, bool
     internal bool HeldThroughout => rise.Held;
     internal bool Holding => holding;
     internal bool Broken => broken;
+    internal bool Uncertain => uncertain;
     internal Interval? Delay => delay;
     internal Interval? Gap => gap;
     internal bool Rejump => gap.HasValue;
@@ -41,7 +42,7 @@ internal sealed class SprintJumps {
     private struct Sprint {
         internal DashPhase Phase;
         internal Tick Since;
-        internal bool ReleasedDuringDip, ReleasedJump, Broken;
+        internal bool ReleasedDuringDip, ReleasedJump, Broken, Uncertain;
         internal JumpPress Repress;
     }
 
@@ -118,7 +119,8 @@ internal sealed class SprintJumps {
     }
 
     internal (SprintRise Peak, bool Reported) SprintTop(JumpRise rise, bool level, bool held) {
-        var peak = new SprintRise(rise, held, Holding, sprint.Broken, sprint.Repress.Delay, sprint.Repress.Gap);
+        var peak = new SprintRise(rise, held, Holding, sprint.Broken, sprint.Uncertain,
+            sprint.Repress.Delay, sprint.Repress.Gap);
         if (level) SprintPeak.Emit(peak);
         bool reported = false;
         if (peak.Rejump) {
@@ -136,6 +138,10 @@ internal sealed class SprintJumps {
         if (sprint.Phase == DashPhase.None) return;
         DipCancelled.Emit(sprint.Since);
         Reset();
+    }
+
+    internal void InputCleared() {
+        if (sprint.Phase != DashPhase.None) sprint.Uncertain = true;
     }
 
     internal void Reset() => sprint = default;

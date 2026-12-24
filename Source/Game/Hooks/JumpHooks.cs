@@ -4,6 +4,15 @@ namespace SpeedrunGym.Game;
 
 [HarmonyPatch(typeof(HeroController)), HarmonyWrapSafe]
 internal static class JumpHooks {
+    [HarmonyPrefix, HarmonyPatch(nameof(HeroController.ClearJumpInputState))]
+    private static void BeforeClearJumpInput(HeroController __instance, out bool __state) =>
+        __state = Runtime.Observing(__instance) && Runtime.Game?.Inputs.Jump.Held == true;
+
+    [HarmonyPostfix, HarmonyPatch(nameof(HeroController.ClearJumpInputState))]
+    private static void ClearJumpInput(HeroController __instance, bool __state) {
+        if (__state && Runtime.Observing(__instance)) Runtime.Game?.Jumps.ClearInput();
+    }
+
     [HarmonyPostfix, HarmonyPatch(nameof(HeroController.CanJump))]
     private static void Eligibility(HeroController __instance, bool __result) {
         if (Runtime.Game?.Session.Thrusts is { Active: true } thrusts && Runtime.Observing(__instance))

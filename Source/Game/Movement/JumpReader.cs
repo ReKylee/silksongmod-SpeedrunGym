@@ -14,6 +14,12 @@ internal sealed class JumpReader(PracticeSession session, JumpHeightReader heigh
         ExecutingQueue = false;
     }
 
+    internal void ClearInput() {
+        session.Sprints.InputCleared();
+        session.Presses.Reset();
+        height.ClearInput();
+    }
+
     internal void Jump(HeroController hero, Tick now, bool fromLedge, bool checkSprint) {
         if (!checkSprint) {
             bufferedJump = fromLedge;

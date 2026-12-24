@@ -32,6 +32,7 @@ internal static class StepJump {
             .Collect(peak => Measurement.Time(Composition.ReleaseGap, peak.Gap))
             .Do(peak => {
                 if (peak.Broken || !peak.Held) step.Report(Verdict.Almost, "Keep Jump held after the repress.");
+                else if (peak.Uncertain) step.Report(Verdict.Observed, "Jump input reset");
                 else if (!peak.Gained) step.Report(Verdict.Observed, "No extra height");
                 else step.Complete("Jump repressed and held");
             });

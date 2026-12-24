@@ -51,6 +51,11 @@ internal sealed class JumpHeightReader(Settings settings, WallJumps walls, Sprin
         ruler.Press(ready ? Feet(hero) : null);
     }
 
+    internal void ClearInput() {
+        rise.Release();
+        ruler.Press(null);
+    }
+
     internal bool Measuring => reading != Reading.None;
     internal bool Visible => ruler.Active || settings.AlwaysShowLines.Value;
 
