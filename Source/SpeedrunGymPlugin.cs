@@ -24,11 +24,10 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     private PracticeJournal? journal;
     private SaveStates? saves;
     private bool active;
-    private bool editing, dirty, autosave;
+    private bool editing, dirty, autosave, reconfigure;
     private int menuFrame = -1;
 
     internal Settings Settings { get; private set; } = null!;
-    internal GameCapabilities Capabilities { get; private set; }
     internal ActionCapture Actions { get; private set; } = null!;
     internal PracticeTools Tools { get; private set; } = null!;
     internal ManualLogSource Output => Logger;
@@ -36,8 +35,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
 
     private void Awake() {
         try {
-            Capabilities = new GameCapabilities(Application.version, AccessTools.Method(typeof(DamageHero), "ToggleDamaged"));
-            session = new PracticeSession(Capabilities);
+            session = new PracticeSession(new GameCapabilities(Application.version));
             Settings = new Settings(Config, session);
             Actions = new ActionCapture(session, new PlayerInputs(), Settings);
             Tools = new PracticeTools(this, Settings);
@@ -77,11 +75,14 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         if (open) {
             autosave = Config.SaveOnConfigSet;
             Config.SaveOnConfigSet = false;
-            Actions.Reset();
             return;
         }
         Config.SaveOnConfigSet = autosave;
-        if (active) Refresh();
+        if (active) {
+            // Keep hints readable while paused. Closing the journal clears the game's input queues.
+            Actions.Reset();
+            if (reconfigure) Refresh();
+        }
         if (dirty) Config.Save();
         dirty = false;
     }
@@ -89,16 +90,13 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     private void SettingChanged(object sender, SettingChangedEventArgs args) {
         var entry = args.ChangedSetting;
         Tools.Changed(entry);
-        if (editing) {
-            Settings.Apply();
-            dirty = true;
-            return;
-        }
-        Refresh();
+        reconfigure |= Settings.Update(entry);
+        if (editing) dirty = true;
+        else if (reconfigure) Refresh();
     }
 
     private void Refresh() {
-        Settings.Apply();
+        reconfigure = false;
         Actions.Configure();
         if (early) early!.enabled = Actions.Running;
         if (!Settings.Enabled.Value) hud?.Clear();
@@ -135,7 +133,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     }
 
     private void FixedUpdate() {
-        if (active && !Paused && Settings.SpeedEnabled.Value) Tools.Speed(HeroController.UnsafeInstance);
+        if (active && !Paused && Settings.SpeedEnabled.Value) Tools.SampleSpeed(HeroController.UnsafeInstance);
     }
 
     private void LateUpdate() {
@@ -169,6 +167,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     }
 
     private void OnScene(Scene scene, LoadSceneMode mode) {
+        if (mode == LoadSceneMode.Additive) return;
         LeaveScene();
         try { journal?.BindPauseMenu(); }
         catch (Exception error) { DisableJournal(error); }

@@ -21,8 +21,10 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
     internal void Configure() {
         Combat.Configure();
         Movement.Configure();
-        inputs.Configure(Combat.Inputs | Movement.Inputs);
-        checkRecovery = session.Watches(Technique.NeedleReset);
+        var watch = Combat.Inputs | Movement.Inputs;
+        if (session.Progress.Selected is { UsesMovement: true }) watch |= Watch.Move;
+        inputs.Configure(watch);
+        checkRecovery = session.Options.Watches(Technique.NeedleReset);
         Running = settings.Enabled.Value && (Combat.NeedsUpdate || Movement.NeedsUpdate);
         if (!Running) Reset();
     }
@@ -31,7 +33,7 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
         inputs.Reset();
         Movement.Reset();
         Combat.Reset();
-        session.ClearProgress();
+        session.Progress.Clear();
         owner = null;
         lastSwing = lastDash = lastDown = lastJump = lastSprint = lastLaunch = -1;
         jumpRequest = ledgeLaunch = -1;
@@ -44,7 +46,7 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
         owner = hero;
         waitingForControl = true;
         var now = Runtime.Now;
-        session.BeginFrame(now, GameBindings.Horizontal(hero));
+        session.Progress.BeginFrame(now, 0);
         Movement.OnRoomEntry(hero, now);
     }
 
@@ -73,7 +75,7 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
 
     internal void BeforeHero(HeroController hero, Tick now) {
         inputs.Sample(hero);
-        session.BeginFrame(now, inputs.Horizontal);
+        if (session.Progress.Selected != null) session.Progress.BeginFrame(now, inputs.Horizontal);
         if (checkRecovery) ObserveEdges(hero, now);
         if (Combat.NeedsUpdate) Combat.BeforeHero(hero, now);
         if (Movement.NeedsUpdate) Movement.BeforeHero(hero, now);
@@ -85,7 +87,6 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
         else grounded = false;
         if (Combat.NeedsUpdate) Combat.AfterHero(hero, now);
         if (Movement.NeedsUpdate) Movement.AfterHero(hero, now, lastJump == now.Frame);
-        session.ExpirePin(inputs.Held(Control.Dash));
     }
 
     private void ObserveEdges(HeroController hero, Tick now) {
@@ -107,16 +108,13 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
         if ((requested & Watch.Attack) != 0) Check(Control.Attack);
 
         void Check(Control control) {
-            var sample = inputs.Check(hero, control, allowed);
-            Combat.Observe(now, control, sample);
-            Movement.Observe(hero, now, control, sample);
+            Observe(hero, new(now, control, inputs.Check(hero, control, allowed)));
         }
     }
 
-    internal void BeforeAction(Control key) {
-        var now = Runtime.Now;
-        Combat.BeforeAction(now, key);
-        Movement.BeforeAction(now, key);
+    internal void Observe(HeroController hero, in ActionObservation observation) {
+        if (Combat.NeedsUpdate) Combat.Observe(observation);
+        if (Movement.NeedsUpdate) Movement.Observe(hero, observation);
     }
 
     internal void BeginJump(HeroController hero) {

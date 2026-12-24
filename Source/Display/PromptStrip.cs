@@ -24,7 +24,7 @@ internal sealed class PromptDevice : IDisposable {
             Dispose();
             actions = current;
             if (actions != null) {
-                for (Control key = 0; key < Control.Move; key++)
+                foreach (var key in GameBindings.Buttons)
                     GameBindings.Resolve(actions, key).OnBindingsChanged += Invalidate;
             }
         }
@@ -42,7 +42,7 @@ internal sealed class PromptDevice : IDisposable {
 
     public void Dispose() {
         if (actions != null) {
-            for (Control key = 0; key < Control.Move; key++)
+            foreach (var key in GameBindings.Buttons)
                 GameBindings.Resolve(actions, key).OnBindingsChanged -= Invalidate;
         }
         actions = null;

@@ -38,24 +38,23 @@ internal sealed class MovementPractice {
     }
 
     internal Watch Inputs { get; private set; }
-    internal Watch Waiting => (dash.AwaitingAttack ? Watch.Attack : Watch.None) |
-        (dash.WaitingForDash ? Watch.Dash : Watch.None);
+    internal Watch Waiting => dash.Waiting;
     internal bool NeedsUpdate { get; private set; }
     internal RulerSnapshot Ruler => flight.Ruler;
 
     internal void Configure() {
         dash.Configure();
-        watchLedge = session.Watches(Technique.CoyoteJump);
-        watchLanding = session.Watches(Technique.NeutralPogo);
-        watchWalls = session.Watches(Technique.WallJump) || session.Watches(Technique.WallCling)
-            || session.Watches(Technique.JumpRepress);
+        watchLedge = session.Options.Watches(Technique.CoyoteJump);
+        watchLanding = session.Options.Watches(Technique.NeutralPogo);
+        watchWalls = session.Options.Watches(Technique.WallJump) || session.Options.Watches(Technique.WallCling)
+            || session.Options.Watches(Technique.JumpRepress);
         watchStep = flight.StepEnabled;
-        watchVault = session.Watches(Technique.Vault);
+        watchVault = session.Options.Watches(Technique.Vault);
         watchHeight = settings.Enabled.Value && (flight.Enabled || watchWalls);
         if (!watchWalls) wall.Reset();
         if (!watchLedge) ledge.Reset();
         if (!watchHeight) flight.Reset();
-        if (!watchStep) sprint.Cancel();
+        if (!watchStep) sprint.Reset();
         if (!watchVault) vault.Reset();
         if (!watchLanding) {
             landing.Reset();
@@ -64,10 +63,10 @@ internal sealed class MovementPractice {
 
         Inputs = Watch.None;
         if (watchLedge || watchWalls || watchHeight && flight.NeedsJump) Inputs |= Watch.Jump;
-        if (watchStep || session.Watches(Technique.TransitionDash)) Inputs |= Watch.Dash;
-        if (watchLanding || session.Watches(Technique.WallJump) || session.Watches(Technique.WallCling)) Inputs |= Watch.Move;
-        if (session.Watches(Technique.JumpDash)) Inputs |= Watch.Jump | Watch.Dash;
-        if (session.Watches(Technique.PogoDash)) Inputs |= Watch.Dash | Watch.Attack;
+        if (watchStep || session.Options.Watches(Technique.TransitionDash)) Inputs |= Watch.Dash;
+        if (watchLanding || session.Options.Watches(Technique.WallJump) || session.Options.Watches(Technique.WallCling)) Inputs |= Watch.Move;
+        if (session.Options.Watches(Technique.JumpDash)) Inputs |= Watch.Jump | Watch.Dash;
+        if (session.Options.Watches(Technique.PogoDash)) Inputs |= Watch.Dash | Watch.Attack;
         NeedsUpdate = settings.Enabled.Value && (Inputs != Watch.None || watchHeight || watchVault);
         if (!NeedsUpdate) Inputs = Watch.None;
     }
@@ -79,11 +78,11 @@ internal sealed class MovementPractice {
             ledge.ObserveFloor(now, s.onGround, Jumping(hero));
             ledge.ObserveInput(now, jump.Edge, s.dashing || s.isSprinting, hero.ledgeBufferSteps);
         }
-        if (inputs.Released(Control.Dash)) dash.ObserveRelease();
+        if (inputs[Control.Dash].Released) dash.ObserveRelease();
         if (watchStep) sprint.Observe(now, inputs[Control.Dash].Edge, jump.Edge, s.onGround && s.dashing && !s.airDashing);
         if (watchHeight) flight.ObserveInput(hero, jump);
         if (watchWalls) walls.BeforeHero(hero, now);
-        if (landing.Active) {
+        if (landing.Active && !landing.TakingOff) {
             landing.Observe(now, hero.downSpikeTimer, inputs.Horizontal == 0, GameBindings.Queued(hero, Control.Jump));
             CheckJump(hero);
         }
@@ -92,7 +91,7 @@ internal sealed class MovementPractice {
     internal void AfterHero(HeroController hero, Tick now, bool jumped) {
         var s = hero.cState;
         dash.FinishFrame(now, s.onGround, s.isSprinting, s.downSpikeAntic || s.downSpiking);
-        if (dash.OnEntry) dash.ObserveEntry(now, s.onGround, s.dashing, s.isSprinting && inputs.Held(Control.Dash),
+        if (dash.OnEntry) dash.ObserveEntry(now, s.onGround, s.dashing, s.isSprinting && inputs[Control.Dash].Held,
             s.jumping || s.airDashing || s.attacking || s.isToolThrowing);
         if (watchLedge) {
             ledge.Settle(now, jumped || s.onGround || s.wallJumping || s.wallSliding || s.downSpikeBouncing,
@@ -104,7 +103,7 @@ internal sealed class MovementPractice {
             if (s.onGround && landing.Diving) LandPogo(hero, now);
             landing.Settle(now, s.dashing || s.downSpikeBouncing);
         }
-        if (watchHeight) flight.Settle(hero, now, inputs.Held(Control.Jump));
+        if (watchHeight) flight.Settle(hero, now, inputs[Control.Jump].Held);
         if (watchWalls) walls.AfterHero(hero, now);
         if (watchVault) vault.Settle(hero);
     }
@@ -112,48 +111,45 @@ internal sealed class MovementPractice {
     private static bool Jumping(HeroController hero) => hero.cState.jumping || hero.cState.wallJumping
         || hero.cState.doubleJumping || hero.cState.downSpikeBouncing;
 
-    internal void Observe(HeroController hero, Tick now, Control control, ActionSample sample) {
-        if (control == Control.Dash) dash.ObserveDash(now, sample);
-        else if (control == Control.Attack && dash.AwaitingAttack) {
-            bool down = GameBindings.Held(hero, Control.Down);
+    internal void Observe(HeroController hero, in ActionObservation observation) {
+        if (observation.Control == Control.Attack && dash.AwaitingAttack && observation.Sample is { } sample) {
+            bool down = GameBindings.LogicalHeld(hero, Control.Down);
             bool possible = sample.Available && !hero.cState.onGround && (down || hero.CanDownAttack());
-            dash.ObserveAttack(now, sample.Qualify(possible, down), inputs.Held(Control.Dash));
+            dash.Observe(new(observation.Time, Control.Attack, sample.Qualify(possible, down)), inputs[Control.Dash].Held);
+            return;
         }
+        dash.Observe(observation, false);
     }
 
-    internal void BeforeAction(Tick now, Control control) => dash.BeforeAction(now, control);
     internal void InterruptJumpDash() => dash.InterruptJump();
     internal void OnDash(in DashObservation action, bool claimed, bool dashing) {
         dash.OnDash(action, claimed, dashing);
         if (!dashing || !action.Grounded || action.AirDash) return;
-        if (watchLedge) session.Confirm(Technique.CoyoteJump, Mark.Dash);
+        if (watchLedge) ledge.GroundDash();
         if (watchStep) sprint.GroundDash();
     }
 
-    internal void OnUnclassifiedJump(Tick now) => landing.Launch(now);
+    internal void OnUnclassifiedJump(Tick now) {
+        dash.ResetJump();
+        landing.Launch(now);
+    }
 
     internal void OnJump(HeroController hero, Tick now, bool sprint) {
         if (watchLedge) ledge.Launch(now);
-        if (watchLanding) {
-            if (landing.Waiting) landing.Launch(now);
-            else if (!sprint) session.Confirm(Technique.NeutralPogo, Mark.Jump);
+        if (watchLanding) landing.Launch(now, canPogo: !sprint);
+        if (sprint && session.Options.Watches(Technique.PogoDash) && IsSpike(hero)) {
+            bool down = GameBindings.LogicalHeld(hero, Control.Down);
+            var opener = new ActionSample(false, down && GameBindings.Queued(hero, Control.Attack),
+                down && inputs[Control.Attack].Pressed);
+            dash.SprintLaunch(now, inputs[Control.Dash], opener);
         }
-        if (sprint) {
-            if (watchLanding && !landing.Active) session.Cancel(Technique.NeutralPogo);
-            dash.InterruptJump();
-            if (session.Watches(Technique.PogoDash) && IsSpike(hero)) {
-                bool down = GameBindings.Held(hero, Control.Down);
-                var opener = new ActionSample(false, down && GameBindings.Queued(hero, Control.Attack),
-                    down && inputs.Pressed(Control.Attack));
-                dash.SprintLaunch(now, inputs[Control.Dash], opener);
-            }
-        }
-        else if (session.Watches(Technique.JumpDash))
-            dash.Launch(now, inputs.Check(hero, Control.Dash, GameBindings.AcceptsInput(hero)), inputs.Pressed(Control.Jump));
+        else if (!sprint && session.Options.Watches(Technique.JumpDash))
+            dash.Launch(now, inputs.Check(hero, Control.Dash, GameBindings.AcceptsInput(hero)), inputs[Control.Jump].Pressed);
+        else dash.ResetJump();
     }
 
     internal void OnLaunch(HeroController hero, Tick now, bool sprint, bool fromLedge) {
-        if (watchHeight) flight.Launch(hero, now, sprint, fromLedge, inputs.Held(Control.Jump));
+        if (watchHeight) flight.Launch(hero, now, sprint, fromLedge, inputs[Control.Jump].Held);
     }
 
     internal void OnLeftGround(HeroController hero, Tick now, bool jumpRequested) {
@@ -166,13 +162,18 @@ internal sealed class MovementPractice {
         dash.OnLanding(now);
         if (watchLedge) ledge.ObserveFloor(now, true, false);
         if (watchHeight) flight.Grounded(hero);
-        if (watchLanding && !landing.Active) session.Cancel(Technique.NeutralPogo);
+        if (landing.TakingOff) landing.Reset();
         if (landing.Diving) LandPogo(hero, now);
     }
 
     internal void OnRoomEntry(HeroController hero, Tick now) {
-        if (session.Watches(Technique.TransitionDash)) dash.Enter(now, hero.exitedSprinting, hero.cState.dashing);
+        if (session.Options.Watches(Technique.TransitionDash)) dash.Enter(now, hero.exitedSprinting, hero.cState.dashing);
     }
+
+    internal bool NeedsState(string state) =>
+        dash.Jumping && state == "Take Control" ||
+        watchVault && (state == "Dashed" || vault.Dashing) ||
+        watchStep && (state == "Jump Antic" || sprint.Anticipating);
 
     internal void OnState(HeroController hero, Fsm fsm, FsmState state, Tick now) {
         if (state.Name == "Take Control" && fsm == hero.harpoonDashFSM?.Fsm) dash.InterruptJump();
@@ -198,16 +199,18 @@ internal sealed class MovementPractice {
     }
 
     internal void OnWallQueue(Tick now) {
-        if (session.Watches(Technique.WallJump)) wall.Queued(now);
+        if (session.Options.Watches(Technique.WallJump)) wall.Queued(now);
     }
 
     internal void ExecutingQueue(bool active) => executingQueue = active;
 
     internal void OnWallJump(HeroController hero, Tick now) {
+        dash.ResetJump();
+        if (landing.Active) landing.Reset();
         if (!watchHeight) return;
         flight.Interrupt(hero);
-        sprint.Cancel();
-        bool repressed = wall.HasRepress && session.Tracks(Technique.JumpRepress);
+        sprint.Reset();
+        bool repressed = wall.HasRepress && session.Options.Tracks(Technique.JumpRepress);
         if (watchWalls) wall.Launch(now, executingQueue);
         flight.WallLaunch(hero, now, wall.Measuring || repressed);
     }
@@ -226,7 +229,7 @@ internal sealed class MovementPractice {
     internal void OnDownAttack(HeroController hero, Tick now) {
         dash.InterruptJump();
         if (dash.AwaitingAttack && IsSpike(hero))
-            dash.Downspike(now, inputs.Held(Control.Dash), GameBindings.Queued(hero, Control.Dash));
+            dash.Downspike(now, inputs[Control.Dash].Held, GameBindings.Queued(hero, Control.Dash));
     }
 
     internal void OnThrust(HeroController hero, Tick now) {
@@ -234,7 +237,7 @@ internal sealed class MovementPractice {
         if (watchHeight) flight.ThrustStarted(hero);
         if (!neutralAttack) return;
         neutralAttack = false;
-        landing.Begin(now, PhysicsContext.Thrust(hero), hero.downSpikeTimer, GameBindings.Horizontal(hero) == 0);
+        landing.Begin(now, PhysicsContext.Thrust(hero), hero.downSpikeTimer, inputs.Horizontal == 0);
     }
 
     internal void EndThrust(HeroController hero, Tick now) {
@@ -262,7 +265,7 @@ internal sealed class MovementPractice {
         dash.Reset();
         ledge.Reset();
         landing.Reset();
-        sprint.Cancel();
+        sprint.Reset();
         flight.Reset();
         wall.Reset();
         vault.Reset();

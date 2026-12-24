@@ -14,11 +14,19 @@ using static SpeedrunGym.Display.Widgets;
 namespace SpeedrunGym.Journal;
 
 internal sealed class SettingsPages(JournalControls controls, Settings settings, OptionPicker picker, ShortcutEditor shortcuts) {
-    private readonly List<Action> refresh = [];
+    private readonly List<(RectTransform Parent, Action Draw)> rows = [];
+    private readonly Dictionary<ConfigEntryBase, Action> updates = new();
     private JournalArt Art => controls.Art;
 
+    private void Bind(RectTransform parent, Action draw, params ConfigEntryBase[] entries) {
+        rows.Add((parent, draw));
+        foreach (var entry in entries)
+            updates[entry] = updates.TryGetValue(entry, out var current) ? current + draw : draw;
+    }
+
     internal void Refresh() {
-        foreach (var update in refresh) update();
+        foreach (var (parent, draw) in rows)
+            if (parent.gameObject.activeInHierarchy) draw();
     }
 
     private static (RectTransform Left, RectTransform Right) Columns(RectTransform parent) {
@@ -37,7 +45,7 @@ internal sealed class SettingsPages(JournalControls controls, Settings settings,
         var actions = Row(target, "Targets");
         var spawn = Command(actions, "Spawn dummy", () => { close(); tools.Spawn(); });
         var remove = Command(actions, "Remove all", tools.DespawnAll);
-        refresh.Add(() => {
+        Bind(parent, () => {
             bool ready = HeroController.UnsafeInstance;
             load.SetVisible(!ready);
             spawn.interactable = remove.interactable = ready;
@@ -54,7 +62,7 @@ internal sealed class SettingsPages(JournalControls controls, Settings settings,
         var chip = Box(tint, "Tint");
         chip.Size(height: 38);
         var swatch = chip.Paint(null, settings.TintColor.Value);
-        refresh.Add(() => swatch.color = settings.TintColor.Value);
+        Bind(tint, () => swatch.color = settings.TintColor.Value);
         int channel = 0;
         foreach (string label in new[] { "Red", "Green", "Blue", "Opacity" }) {
             int i = channel++;
@@ -75,12 +83,12 @@ internal sealed class SettingsPages(JournalControls controls, Settings settings,
         var history = Choice(cards, "Corner history", settings.LastThree, ("Last three", true), ("Latest only", false));
         var corner = Preview(false);
         var world = Preview(true);
-        refresh.Add(() => {
+        Bind(cards, () => {
             bool detailed = settings.Placement.Value != ToastPlacement.World;
             history.SetVisible(detailed);
             corner.Root.parent.gameObject.SetActive(detailed);
             world.Root.parent.gameObject.SetActive(settings.Placement.Value != ToastPlacement.TopRight);
-        });
+        }, settings.Placement);
         Adjust(cards, "Display time", 1, 10, " s", () => settings.Duration.Value, v => settings.Duration.Value = v);
         Toggle(cards, "Show good attempts", settings.ShowGood);
         Toggle(cards, "Show ungraded attempts", settings.ShowObserved);
@@ -112,19 +120,22 @@ internal sealed class SettingsPages(JournalControls controls, Settings settings,
 
         ResultTile Preview(bool compact) {
             var result = new Result(Technique.PogoDash, Verdict.Almost, "Repress Sprint sooner.",
-                new Measurements(new Measure(Metric.Dash, 100, 6)), null, "Dash sooner");
+                new Measurements(new Measure(Metric.Dash, 100, 6)), "Dash sooner");
             var definition = Catalog.Get(result.Technique);
             var row = Row(cards, "Preview");
             var tile = new ResultTile(row, Art);
             var size = tile.Root.Size();
-            refresh.Add(() => {
+            if (compact) Bind(cards, Draw);
+            else Bind(cards, Draw, settings.ShowTiming, settings.ShowFrames);
+            return tile;
+
+            void Draw() {
                 if (compact) tile.Glance(result.Verdict, result.Compact!, definition.ShortName);
                 else tile.Show(result.Verdict, definition.Name, result.Message,
                     Metrics.Format(result, settings.ShowTiming.Value, settings.ShowFrames.Value));
                 size.preferredWidth = tile.Root.sizeDelta.x;
                 size.preferredHeight = tile.Root.sizeDelta.y;
-            });
-            return tile;
+            }
         }
     }
 
@@ -177,33 +188,33 @@ internal sealed class SettingsPages(JournalControls controls, Settings settings,
             entry.Value = KeyboardShortcut.Empty;
             caption.text = ShortcutEditor.Describe(entry.Value);
         }, out _).Size(46, 46);
-        refresh.Add(() => caption.text = ShortcutEditor.Describe(entry.Value));
+        Bind(parent, () => caption.text = ShortcutEditor.Describe(entry.Value));
     }
 
     private void Toggle(RectTransform parent, string label, ConfigEntry<bool> setting) {
         var button = controls.Symbol(Field(parent, label), label, Motif.Empty, () => {
             setting.Value = !setting.Value;
-            Refresh();
+            updates[setting]();
         }, out var tick, true);
         button.Size(46, 42);
-        refresh.Add(() => {
+        Bind(parent, () => {
             tick.sprite = Art[setting.Value ? Motif.Checked : Motif.Empty];
             tick.color = setting.Value ? Jade : Silver;
-        });
+        }, setting);
     }
 
     private RectTransform Choice<T>(RectTransform parent, string name, ConfigEntry<T> setting,
         params (string Label, T Value)[] options) {
         var row = Field(parent, name);
-        var choice = controls.ActionButton(row, name, () => picker.Show(name, setting, options, Refresh), out var caption);
+        var choice = controls.ActionButton(row, name, () => picker.Show(name, setting, options, updates[setting]), out var caption);
         choice.Size(235, 44);
         caption.rectTransform.Fill(14, 0, 36);
         caption.alignment = TextAnchor.MiddleLeft;
         Box((RectTransform)choice.transform, "Open").Paint(Art[Motif.Expand], Gold).rectTransform.At(Right, -12, 0, 20, 20);
-        refresh.Add(() => {
+        Bind(parent, () => {
             foreach (var item in options)
                 if (EqualityComparer<T>.Default.Equals(setting.Value, item.Value)) caption.text = item.Label;
-        });
+        }, setting);
         return row;
     }
 
@@ -216,7 +227,7 @@ internal sealed class SettingsPages(JournalControls controls, Settings settings,
             value.text = $"{amount:0.#}{suffix}";
         });
         value.transform.SetAsLastSibling();
-        refresh.Add(() => {
+        Bind(parent, () => {
             float current = read();
             slider.SetValueWithoutNotify(current);
             value.text = $"{current:0.#}{suffix}";

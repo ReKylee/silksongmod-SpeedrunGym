@@ -39,21 +39,26 @@ internal sealed class PracticeHud : IDisposable {
     }
 
     internal void Show(Result result) {
+        if (result.Verdict == Verdict.Good && !settings.ShowGood.Value ||
+            result.Verdict == Verdict.Observed && !settings.ShowObserved.Value) return;
         var entry = Catalog.Get(result.Technique);
-        cards.Add(result.Verdict, entry.Name, result.Message, session.Details(result), entry.ShortName, result.Compact);
+        var details = Metrics.Format(result, settings.ShowTiming.Value, settings.ShowFrames.Value);
+        cards.Add(result.Verdict, entry.Name, result.Message, details, entry.ShortName, result.Compact);
     }
 
-    internal void Notice(string title, string message) =>
-        cards.Add(Verdict.Observed, title, message, null, title, null, notice: true);
+    internal void Notice(string title, string message) {
+        if (settings.ShowObserved.Value)
+            cards.Add(Verdict.Observed, title, message, null, title, null, notice: true);
+    }
 
     internal void Update(HeroController? hero, bool paused, RulerSnapshot snapshot, SpeedReading speed) {
         flight = snapshot;
         if (!flight.Visible) ruler.Hide();
         cards.Step(paused || Time.timeScale <= 0 ? 0 : Time.unscaledDeltaTime);
         velocity.Show(speed, settings);
-        var sequence = session.Pinned;
+        var sequence = session.Progress.Selected;
         if (paused || sequence == null || !CanDisplay(hero, sequence.Technique)) pin.Hide();
-        else pin.Show(sequence, session.Matched, session.Horizontal, speed.Visible);
+        else pin.Show(sequence, session.Progress.Matched, session.Progress.Horizontal, speed.Visible);
     }
 
     private static bool CanDisplay(HeroController? hero, Technique entry) {

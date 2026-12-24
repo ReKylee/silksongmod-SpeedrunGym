@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using SpeedrunGym.Practice;
 
 namespace SpeedrunGym.Techniques;
 
@@ -38,14 +39,13 @@ internal sealed class Definition {
     internal string Description { get; }
     internal string Target { get; }
     internal string SearchText { get; }
-    internal float? DefaultMarginMs { get; }
-    internal float? DefaultLandingMarginMs { get; }
+    internal TimingRule Timing { get; }
     internal IReadOnlyList<Resource> Resources { get; }
     internal IReadOnlyList<Sequence> Inputs { get; }
 
     internal Definition(Technique key, string id, string shortName, Category category, string group, string icon,
-        (string Label, Group[] Groups)[] variations, string description, string target, float? marginMs = null,
-        float? landingMarginMs = null, string? name = null, string? aliases = null, params Resource[] resources) {
+        (string Label, Group[] Groups)[] variations, string description, string target, TimingRule timing = default,
+        string? name = null, string? aliases = null, params Resource[] resources) {
         Key = key;
         Id = id;
         ShortName = shortName;
@@ -56,8 +56,7 @@ internal sealed class Definition {
         Description = description;
         Target = target;
         SearchText = $"{Name} {shortName} {aliases} {group} {description}";
-        DefaultMarginMs = marginMs;
-        DefaultLandingMarginMs = landingMarginMs;
+        Timing = timing;
         Resources = Array.AsReadOnly(resources);
         var lines = new Sequence[variations.Length];
         for (int i = 0; i < lines.Length; i++)

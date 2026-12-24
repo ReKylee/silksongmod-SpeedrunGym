@@ -13,7 +13,7 @@ internal sealed class Silkspear(PracticeSession session) {
     private const Technique Direction = Technique.SpearDirection;
     private const int LandingMs = 250;
 
-    private FollowUp cast;
+    private ActionWindow cast;
     private bool buffered;
     private bool queueExpired;
     private bool? neutral;
@@ -29,17 +29,23 @@ internal sealed class Silkspear(PracticeSession session) {
     private bool cancelledAtWall;
     private Interval? landingOffset;
 
-    internal bool Waiting => cast.Active;
-    internal bool WatchingWall => fired && session.Watches(Wall);
+    internal Watch Waiting => cast.Waiting;
+    internal bool WatchingWall => fired && session.Options.Watches(Wall);
+
+    internal void OnSprint(bool sprinting) {
+        if (technique == Technique.DashAttackSpear) return;
+        if (sprinting) session.Progress.Confirm(Technique.DashAttackSpear, Mark.Sprint);
+        else session.Progress.Cancel(Technique.DashAttackSpear);
+    }
 
     internal void Open(Technique source, Tick now) {
         ClearOpener();
-        session.Confirm(Direction, Mark.Ready);
-        if (session.Watches(source)) cast.Begin(Control.QuickCast, now);
+        session.Progress.Confirm(Direction, Mark.Ready);
+        if (session.Options.Watches(source)) cast.Begin(Control.QuickCast, now);
     }
 
     internal void Observe(Tick now, ActionSample sample, bool skillSelected, bool pastQueueLimit) {
-        cast.Observe(now, Control.QuickCast, sample);
+        cast.Observe(new ActionObservation(now, Control.QuickCast, sample));
         if (sample.Pressed) queueExpired = false;
         else if (buffered && pastQueueLimit) queueExpired = true;
         buffered = skillSelected && sample.Queued && !sample.Available;
@@ -48,10 +54,10 @@ internal sealed class Silkspear(PracticeSession session) {
     internal void Capture(Tick now, ActionSample input, bool noMovement, bool clear) {
         neutral = noMovement;
         verticalClear = clear;
-        if (clear) session.Confirm(Direction, Mark.Direction);
+        if (clear) session.Progress.Confirm(Direction, Mark.Direction);
         if (!cast.Active || !input.Available) return;
-        cast.Observe(now, Control.QuickCast, input);
-        cast.BeforeAction(now, Control.QuickCast);
+        cast.Observe(new ActionObservation(now, Control.QuickCast, input));
+        cast.Observe(new ActionObservation(now, Control.QuickCast));
         delay = cast.Delay(now);
         buffered = input.Queued;
         queueExpired = false;
@@ -64,8 +70,8 @@ internal sealed class Silkspear(PracticeSession session) {
     }
 
     internal void CancelOpener(Technique source) {
-        session.Cancel(source);
-        session.Cancel(Direction);
+        session.Progress.Cancel(source);
+        session.Progress.Cancel(Direction);
         ClearOpener();
     }
 
@@ -80,10 +86,14 @@ internal sealed class Silkspear(PracticeSession session) {
     internal void DirectionalInput(Tick now) => failedFrame = now.Frame;
 
     internal void FinishFrame(Tick now) {
+        if (landing.HasValue && !now.Within(landing, LandingMs)) {
+            landing = null;
+            if (technique != Land) session.Progress.Cancel(Land);
+        }
         // A successful throw later in the same update supersedes tool selection failure.
         if (failedFrame is not { } frame || now.Frame <= frame) return;
         failedFrame = null;
-        session.Cancel(Direction);
+        session.Progress.Cancel(Direction);
         session.Report(Direction, Verdict.Observed, "Release Up and Down before spearing.");
     }
 
@@ -98,18 +108,23 @@ internal sealed class Silkspear(PracticeSession session) {
         }
 
         if (technique == Turn) {
-            session.Confirm(Turn, Mark.Turn);
-            session.Confirm(Turn, Mark.Cast);
+            session.Progress.Confirm(Turn, Mark.Turn);
+            session.Progress.Confirm(Turn, Mark.Cast);
         }
         if (source is { } opener && neutral.HasValue) {
             int variant = neutral.Value ? 0 : 1;
-            if (opener != Technique.PogoSpear || verticalClear) session.Confirm(opener, Mark.Direction, variant);
-            session.Confirm(opener, Mark.Cast, variant);
-            if (verticalClear) session.Confirm(Direction, Mark.Cast);
+            if (opener != Technique.PogoSpear || verticalClear) session.Progress.Confirm(opener, Mark.Direction, variant);
+            session.Progress.Confirm(opener, Mark.Cast, variant);
+            if (verticalClear) session.Progress.Confirm(Direction, Mark.Cast);
         }
-        session.Confirm(Release, Mark.Cast);
-        session.Confirm(Wall, Mark.Cast);
+        session.Progress.Confirm(Release, Mark.Cast);
+        session.Progress.Confirm(Wall, Mark.Cast);
         cast = default;
+    }
+
+    internal void OnJump() {
+        landing = null;
+        session.Progress.Confirm(Land, Mark.Jump);
     }
 
     internal void OnLanding(Tick now) {
@@ -123,17 +138,17 @@ internal sealed class Silkspear(PracticeSession session) {
     internal void OnRelease() {
         if (technique is not { } move || fired) return;
         fired = true;
-        session.Confirm(Release, Mark.Finish);
+        session.Progress.Confirm(Release, Mark.Finish);
         if (move is Technique.PogoSpear or Technique.DashAttackSpear) {
             if (neutral.HasValue) {
-                session.Confirm(move, Mark.Finish, neutral.Value ? 0 : 1);
-                if (verticalClear) session.Confirm(Direction, Mark.Finish);
+                session.Progress.Confirm(move, Mark.Finish, neutral.Value ? 0 : 1);
+                if (verticalClear) session.Progress.Confirm(Direction, Mark.Finish);
             }
             // Damage can interrupt recovery after a successful release.
-            if (session.Tracks(move)) ReportCast(move);
+            if (session.Options.Tracks(move)) ReportCast(move);
             ClearOpener();
         }
-        else if (move == Land || move == Turn) session.Confirm(move, Mark.Finish);
+        else if (move == Land || move == Turn) session.Progress.Confirm(move, Mark.Finish);
     }
 
     private void ReportCast(Technique move) {
@@ -144,32 +159,32 @@ internal sealed class Silkspear(PracticeSession session) {
 
         string text = neutral.Value ? "Low spear" : "Rising spear";
         if (buffered) text += " buffered";
-        session.Timing(move, text, Measure.Time(Metric.CastDelay, delay),
-            new Measure(Metric.CastDirection, neutral.Value ? 0 : 1));
+        session.Report(move, text, new(Measure.Time(Metric.CastDelay, delay),
+            new Measure(Metric.CastDirection, neutral.Value ? 0 : 1)));
     }
 
     internal void OnHit() {
         if (!WatchingWall) return;
         hit = true;
-        if (cancelledAtWall) session.Confirm(Wall, Mark.Finish);
+        if (cancelledAtWall) session.Progress.Confirm(Wall, Mark.Finish);
     }
 
     internal void OnWall() {
         if (!WatchingWall) return;
         cancelledAtWall = true;
-        if (hit) session.Confirm(Wall, Mark.Finish);
+        if (hit) session.Progress.Confirm(Wall, Mark.Finish);
     }
 
     internal void Recover() {
         if (technique is not { } move) return;
         if (!fired) {
-            session.Report(session.Tracks(move) ? move : Release, Verdict.Missed, "Let the spear release before cancelling.");
+            session.Report(session.Options.Tracks(move) ? move : Release, Verdict.Missed, "Let the spear release before cancelling.");
         }
-        else if (cancelledAtWall && session.Tracks(Wall)) {
+        else if (cancelledAtWall && session.Options.Tracks(Wall)) {
             session.Report(Wall, hit ? Verdict.Good : Verdict.Almost,
                 hit ? "Wall cancel confirmed" : "Line up a target before the wall.");
         }
-        else if (!session.Tracks(move) || move == Release)
+        else if (!session.Options.Tracks(move) || move == Release)
             session.Report(Release, Verdict.Observed, "Spear released");
         else if (move == Turn)
             session.Report(Turn, Verdict.Observed, "Cast during the turn");
@@ -180,9 +195,10 @@ internal sealed class Silkspear(PracticeSession session) {
 
     internal void CancelThrow() {
         if (technique is not { } move) return;
-        session.Cancel(move);
-        session.Cancel(Release);
-        session.Cancel(Wall);
+        session.Progress.Cancel(move);
+        session.Progress.Cancel(Release);
+        session.Progress.Cancel(Wall);
+        if (move is Technique.DashAttackSpear or Technique.PogoSpear) session.Progress.Cancel(Direction);
         technique = null;
         fired = hit = cancelledAtWall = false;
         landingOffset = null;
@@ -191,6 +207,10 @@ internal sealed class Silkspear(PracticeSession session) {
     internal void Reset() {
         CancelThrow();
         ClearOpener();
+        session.Progress.Cancel(Land);
+        session.Progress.Cancel(Direction);
+        session.Progress.Cancel(Technique.PogoSpear);
+        session.Progress.Cancel(Technique.DashAttackSpear);
         failedFrame = null;
         landing = null;
     }

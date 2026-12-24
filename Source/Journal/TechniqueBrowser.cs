@@ -203,14 +203,14 @@ internal sealed class TechniqueBrowser {
 
     private void Select(Item? selected) {
         page.Current = selected;
-        foreach (var row in visible) row.Style(row == selected, settings[row.Data.Key].Enabled.Value, session.Pinned);
+        foreach (var row in visible) row.Style(row == selected, settings[row.Data.Key].Enabled.Value, session.Progress.Selected);
         entry.Bind(selected?.Data, width);
         entry.SetArt(icons);
     }
 
     private void Pin(Sequence sequence) {
         settings.SelectPin(sequence);
-        foreach (var row in visible) row.ShowPin(session.Pinned);
+        foreach (var row in visible) row.ShowPin(session.Progress.Selected);
         entry.ShowPins();
     }
 
@@ -234,7 +234,7 @@ internal sealed class TechniqueBrowser {
             name.alignment = TextAnchor.MiddleLeft;
             name.rectTransform.Fill(16, 0, 6);
             ui.Symbol(Root, "Pin", Motif.Star, () => {
-                var current = owner.session.Pinned;
+                var current = owner.session.Progress.Selected;
                 owner.Pin(current?.Technique == Data.Key ? current : Data.Inputs[0]);
             }, out pin, true).Size(46, 54);
             Track = ui.Symbol(Root, "Track", Motif.Empty, () => {

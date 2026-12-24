@@ -41,41 +41,34 @@ internal sealed class CombatPractice {
     internal bool PinCapacity { get; private set; }
     internal bool Circlet { get; private set; }
     internal Watch Inputs { get; private set; }
-    internal Watch Waiting {
-        get {
-            var watch = Watch.None;
-            if (contacts.NeedsDash || cancels.Dash.Active) watch |= Watch.Dash;
-            if (nail.Swing.Active || contacts.Slash.Active || cancels.Slash.Active) watch |= Watch.Attack;
-            if (spear.Waiting) watch |= Watch.QuickCast;
-            return watch;
-        }
-    }
+    internal Watch Waiting => nail.Waiting | contacts.Waiting | cancels.Waiting | spear.Waiting;
 
     internal void Configure() {
-        Capacity = session.Tracks(Technique.SilkCapacity);
-        PinCapacity = session.Pinned?.Technique == Technique.SilkCapacity && session.Watches(Technique.SilkCapacity);
+        Capacity = session.Options.Tracks(Technique.SilkCapacity);
+        PinCapacity = session.Progress.Selected?.Technique == Technique.SilkCapacity && session.Options.Watches(Technique.SilkCapacity);
         if (!PinCapacity) spentAt = null;
-        Circlet = session.Watches(Technique.SawtoothFloat) || session.Watches(Technique.SawtoothDoubleJump)
-            || session.Watches(Technique.SawtoothPogo) || session.Watches(Technique.SawtoothTurnaround)
-            || session.Watches(Technique.SawtoothRetrigger);
-        watchSpear = session.Watches(Technique.Silkspear) || session.Watches(Technique.WallSpear)
-            || session.Watches(Technique.TurnaroundSpear) || session.Watches(Technique.LandingSpear)
-            || session.Watches(Technique.PogoSpear) || session.Watches(Technique.DashAttackSpear)
-            || session.Watches(Technique.SpearDirection);
-        watchNail = session.Watches(Technique.NeedleReset);
-        watchAirActions = session.Watches(Technique.BrewMovement) || session.Watches(Technique.DashBind);
+        Circlet = session.Options.Watches(Technique.SawtoothFloat) || session.Options.Watches(Technique.SawtoothDoubleJump)
+            || session.Options.Watches(Technique.SawtoothPogo) || session.Options.Watches(Technique.SawtoothTurnaround)
+            || session.Options.Watches(Technique.SawtoothRetrigger);
+        watchSpear = session.Options.Watches(Technique.Silkspear) || session.Options.Watches(Technique.WallSpear)
+            || session.Options.Watches(Technique.TurnaroundSpear) || session.Options.Watches(Technique.LandingSpear)
+            || session.Options.Watches(Technique.PogoSpear) || session.Options.Watches(Technique.DashAttackSpear)
+            || session.Options.Watches(Technique.SpearDirection);
+        watchNail = session.Options.Watches(Technique.NeedleReset);
+        watchAirActions = session.Options.Watches(Technique.BrewMovement) || session.Options.Watches(Technique.DashBind);
         watchCancels = cancels.Enabled;
         watchPogo = contacts.WatchesPogo;
         watchClawline = contacts.WatchesClawline;
         NeedsUpdate = watchNail || watchAirActions || watchCancels || watchPogo || watchClawline || watchSpear || Circlet || PinCapacity;
         Inputs = Watch.None;
-        if (watchNail || watchCancels || watchClawline) Inputs |= Watch.Dash;
-        if (watchNail || watchCancels || watchPogo || watchClawline) Inputs |= Watch.Attack;
+        if (watchNail || watchCancels || session.Options.Watches(Technique.ClawlineDash)) Inputs |= Watch.Dash;
+        if (watchNail || session.Options.Watches(Technique.DashSlashReset) || session.Options.Watches(Technique.TripleHit)
+            || session.Options.Watches(Technique.PogoDashSlash) || session.Options.Watches(Technique.ClawlineCombo)) Inputs |= Watch.Attack;
         if (Circlet) Inputs |= Watch.Jump;
-        if (session.Watches(Technique.DashAttackSpear) || session.Watches(Technique.PogoSpear)) Inputs |= Watch.QuickCast;
+        if (session.Options.Watches(Technique.DashAttackSpear) || session.Options.Watches(Technique.PogoSpear)) Inputs |= Watch.QuickCast;
 
-        if (!watchNail) nail.Cancel();
-        if (!watchCancels) cancels.Clear();
+        if (!watchNail) nail.Reset();
+        if (!watchCancels) cancels.Reset();
         if (!Circlet) effects.Reset();
         if (!watchPogo && !watchClawline) contacts.Reset();
         if (!watchAirActions) aerial.Reset();
@@ -83,71 +76,56 @@ internal sealed class CombatPractice {
             spear.Reset();
             spearProbe.Unsubscribe();
         }
-        else if (!session.Watches(Technique.WallSpear)) spearProbe.Unsubscribe();
+        else if (!session.Options.Watches(Technique.WallSpear)) spearProbe.Unsubscribe();
         if (!watchSpear && !watchPogo) opening.Clear();
     }
 
     internal void BeforeHero(HeroController hero, Tick now) {
+        Expire(now);
         if (watchNail) {
-            nail.Expire(now);
             bool request = nail.WaitingForDash && !hero.cState.onGround
-                && (inputs.Pressed(Control.Dash) || GameBindings.Queued(hero, Control.Dash));
+                && (inputs[Control.Dash].Pressed || GameBindings.Queued(hero, Control.Dash));
             nail.BeforeHero(now, hero.cState.airDashing || hero.cState.dashing ? 0 : hero.attack_cooldown,
                 request, hero.airDashed);
         }
         if (Circlet) {
             effects.Observe(now, hero.cState.facingRight);
-            if (inputs.Released(Control.Jump)) effects.JumpReleased(now);
+            if (inputs[Control.Jump].Released) effects.JumpReleased(now);
         }
-        if (watchCancels || watchSpear) {
-            if (hero.cState.isSprinting && !sprinting && !opening.Active) {
-                if (watchCancels) cancels.OnSprint();
-                session.Confirm(Technique.DashAttackSpear, Mark.Sprint);
-            }
+        if ((watchCancels || watchSpear) && hero.cState.isSprinting != sprinting) {
             sprinting = hero.cState.isSprinting;
-            if (watchCancels && inputs.Released(Control.Dash)) cancels.OnRelease();
+            if (watchCancels) cancels.OnSprint(sprinting);
+            if (watchSpear && !opening.Active) spear.OnSprint(sprinting);
         }
-        Expire(now);
+        if (watchCancels && inputs[Control.Dash].Released) cancels.OnRelease();
     }
 
     internal void AfterHero(HeroController hero, Tick now) {
         if (watchAirActions) aerial.Observe(now, !hero.cState.onGround, hero.cState.isBinding);
         if (watchSpear) spear.FinishFrame(now);
         if (Circlet) effects.Observe(now, hero.cState.facingRight);
-        Expire(now);
     }
 
     private void Expire(Tick now) {
+        if (watchNail) nail.Expire(now);
+        if (Circlet) effects.Expire(now);
+        if (spentAt.HasValue && !now.Within(spentAt, 800)) {
+            session.Progress.Cancel(Technique.SilkCapacity);
+            spentAt = null;
+        }
         if (opening.Active && !opening.Recent(now, 1200)) {
             if (watchSpear) spear.Expire(SpearSource, now);
+            if (watchPogo && opening.Value == AttackOrigin.Pogo && !contacts.Active) contacts.EndPogo();
             opening.Clear();
         }
         if (watchPogo || watchClawline) contacts.Expire(now);
         if (watchCancels) cancels.Expire(now);
     }
 
-    internal void Observe(Tick now, Control control, ActionSample sample) {
-        if (control == Control.Dash) {
-            contacts.Dash.Observe(now, control, sample);
-            cancels.Dash.Observe(now, control, sample);
-        }
-        else {
-            nail.Swing.Observe(now, control, sample);
-            contacts.Slash.Observe(now, control, sample);
-            cancels.Slash.Observe(now, control, sample);
-        }
-    }
-
-    internal void BeforeAction(Tick now, Control control) {
-        if (control == Control.Dash) {
-            contacts.Dash.BeforeAction(now, control);
-            cancels.Dash.BeforeAction(now, control);
-        }
-        else {
-            nail.Swing.BeforeAction(now, control);
-            contacts.Slash.BeforeAction(now, control);
-            cancels.Slash.BeforeAction(now, control);
-        }
+    internal void Observe(in ActionObservation observation) {
+        if (watchNail) nail.Observe(observation);
+        if (watchPogo || watchClawline) contacts.Observe(observation);
+        if (watchCancels) cancels.Observe(observation);
     }
 
     internal void OnJump(Tick now) {
@@ -155,13 +133,14 @@ internal sealed class CombatPractice {
         if (watchNail) nail.OnJump();
         if (watchPogo) contacts.OnJump();
         if (watchAirActions) aerial.OnJump(now);
-        if (watchSpear) session.Confirm(Technique.LandingSpear, Mark.Jump);
+        if (watchSpear) spear.OnJump();
         if (Circlet) effects.OnJump();
     }
 
     internal void OnLanding(Tick now) {
-        contacts.EndClawline();
-        contacts.EndPogo();
+        if (watchNail) nail.OnLanding();
+        if (watchClawline || watchPogo || watchSpear) contacts.EndClawline();
+        if (watchPogo) contacts.EndPogo();
         if (watchAirActions) aerial.OnLanding();
         if (Circlet) effects.OnLanding();
         if (watchSpear) spear.OnLanding(now);
@@ -176,8 +155,7 @@ internal sealed class CombatPractice {
         bool claimed;
         if (contacts.Active) {
             cancels.Interrupt();
-            bool canAttack = contacts.Dash.Active && dash.Downward && session.Watches(Technique.ClawlineCombo)
-                && GameBindings.AcceptsInput(hero) && hero.CanAttack();
+            bool canAttack = dash.Downward && contacts.CanStartCombo && GameBindings.AcceptsInput(hero) && hero.CanAttack();
             claimed = contacts.OnDash(dash, Protected(hero), canAttack);
         }
         else {
@@ -185,7 +163,7 @@ internal sealed class CombatPractice {
             claimed = watchCancels && cancels.OnDash(dash);
         }
         if (watchNail) {
-            if (claimed) nail.Cancel();
+            if (claimed) nail.Reset();
             else nail.OnDash(dash);
         }
         if (watchAirActions) aerial.OnDash(dash);
@@ -207,14 +185,14 @@ internal sealed class CombatPractice {
 
     internal void OnDownAttack(Tick now) {
         if (PinCapacity) AfterSpend(now);
-        if (watchNail) nail.Cancel();
+        if (watchNail) nail.Reset();
         if (watchCancels) cancels.Interrupt();
         if (Circlet) effects.DownAttack(now);
         if (watchPogo || watchClawline || watchSpear) contacts.OnDownAttack(now);
         if (!watchPogo && !watchSpear) return;
         if (!opening.Active || opening.Value != AttackOrigin.Pogo || opening.At.Frame != now.Frame)
             Open(AttackOrigin.Pogo, now);
-        if (watchSpear) session.Confirm(Technique.PogoSpear, Mark.DownAttack);
+        if (watchSpear) session.Progress.Confirm(Technique.PogoSpear, Mark.DownAttack);
     }
 
     private static bool Protected(HeroController hero) => hero.cState.downspikeInvulnerabilitySteps > 0;
@@ -245,19 +223,25 @@ internal sealed class CombatPractice {
         opening.Clear();
     }
 
+    internal bool NeedsState(Fsm fsm, HeroController hero, string state) =>
+        (watchSpear || watchPogo || watchCancels) && fsm == hero.sprintFSM?.Fsm
+        || (watchClawline || watchPogo || watchSpear || watchCancels || watchNail) && fsm == hero.harpoonDashFSM?.Fsm
+        || watchSpear && fsm == hero.silkSpecialFSM?.Fsm
+        || watchAirActions && fsm == hero.toolsFSM?.Fsm
+        || Circlet && CircletEffects.NeedsState(fsm, state);
+
     internal void OnState(HeroController hero, Fsm fsm, FsmState state, Tick now) {
-        if (!NeedsUpdate) return;
-        if ((watchSpear || watchPogo || watchCancels) && fsm == hero.sprintFSM?.Fsm) {
+        if (fsm == hero.sprintFSM?.Fsm) {
             if (state.Name == "Start Attack") {
                 contacts.Reset();
                 if (watchPogo || watchSpear) Open(AttackOrigin.Sprint, now);
                 if (watchSpear) {
-                    session.Confirm(Technique.DashAttackSpear, Mark.Sprint);
-                    session.Confirm(Technique.DashAttackSpear, Mark.SprintAttack);
+                    session.Progress.Confirm(Technique.DashAttackSpear, Mark.Sprint);
+                    session.Progress.Confirm(Technique.DashAttackSpear, Mark.SprintAttack);
                 }
                 if (watchCancels) {
                     cancels.OnSprintAttack(now);
-                    if (inputs.Released(Control.Dash)) cancels.OnRelease();
+                    if (inputs[Control.Dash].Released) cancels.OnRelease();
                 }
             }
             else if ((watchPogo || watchSpear) && state.Name is "Hit Enemy" or "Dash Stab Bounce" or "SF Dash Stab Bounce") {
@@ -266,12 +250,12 @@ internal sealed class CombatPractice {
             }
         }
         else if (fsm == hero.harpoonDashFSM?.Fsm) OnClawline(hero, state.Name, now);
-        else if (watchSpear && fsm == hero.silkSpecialFSM?.Fsm) OnSpear(hero, state.Name, now);
-        else if (watchAirActions && fsm == hero.toolsFSM?.Fsm) {
+        else if (fsm == hero.silkSpecialFSM?.Fsm) OnSpear(hero, state.Name, now);
+        else if (fsm == hero.toolsFSM?.Fsm) {
             if (state.Name == "Flea Brew Start") aerial.OnBrew(now, !hero.cState.onGround);
-            else if (state.Name == "Flea Brew Burst") aerial.Burst(now);
+            else if (state.Name == "Flea Brew Burst") aerial.Burst(now, !hero.cState.onGround);
         }
-        else if (Circlet) effects.Enter(hero, fsm, state.Name, now);
+        else effects.Enter(hero, fsm, state.Name, now);
     }
 
     private void OnClawline(HeroController hero, string state, Tick now) {
@@ -279,7 +263,7 @@ internal sealed class CombatPractice {
             ClearOpening();
             contacts.Reset();
             if (watchCancels) cancels.Interrupt();
-            if (watchNail) nail.Cancel();
+            if (watchNail) nail.Reset();
             return;
         }
         if (!watchClawline && !watchPogo && !watchSpear) return;
@@ -293,7 +277,7 @@ internal sealed class CombatPractice {
     }
 
     internal void BeforeSkill(HeroController hero, Tick now) =>
-        spearProbe.Sample(hero, now, inputs.Pressed(Control.QuickCast));
+        spearProbe.Sample(hero, now, inputs[Control.QuickCast].Pressed);
 
     internal void BeforeThrow(HeroController hero, Tick now) {
         if (watchCancels) cancels.Interrupt();
@@ -303,8 +287,8 @@ internal sealed class CombatPractice {
     }
 
     internal void DirectionalCast(HeroController hero, Tick now) {
-        if (opening.Active && session.Watches(Technique.SpearDirection)
-            && GameBindings.Pressed(hero, Control.QuickCast)
+        if (opening.Active && session.Options.Watches(Technique.SpearDirection)
+            && GameBindings.LogicalPressed(hero, Control.QuickCast)
             && GameBindings.Vertical(hero))
             spear.DirectionalInput(now);
     }
@@ -316,7 +300,7 @@ internal sealed class CombatPractice {
                 cancels.Interrupt();
                 spear.Start(now, opening.Recent(now, 1200) ? SpearSource : null, hero.animCtrl.IsPlayingTurn());
                 opening.Clear();
-                if (session.Watches(Technique.WallSpear)) spearProbe.WatchHits(hero);
+                if (session.Options.Watches(Technique.WallSpear)) spearProbe.WatchHits(hero);
                 break;
             case "Start Throw": spear.OnRelease(); break;
             case "N Throw Recover": case "Special End": spear.Recover(); break;
@@ -329,7 +313,7 @@ internal sealed class CombatPractice {
 
     internal int BeforeSpend(HeroController hero) {
         spentAt = null;
-        session.Cancel(Technique.SilkCapacity);
+        session.Progress.Cancel(Technique.SilkCapacity);
         var data = hero.playerData;
         if (!FullSpool(data) || !hero.willThrowTool || hero.willThrowTool.Type != ToolItemType.Skill) return 0;
         return data.silk;
@@ -337,14 +321,16 @@ internal sealed class CombatPractice {
 
     internal void SpentSilk(Tick now) {
         spentAt = now;
-        session.Confirm(Technique.SilkCapacity, Mark.Cast);
+        session.Progress.Confirm(Technique.SilkCapacity, Mark.Cast);
     }
 
     private void AfterSpend(Tick now) {
+        if (!spentAt.HasValue) return;
         if (now.Within(spentAt, 800)) {
-            session.Confirm(Technique.SilkCapacity, Mark.Attack);
-            session.Confirm(Technique.SilkCapacity, Mark.Finish);
+            session.Progress.Confirm(Technique.SilkCapacity, Mark.Attack);
+            session.Progress.Confirm(Technique.SilkCapacity, Mark.Finish);
         }
+        else session.Progress.Cancel(Technique.SilkCapacity);
         spentAt = null;
     }
 
@@ -367,8 +353,8 @@ internal sealed class CombatPractice {
         opening.Clear();
         sprinting = false;
         spentAt = null;
-        nail.Clear();
-        cancels.Clear();
+        nail.Reset();
+        cancels.Reset();
         contacts.Reset();
         aerial.Reset();
         spear.Reset();

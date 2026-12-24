@@ -3,6 +3,7 @@ namespace SpeedrunGym.Movement;
 internal enum WallHeightMode { Off, WithTiming, EveryWallJump, LinesOnly }
 internal enum StepJumpMode { Off, EveryJump, OnlyStepjump, WarnNonStepjump }
 internal enum RulerSide { Behind, FacingSide, Left, Right }
+internal enum RulerMode { Jump, Pogo, Wall, LinesOnly }
 
 internal readonly struct RulerSnapshot(bool visible, bool right, bool pinned, bool showMeter, bool pogo,
     float? takeoff, HeightReference? target, float? peak, float? previous, float? cloak) {
@@ -21,22 +22,23 @@ internal readonly struct RulerSnapshot(bool visible, bool right, bool pinned, bo
 internal sealed class JumpRuler {
     private float? origin, previous, cloak, pendingCloak;
     private HeightReference? target;
-    private bool right, pinned, wallMeter, pogo;
+    private bool right, pinned;
+    private RulerMode mode;
 
     internal bool Active => origin.HasValue;
+    internal bool WallMeter => mode == RulerMode.Wall;
     internal float? Peak { get; set; }
 
     internal RulerSnapshot Read(bool lines, bool compare) =>
-        new(Active || lines, right, pinned, wallMeter, pogo, origin, target, Peak, compare ? previous : null, cloak);
+        new(Active || lines, right, pinned, WallMeter, mode == RulerMode.Pogo, origin, target, Peak, compare ? previous : null, cloak);
 
     internal void Begin(float floor, bool facingRight, RulerSide side, HeightReference? reference,
-        float? last, bool isPogo = false, bool meter = false) {
+        float? last, RulerMode mode = RulerMode.Jump) {
         if (!Active) Orient(facingRight, side);
         origin = floor;
         previous = last;
         target = reference;
-        pogo = isPogo;
-        wallMeter = meter;
+        this.mode = mode;
         Peak = cloak = pendingCloak = null;
         pinned = false;
     }
@@ -49,7 +51,7 @@ internal sealed class JumpRuler {
         };
     }
 
-    internal void Press(float? foot) => pendingCloak = foot - origin;
+    internal void Press(float? foot) => pendingCloak = mode == RulerMode.LinesOnly ? null : foot - origin;
 
     internal void Observe(bool spiking, bool floating, bool doubleJumping) {
         pinned = spiking;
@@ -63,6 +65,7 @@ internal sealed class JumpRuler {
     internal void Hide() {
         origin = previous = Peak = cloak = pendingCloak = null;
         target = null;
-        pinned = pogo = wallMeter = false;
+        pinned = false;
+        mode = default;
     }
 }

@@ -70,7 +70,7 @@ internal static class HeroHooks {
         try {
             var capture = Active(__instance);
             capture?.Movement.BeforeDownAttack(__instance);
-            capture?.BeforeAction(Control.Attack);
+            capture?.Observe(__instance, new(Runtime.Now, Control.Attack));
         } catch (Exception error) { Log.Error(error); }
     }
 
@@ -84,7 +84,7 @@ internal static class HeroHooks {
     private static void DashRequested(HeroController __instance, out Recovery __state) {
         var capture = Active(__instance);
         __state = capture == null ? default : new(__instance);
-        capture?.BeforeAction(Control.Dash);
+        capture?.Observe(__instance, new(Runtime.Now, Control.Dash));
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.HeroDash))]
@@ -110,7 +110,7 @@ internal static class HeroHooks {
     }
 
     [HarmonyPrefix, HarmonyPatch(typeof(HeroController), nameof(HeroController.Attack))]
-    private static void SwingRequest(HeroController __instance) => Active(__instance)?.BeforeAction(Control.Attack);
+    private static void SwingRequest(HeroController __instance) => Active(__instance)?.Observe(__instance, new(Runtime.Now, Control.Attack));
 
     [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.Attack))]
     private static void SwingExecuted(HeroController __instance, AttackDirection attackDir) {
@@ -126,10 +126,10 @@ internal static class HeroHooks {
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.ClearJumpInputState))]
-    private static void ClearJump() => Runtime.Actions?.Cleared(false);
+    private static void ClearJump(HeroController __instance) => Active(__instance)?.Cleared(false);
 
     [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.ClearActionsInputState))]
-    private static void ClearButtons() => Runtime.Actions?.Cleared(true);
+    private static void ClearButtons(HeroController __instance) => Active(__instance)?.Cleared(true);
 
     [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.OnCollisionEnter2D))]
     private static void Collision(HeroController __instance, Collision2D collision) {
@@ -161,14 +161,18 @@ internal static class GameHooks {
     [HarmonyPrefix, HarmonyPatch(typeof(Fsm), nameof(Fsm.EnterState), typeof(FsmState))]
     private static void BeforeState(Fsm __instance, FsmState state) {
         try {
-            Runtime.Plugin?.Tools.Craw.OnState(__instance, state);
+            string name = state.Name;
+            if (name == "Flap Move") Runtime.Plugin?.Tools.Craw.OnFlap(__instance, state);
             if (Runtime.Actions is not { Running: true } actions) return;
+            bool movement = actions.Movement.NeedsState(name);
+            if (!movement && !actions.Combat.NeedsUpdate) return;
             var hero = HeroController.UnsafeInstance;
-            if (!Runtime.Observing(hero)) return;
+            if (!hero) return;
+            bool combat = actions.Combat.NeedsState(__instance, hero, name);
+            if ((!combat && !movement) || !Runtime.Observing(hero) || Time.timeScale <= 0) return;
             var now = Runtime.Now;
-            actions.Combat.OnState(hero, __instance, state, now);
-            if (Time.timeScale > 0 && actions.Movement.NeedsUpdate)
-                actions.Movement.OnState(hero, __instance, state, now);
+            if (combat) actions.Combat.OnState(hero, __instance, state, now);
+            if (movement) actions.Movement.OnState(hero, __instance, state, now);
         } catch (Exception error) { Log.Error(error); }
     }
 

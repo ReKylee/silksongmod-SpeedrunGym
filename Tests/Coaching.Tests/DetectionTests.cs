@@ -10,12 +10,12 @@ public sealed class DetectionTests {
     [Fact]
     public void ACancelledQueueCannotMoveALaterPressToTheStartOfTheWindow() {
         var window = new ActionWindow();
-        window.Begin(new(1, 0), queued: true);
-        window.Observe(new(2, .01), new(true, false));
-        window.Observe(new(4, .03), new(true, true));
+        window.Begin(Control.Attack, new(1, 0), new(false, true));
+        window.Observe(new(new(2, .01), Control.Attack, new ActionSample(true, false)));
+        window.Observe(new(new(4, .03), Control.Attack, new ActionSample(true, true)));
         var swing = new Tick(5, .04);
-        window.Observe(swing, new(true, true));
-        window.Observe(swing, new(false, false));
+        window.Observe(new(swing, Control.Attack, new ActionSample(true, true)));
+        window.Observe(new(swing, Control.Attack, new ActionSample(false, false)));
         Assert.Equal(2, window.Delay(swing)?.Frames);
     }
 
@@ -37,8 +37,7 @@ public sealed class DetectionTests {
     [Fact]
     public void AnEarlySwingCanProveAResetWithoutACooldownCallback() {
         var recovery = new NailRecovery();
-        recovery.Start(new(1, 0), true);
-        recovery.AirDash(new(5, .08), .1f, false);
+        recovery.Sample(new(5, .08), .1f);
         Assert.True(recovery.Confirmed(new(7, .12)));
         Assert.False(recovery.Confirmed(new(11, .20)));
     }

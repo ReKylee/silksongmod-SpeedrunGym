@@ -11,18 +11,29 @@ internal readonly struct SpeedReading(float current, float top) {
 }
 
 internal struct SpeedSamples {
-    private float horizontalPeak, totalPeak;
+    private SpeedReading horizontal, total;
+    private HeroController? source;
 
-    internal SpeedReading Sample(HeroController? hero, SpeedMeasurement mode) {
-        if (!Runtime.Playable(hero) || Time.timeScale <= 0 || !hero.rb2d || !hero.rb2d.simulated) return default;
-        var velocity = hero.rb2d.linearVelocity;
-        float horizontal = Mathf.Abs(velocity.x);
-        float total = velocity.magnitude;
-        if (!float.IsFinite(total)) return default;
-        horizontalPeak = Math.Max(horizontalPeak, horizontal);
-        totalPeak = Math.Max(totalPeak, total);
-        return mode == SpeedMeasurement.Horizontal ? new(horizontal, horizontalPeak) : new(total, totalPeak);
+    internal void Sample(HeroController? hero) {
+        source = null;
+        if (!Runtime.Playable(hero)) return;
+        var body = hero.rb2d;
+        if (!body || !body.simulated) return;
+        var velocity = body.linearVelocity;
+        float speed = velocity.magnitude;
+        if (!float.IsFinite(speed)) return;
+        float x = Mathf.Abs(velocity.x);
+        horizontal = new(x, Math.Max(horizontal.Top, x));
+        total = new(speed, Math.Max(total.Top, speed));
+        source = hero;
     }
+
+    internal readonly SpeedReading Read(HeroController? hero, SpeedMeasurement mode) =>
+        source != null && source == hero && Time.timeScale > 0
+            ? mode == SpeedMeasurement.Horizontal ? horizontal : total
+            : default;
+
+    internal void Invalidate() => source = null;
 }
 
 internal sealed class PracticeTools(MonoBehaviour host, Settings settings) : IDisposable {
@@ -34,16 +45,19 @@ internal sealed class PracticeTools(MonoBehaviour host, Settings settings) : IDi
     internal void Spawn() => targets.Spawn();
     internal void DespawnAll() => targets.DespawnAll();
     internal void ResetTop() => speeds = default;
-    internal SpeedReading Speed(HeroController? hero) => settings.SpeedEnabled.Value
-        ? speeds.Sample(hero, settings.SpeedMode.Value) : default;
+    internal void SampleSpeed(HeroController? hero) => speeds.Sample(hero);
+    internal SpeedReading Speed(HeroController? hero) =>
+        settings.SpeedEnabled.Value ? speeds.Read(hero, settings.SpeedMode.Value) : default;
 
     internal void Changed(object entry) {
+        if (entry == settings.SpeedEnabled) speeds.Invalidate();
         if (entry == settings.Craw) Craw.Reset();
-        if (entry == settings.TintEnabled || entry == settings.TintColor) Tint.Reset();
+        if (entry == settings.TintEnabled) Tint.Reset();
         if (entry == settings.TakeKnockback || entry == settings.ContactDamage) targets.ApplySettings();
     }
 
     internal void Leave() {
+        speeds.Invalidate();
         targets.CancelPending();
         Craw.Reset();
         Tint.Reset();

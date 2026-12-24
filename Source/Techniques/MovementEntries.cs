@@ -1,4 +1,5 @@
 using SpeedrunGym.Inputs;
+using SpeedrunGym.Practice;
 using static SpeedrunGym.Techniques.Instructions;
 using static SpeedrunGym.Techniques.Resource;
 
@@ -11,7 +12,7 @@ internal static class MovementEntries {
                 At(Mark.Buffer, Buffer(Control.Jump)), At(Mark.Landing, Cue("land")), At(Mark.Finish, Press(Control.Move)))],
             "Buffer Jump just before landing. Release Left and Right until you touch down to skip the stun. You can keep holding Down.",
             "End the pogo on landing and jump again immediately.",
-            marginMs: 60f, landingMarginMs: 40f, name: "Neutral Pogos",
+            timing: new(60, [Metric.Direction, Metric.Jump], landingMs: 40), name: "Neutral Pogos",
             aliases: "Pogo NILs Pogo lag canceling",
             resources: [
                 MovementGuide("neutral-pogos--pogo-nils--pogo-lag-canceling"),
@@ -25,7 +26,7 @@ internal static class MovementEntries {
             Variant("Together", Together(Mark.Finish, Press(Control.Jump), Press(Control.Dash)), At(Mark.Landing, Cue("land"), Cue("repeat")))],
             "Use a low air dash so landing refreshes the next dash.",
             "Jump and dash together, or dash on the first allowed update.",
-            marginMs: 60f, name: "Jump dashing",
+            timing: new(60, [Metric.Dash]), name: "Jump dashing",
             resources: [
                 MovementGuide("jump-dashing"),
                 MovementClip("Low air dash", "jump-dashing.gif"),
@@ -35,7 +36,7 @@ internal static class MovementEntries {
             [Line(Sprint, Jump, ReleaseSprint, Pogo, EndDash)],
             "Buffer each transition. Release Sprint only for the pogo.",
             "Start the pogo and next dash as soon as each becomes available.",
-            marginMs: 60f,
+            timing: new(60, [Metric.Pogo, Metric.Dash]),
             name: "Pogo Dashing", aliases: "Dive dashing Wave dashing",
             resources: [
                 MovementGuide("pogo-dashing--dive-dashing--wave-dashing"),
@@ -47,7 +48,7 @@ internal static class MovementEntries {
         new(Technique.TransitionDash, "transition-dash", "Transition dash", Category.Movement, "Dashes", "prompt_swiftstep",
             [Line(Sprint, At(Mark.Gate, Cue("room edge")), ReleaseSprint, EndDash)],
             "Release Sprint as you leave through the side of a room. Press it again as the next room opens.",
-            "Dash as soon as control returns.", marginMs: 60f, aliases: "Dash out of transitions",
+            "Dash as soon as control returns.", timing: new(60, [Metric.Dash]), aliases: "Dash out of transitions",
             resources: [Video(26, 38)]),
 
         new(Technique.CoyoteJump, "coyote-jump", "Coyote jump", Category.Movement, "Jumps", "Hornet_Double_Jump_Prompt",
@@ -80,7 +81,7 @@ internal static class MovementEntries {
                 At(Mark.ReleaseJump, Release(Control.Jump, "during peck")), At(Mark.Finish, Hold(Control.Jump))])],
             "Release Jump as Hornet dips, then press and hold it again. A good Stepjump rises about 0.6 units higher than a normal jump.",
             "Press Jump again on the next input frame.",
-            marginMs: 80f, name: "Stepjumps",
+            timing: new(80, [Metric.Repress]), name: "Stepjumps",
             resources: [
                 MovementGuide("stepjumps--lazyman-jumps"),
                 MovementClip("Jump repress", "stepjump-slow.gif", "Slow motion"),
@@ -91,7 +92,7 @@ internal static class MovementEntries {
             [Line(At(Mark.Move, Press(Control.Move, "toward wall")),
                 At(Mark.Buffer, Buffer(Control.Jump, "before contact")))],
             "Queue Jump while approaching the wall. Use Wall cling to time a jump from contact.",
-            "Jump as soon as the wall comes within reach.", marginMs: 60f),
+            "Jump as soon as the wall comes within reach.", timing: new(60, [Metric.WallJump])),
 
         new(Technique.Vault, "vault", "Mantle skip", Category.Movement, "Dashes", "prompt_swiftstep",
             [Line(At(Mark.Ready, Cue("approach low ledge")), EndDash)],
@@ -123,7 +124,7 @@ internal static class MovementEntries {
             [Line(Clawline, EndDash, At(Mark.Ready, Cue("pogo dashes"), Cue("repeat")))],
             "Cross flat ground faster by weaving Clawline into your pogo dashes. Only the first dash is timed.",
             "Dash as soon as Clawline releases control.",
-            marginMs: 60f,
+            timing: new(60, [Metric.Dash]),
             name: "Clawline Pogo Dashing",
             resources: [
                 MovementGuide("clawline-pogo-dashing"),
@@ -149,7 +150,7 @@ internal static class MovementEntries {
             [Line([.. SprintAttack, ReleaseSprint, At(Mark.Ready, Cue("brief pause")), EndDash])],
             "Release Sprint during the attack so you can dash again as it ends.",
             "Dash as soon as the attack ends.",
-            marginMs: 60f,
+            timing: new(60, [Metric.Dash]),
             name: "Dash Attack Dashing",
             resources: [
                 MovementGuide("dash-attack-dashing"),

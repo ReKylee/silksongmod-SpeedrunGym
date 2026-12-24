@@ -7,19 +7,21 @@ namespace SpeedrunGym.Game;
 internal sealed class VaultReader(PracticeSession session) {
     private readonly MantleSkip mantle = new(session);
     private readonly LedgeProbe ledges = new();
-    private bool dashing, lifting;
+    private bool lifting;
     private (bool Hit, Obstacle? Face)? pending;
     private LedgeProbe.Lift? lift;
+
+    internal bool Dashing { get; private set; }
 
     internal void Enter(HeroController hero, string state) {
         if (state == "Dashed") {
             Reset();
-            dashing = true;
+            Dashing = true;
             mantle.Begin();
             return;
         }
-        if (!dashing) return;
-        dashing = false;
+        if (!Dashing) return;
+        Dashing = false;
         pending = null;
         if (state == "Dash To Vault") {
             lifting = true;
@@ -29,7 +31,7 @@ internal sealed class VaultReader(PracticeSession session) {
     }
 
     internal void Bump(HeroController hero, bool hit) {
-        if (dashing) pending = (hit, ledges.Profile(hero, hit));
+        if (Dashing) pending = (hit, ledges.Profile(hero, hit));
     }
 
     // The bump action runs before the FSM has resolved clamber blockers and applied the lift.
@@ -42,8 +44,8 @@ internal sealed class VaultReader(PracticeSession session) {
         if (lifting) {
             float? margin = hero.sprintFSM.ActiveStateName == "Vault!" && lift is { } before
                 ? ledges.Clearance(hero, before) : null;
-            Reset();
             mantle.Lift(margin);
+            Reset();
         }
         else if (pending is { } check && hero.sprintFSM.ActiveStateName == "Dashed") {
             pending = null;
@@ -56,7 +58,8 @@ internal sealed class VaultReader(PracticeSession session) {
     private static bool Flag(FsmVariables vars, string key) => vars.FindFsmBool(key).Value;
 
     internal void Reset() {
-        dashing = lifting = false;
+        if (Dashing || lifting) mantle.Reset();
+        Dashing = lifting = false;
         pending = null;
         lift = null;
     }

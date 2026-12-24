@@ -51,29 +51,27 @@ internal sealed class JournalControls(JournalArt art) {
 
     internal Button ActionButton(RectTransform parent, string title, Action click, out Text label, bool plain = false) {
         var face = Box(parent, title);
-        var button = face.gameObject.AddComponent<Button>();
         label = art.Text(face, title, 18, Ivory, TextAnchor.MiddleCenter);
         label.rectTransform.Fill(8, 0, 8);
         label.resizeTextForBestFit = true;
         label.resizeTextMinSize = 14;
         label.resizeTextMaxSize = 18;
-        if (plain) {
-            face.Paint(null, Color.clear, true);
-            Style(button, label);
-        } else Style(button, face.Frame(art[Motif.Button], true));
-        button.onClick.AddListener(click.Invoke);
-        return button;
+        return MakeButton(face, label, click, plain);
     }
 
     internal Button Symbol(RectTransform parent, string title, Motif symbol, Action click, out Image icon,
         bool plain = false) {
         var face = Box(parent, title);
-        var button = face.gameObject.AddComponent<Button>();
         icon = Box(face, title).Paint(art[symbol], Ivory);
         icon.rectTransform.At(Center, 0, 0, 26, 26);
+        return MakeButton(face, icon, click, plain);
+    }
+
+    internal Button MakeButton(RectTransform face, Graphic content, Action click, bool plain) {
+        var button = face.gameObject.AddComponent<Button>();
         if (plain) {
             face.Paint(null, Color.clear, true);
-            Style(button, icon);
+            Style(button, content);
         } else Style(button, face.Frame(art[Motif.Button], true));
         button.onClick.AddListener(click.Invoke);
         return button;
@@ -107,8 +105,6 @@ internal sealed class JournalControls(JournalArt art) {
 
     internal TabButton Tab(RectTransform parent, string name, Action click, int size = 22) {
         var root = Box(parent, name);
-        var button = root.gameObject.AddComponent<Button>();
-        root.Paint(null, Color.clear, true);
         var caption = Heading(root, name, size);
         caption.rectTransform.Fill(25, 0, 25);
         caption.resizeTextForBestFit = true;
@@ -125,9 +121,7 @@ internal sealed class JournalControls(JournalArt art) {
             if (right) cursor.rectTransform.localScale = new Vector3(-1, 1, 1);
             pointers.Add(cursor);
         }
-        Style(button, caption);
-        button.onClick.AddListener(click.Invoke);
-        var result = new TabButton(button, marks);
+        var result = new TabButton(MakeButton(root, caption, click, plain: true), marks);
         result.Select(false);
         return result;
     }

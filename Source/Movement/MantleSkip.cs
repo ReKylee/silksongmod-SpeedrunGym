@@ -17,7 +17,12 @@ internal sealed class MantleSkip(PracticeSession session) {
 
     internal void Begin() {
         obstacle = null;
-        session.Confirm(Key, Mark.Ready);
+        session.Progress.Confirm(Key, Mark.Ready);
+    }
+
+    internal void Reset() {
+        obstacle = null;
+        session.Progress.Cancel(Key);
     }
 
     internal void Check(Obstacle? face, bool hit, bool blocked, bool conveyor, bool high) {
@@ -29,7 +34,7 @@ internal sealed class MantleSkip(PracticeSession session) {
     }
 
     internal void Lift(float? clearance) {
-        session.Confirm(Key, Mark.Finish);
+        session.Progress.Confirm(Key, Mark.Finish);
         if (clearance is not { } height) {
             session.Report(Key, Verdict.Observed, "Mantle skip confirmed");
             return;
@@ -40,7 +45,7 @@ internal sealed class MantleSkip(PracticeSession session) {
     }
 
     internal void End(bool mantled) {
-        session.Cancel(Key);
+        session.Progress.Cancel(Key);
         if (obstacle is not { } face || face.Kind == Barrier.Wall) return;
         bool blocked = face.Kind is Barrier.Blocked or Barrier.Conveyor or Barrier.Clamber or Barrier.Body;
         string cue = face.Kind switch {

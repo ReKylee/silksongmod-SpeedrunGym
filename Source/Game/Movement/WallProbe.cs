@@ -27,13 +27,16 @@ internal static class WallProbe {
         return WallBlock.Clear;
     }
 
-    // Only run the longer probe after a missed press. The near-wall check includes wall height.
     internal static float? Gap(HeroController hero) {
+        const float step = .05f;
+        const int steps = 60;
         float reach = hero.WALLJUMP_BROLLY_RAY_LENGTH;
-        if (!Helper.IsRayHittingNoTriggers(hero.transform.position, Facing(hero), reach + 3, Layers, out var hit)
+        if (!Helper.IsRayHittingNoTriggers(hero.transform.position, Facing(hero), reach + steps * step, Layers, out var hit)
             || NonSlider.TryGetNonSlider(hit.collider, out var surface) && surface.IsActive) return null;
-        for (int step = 1; step <= 60; step++) {
-            float extra = step * .05f;
+        // The center ray gives a lower bound. The game's full height check still decides eligibility.
+        int first = Mathf.Max(1, Mathf.FloorToInt((hit.distance - reach) / step));
+        for (int i = first; i <= steps; i++) {
+            float extra = i * step;
             if (hero.IsFacingNearWall(hero.cState.facingRight, reach + extra, Color.green)) return extra;
         }
         return null;

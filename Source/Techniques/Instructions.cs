@@ -76,6 +76,7 @@ internal sealed class Sequence {
     internal IReadOnlyList<Group> Groups { get; }
     internal Mark Checkpoints { get; }
     internal int Variant { get; }
+    internal bool UsesMovement { get; }
 
     internal Sequence(Definition entry, int variant, string label, Group[] groups) {
         Technique = entry.Key;
@@ -85,7 +86,11 @@ internal sealed class Sequence {
         PinnedTitle = label.Length == 0 ? entry.ShortName : $"{entry.ShortName} ({label})";
         Groups = Array.AsReadOnly(groups);
         Checkpoints = Mark.Finish;
-        foreach (var group in groups) Checkpoints |= group.Mark;
+        foreach (var group in groups) {
+            Checkpoints |= group.Mark;
+            foreach (var prompt in group.Prompts)
+                if (prompt.Key == Control.Move) UsesMovement = true;
+        }
     }
 }
 

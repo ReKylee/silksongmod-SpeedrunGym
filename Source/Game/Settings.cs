@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using BepInEx.Configuration;
 using UnityEngine;
 using SpeedrunGym.Movement;
@@ -21,8 +22,8 @@ internal sealed class TechniqueSettings {
     internal TechniqueSettings(ConfigFile file, Definition entry) {
         string section = "Technique - " + entry.ShortName;
         Enabled = file.Bind(section, "Enabled", entry.Key == Technique.PogoDash, entry.Description);
-        MarginMs = Margin("Input", entry.DefaultMarginMs);
-        LandingMarginMs = Margin("Landing", entry.DefaultLandingMarginMs);
+        MarginMs = Margin("Input", entry.Timing.InputMs);
+        LandingMarginMs = Margin("Landing", entry.Timing.LandingMs);
 
         ConfigEntry<float>? Margin(string name, float? ms) => ms is { } value
             ? file.Bind(section, name + " margin in ms", value,
@@ -68,6 +69,7 @@ internal sealed class Settings {
         PinEnabled.Value = pin;
     }
 
+    private readonly Dictionary<ConfigEntryBase, Technique> owners = new();
     private bool changingSelection;
     private readonly PracticeSession session;
 
@@ -78,20 +80,32 @@ internal sealed class Settings {
             foreach (var item in techniques) item.Enabled.Value = enabled;
         } finally {
             changingSelection = false;
-            Apply();
+            SelectDefaultPin();
         }
     }
 
-    // Snapshot preferences only on edits. Gameplay never reads ConfigEntry values for grading.
-    internal void Apply() {
-        if (changingSelection) return;
-        foreach (var entry in Catalog.All) {
-            var preference = this[entry.Key];
-            session.Select(entry.Key, Enabled.Value && preference.Enabled.Value, preference.MarginMs?.Value);
+    private void SelectDefaultPin() {
+        if (PinEnabled.Value && PinId.Value.Length == 0) session.Progress.Select(Next(null));
+    }
+
+    private void Apply(Technique key) {
+        var item = this[key];
+        session.Options.Select(key, item.Enabled.Value, item.MarginMs?.Value, item.LandingMarginMs?.Value);
+    }
+
+    // A change to timing or appearance never needs to reconfigure the input sampler.
+    internal bool Update(ConfigEntryBase entry) {
+        if (owners.TryGetValue(entry, out var key)) {
+            Apply(key);
+            if (entry != this[key].Enabled) return false;
+            if (!changingSelection) SelectDefaultPin();
+            return true;
         }
-        session.LandingMargin = this[Technique.NeutralPogo].LandingMarginMs!.Value;
-        session.Display = new(ShowTiming.Value, ShowFrames.Value, ShowGood.Value, ShowObserved.Value);
-        session.Pin(Current, Enabled.Value);
+        if (entry == Enabled) session.Options.Enabled = Enabled.Value;
+        else if (entry == PinEnabled || entry == PinId) session.Progress.Select(Current);
+        else return entry == AlwaysShowLines || entry == ShowCloak || entry == GroundGuide ||
+            entry == SprintGuide || entry == PogoGuide || entry == WallHeight || entry == StepHeight;
+        return true;
     }
 
     private readonly TechniqueSettings[] techniques = new TechniqueSettings[Catalog.All.Count];
@@ -143,7 +157,14 @@ internal sealed class Settings {
 
     internal Settings(ConfigFile file, PracticeSession session) {
         this.session = session;
-        foreach (var entry in Catalog.All) techniques[(int)entry.Key] = new TechniqueSettings(file, entry);
+        foreach (var entry in Catalog.All) {
+            var item = new TechniqueSettings(file, entry);
+            techniques[(int)entry.Key] = item;
+            owners.Add(item.Enabled, entry.Key);
+            if (item.MarginMs != null) owners.Add(item.MarginMs, entry.Key);
+            if (item.LandingMarginMs != null) owners.Add(item.LandingMarginMs, entry.Key);
+            Apply(entry.Key);
+        }
 
         Enabled = file.Bind("Tracking", "Enabled", true);
 
@@ -190,5 +211,8 @@ internal sealed class Settings {
 
         TintEnabled = file.Bind("Practice - Visibility", "Tint unhittable enemies", false);
         TintColor = file.Bind("Practice - Visibility", "Unhittable tint color", new Color(.3f, .3f, 1f, .5f));
+
+        session.Options.Enabled = Enabled.Value;
+        session.Progress.Select(Current);
     }
 }

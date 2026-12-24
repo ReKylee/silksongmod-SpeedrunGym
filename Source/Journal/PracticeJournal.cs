@@ -196,7 +196,6 @@ internal sealed class PracticeJournal : IDisposable {
             overlay.SetVisible(true);
             Resize();
             RefreshTracking();
-            preferences.Refresh();
             Select(current ?? tabs[0]);
             icons.Request(browser.RefreshArt);
         } catch {

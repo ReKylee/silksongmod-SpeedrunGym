@@ -6,6 +6,11 @@ using SpeedrunGym.Inputs;
 namespace SpeedrunGym.Game;
 
 internal static class GameBindings {
+    private static readonly Control[] controls = (Control[])Enum.GetValues(typeof(Control));
+    private static readonly Control[] buttons = Array.FindAll(controls, key => key != Control.Move);
+    internal static ReadOnlySpan<Control> Buttons => buttons;
+    internal static int ControlCount => controls.Length;
+
     internal static PlayerAction Resolve(HeroActions actions, Control key) => key switch {
         Control.Jump => actions.Jump,
         Control.Dash => actions.Dash,
@@ -22,12 +27,12 @@ internal static class GameBindings {
 
     internal static float Horizontal(HeroController hero) => hero.inputHandler.inputActions.MoveVector.Vector.x;
 
-    internal static bool Held(HeroController hero, Control key) =>
-        key == Control.Move ? Horizontal(hero) != 0 : Resolve(hero.inputHandler.inputActions, key).IsPressed;
+    internal static bool LogicalHeld(HeroController hero, Control key) =>
+        Resolve(hero.inputHandler.inputActions, key).IsPressed;
 
-    internal static bool Vertical(HeroController hero) => Held(hero, Control.Up) || Held(hero, Control.Down);
+    internal static bool Vertical(HeroController hero) => LogicalHeld(hero, Control.Up) || LogicalHeld(hero, Control.Down);
 
-    internal static bool Pressed(HeroController hero, Control key) => Resolve(hero.inputHandler.inputActions, key).WasPressed;
+    internal static bool LogicalPressed(HeroController hero, Control key) => Resolve(hero.inputHandler.inputActions, key).WasPressed;
 
     internal static bool AcceptsInput(HeroController hero) =>
         hero.isGameplayScene && hero.acceptingInput && !hero.controlReqlinquished && !hero.IsInputBlocked()
@@ -40,7 +45,7 @@ internal static class GameBindings {
             Control.Attack => hero.attackQueuing && hero.attackQueueSteps <= hero.ATTACK_QUEUE_STEPS,
             Control.Dash => hero.dashQueuing && hero.dashQueueSteps <= hero.DASH_QUEUE_STEPS,
             Control.QuickCast => hero.toolThrowQueueing && hero.toolThrowQueueSteps <= hero.TOOLTHROW_QUEUE_STEPS,
-            _ => false
+            _ => throw new ArgumentOutOfRangeException(nameof(key))
         };
         return live && Resolve(hero.inputHandler.inputActions, key) is { IsPressed: true, WasPressed: false };
     }
@@ -62,41 +67,52 @@ internal static class GameBindings {
 }
 
 internal sealed class PlayerInputs {
-    private readonly ButtonTracker[] buttons = new ButtonTracker[(int)Control.Move];
-    private readonly Control[] keys = new Control[(int)Control.Move];
+    private readonly ButtonTracker[] buttons = new ButtonTracker[GameBindings.ControlCount];
+    private readonly Control[] keys = new Control[GameBindings.Buttons.Length];
     private int count;
+    private bool readMovement;
 
     internal float Horizontal { get; private set; }
-    internal ButtonState this[Control key] => buttons[(int)key].Current;
-    internal bool Held(Control key) => this[key].Held;
-    internal bool Pressed(Control key) => this[key].Pressed;
-    internal bool Released(Control key) => this[key].Released;
+    internal ButtonState this[Control key] => Button(key).Current;
+
+    private ref ButtonTracker Button(Control key) {
+        if (key == Control.Move) throw new ArgumentOutOfRangeException(nameof(key), "Read movement through Horizontal.");
+        return ref buttons[(int)key];
+    }
 
     internal void Configure(Watch watch) {
         count = 0;
-        for (int i = 0; i < keys.Length; ++i) {
-            if (((int)watch & (1 << i)) != 0) keys[count++] = (Control)i;
-            else buttons[i] = default;
+        readMovement = (watch & Watch.Move) != 0;
+        if (!readMovement) Horizontal = 0;
+        foreach (var key in GameBindings.Buttons) {
+            if (((int)watch & (1 << (int)key)) != 0) keys[count++] = key;
+            else buttons[(int)key] = default;
         }
     }
 
     internal void Sample(HeroController hero) {
-        Horizontal = GameBindings.Horizontal(hero);
+        if (readMovement) Horizontal = GameBindings.Horizontal(hero);
+        if (count == 0) return;
+        var actions = hero.inputHandler.inputActions;
         for (int i = 0; i < count; ++i) {
             var key = keys[i];
-            var action = GameBindings.Resolve(hero.inputHandler.inputActions, key);
+            var action = GameBindings.Resolve(actions, key);
             var raw = GameBindings.Physical(action);
             buttons[(int)key].Sample(raw ?? action.IsPressed, raw.HasValue);
         }
     }
 
     internal ActionSample Check(HeroController hero, Control key, bool allowed) {
-        bool ready = allowed && (key == Control.Attack ? hero.CanAttack() : hero.CanDash());
+        bool ready = key switch {
+            Control.Attack => allowed && hero.CanAttack(),
+            Control.Dash => allowed && hero.CanDash(),
+            _ => throw new ArgumentOutOfRangeException(nameof(key))
+        };
         return new(ready, GameBindings.Queued(hero, key),
-            Pressed(key) || GameBindings.Pressed(hero, key));
+            this[key].Pressed || GameBindings.LogicalPressed(hero, key));
     }
 
-    internal bool Cleared(Control key) => buttons[(int)key].Cleared();
+    internal bool Cleared(Control key) => Button(key).Cleared();
 
     internal void Reset() {
         Array.Clear(buttons, 0, buttons.Length);

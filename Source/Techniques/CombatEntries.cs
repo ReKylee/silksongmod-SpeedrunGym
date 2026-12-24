@@ -1,4 +1,5 @@
 using SpeedrunGym.Inputs;
+using SpeedrunGym.Practice;
 using static SpeedrunGym.Techniques.Instructions;
 using static SpeedrunGym.Techniques.Resource;
 
@@ -13,7 +14,7 @@ internal static class CombatEntries {
                 At(Mark.AirDash, Press(Control.Dash)), EndSlash, At(Mark.Ready, Cue("repeat")))],
             "Air dash to cancel the first swing. A short jump lets you land sooner and dash again.",
             "Swing on the first frame the dash allows.",
-            marginMs: 60f, name: "Nail dash resets",
+            timing: new(60, [Metric.SecondSlash]), name: "Nail dash resets",
             aliases: "Slash dash slash Nail dash canceling",
             resources: [
                 CombatGuide("nail-dash-resets"),
@@ -26,7 +27,7 @@ internal static class CombatEntries {
         new(Technique.DashSlashReset, "dash-slash-reset", "Dash slash into slash", Category.Combat, "Needle", "prompt_nail_art",
             [Line([.. SprintAttack, .. DashCancel, EndSlash])],
             "Cancel a sprint attack with a ground dash, then swing sideways. Swing early to stay in place or wait a beat to lunge forward.",
-            "Time the second swing for the distance you need.", marginMs: 60f, aliases: "Dash attack reset",
+            "Time the second swing for the distance you need.", timing: new(60, [Metric.SecondSlash]), aliases: "Dash attack reset",
             resources: [Video(27, 32)]),
 
         new(Technique.TripleHit, "triple-hit", "Triple hit", Category.Combat, "Needle", "prompt_nail_art",
@@ -34,7 +35,7 @@ internal static class CombatEntries {
                 Together(Mark.MiddlePair, ShortJump, Press(Control.Attack)),
                 At(Mark.AirDash, Press(Control.Dash)), EndSlash])],
             "Cancel a sprint attack with a dash. Tap Jump just before the second slash, then air dash low and slash sideways.",
-            "Swing as soon as each dash allows.", marginMs: 60f, aliases: "Triple hits",
+            "Swing as soon as each dash allows.", timing: new(60, [Metric.MiddleSlash, Metric.FinalSlash]), aliases: "Triple hits",
             resources: [Video(28, 37)]),
 
         new(Technique.PogoDashSlash, "pogo-dash-slash", "Pogo dash slash", Category.Combat, "Needle", "prompt_nail_art",
@@ -42,7 +43,7 @@ internal static class CombatEntries {
             Variant("Forward", [.. PogoThrough, Dash, EndSlash])],
             "Turn back after passing through the target, or slash forward to chase it.",
             "Slash horizontally as soon as the dash allows.",
-            marginMs: 60f,
+            timing: new(60, [Metric.Slash]),
             resources: [
                 CombatGuide("pogo-dash-slash"),
                 CombatClip("Turnaround slash", "pogo-dash-slash.gif"),
@@ -53,7 +54,7 @@ internal static class CombatEntries {
             [Line(Clawline, DownDash, EndSlash)],
             "Follow Clawline with a downward dash and needle attack.",
             "Attack as soon as the down dash releases control.",
-            marginMs: 60f, name: "Clawline Combos",
+            timing: new(60, [Metric.Slash]), name: "Clawline Combos",
             resources: [
                 CombatGuide("clawline-combos"),
                 CombatClip("Lace 2", "clawline-combo.gif"),
@@ -106,7 +107,7 @@ internal static class CombatEntries {
             Variant("Rising", [.. SprintAttack, At(Mark.Direction, Hold(Control.Move)), Cast])],
             "Let go of Left and Right before casting to stay low. Keep Up and Down clear for Silkspear.",
             "Cast on the first available frame after the dash attack.",
-            marginMs: 60f, name: "Dash attack Spear",
+            timing: new(60, [Metric.CastDelay]), name: "Dash attack Spear",
             aliases: "Dash slash into spear",
             resources: [
                 CombatGuide("dash-attack-spear"),
@@ -119,7 +120,7 @@ internal static class CombatEntries {
             Variant("Rising", Pogo, Together(Mark.Direction, Release(Control.Down), Hold(Control.Move)), Cast)],
             "Release directions before casting to stay low. You can still spear if the pogo misses or gets blocked.",
             "Cast on the first available frame after the pogo.",
-            marginMs: 60f, name: "Pogo Spears",
+            timing: new(60, [Metric.CastDelay]), name: "Pogo Spears",
             aliases: "Neutral pogo spear",
             resources: [
                 CombatGuide("pogo-spears"),

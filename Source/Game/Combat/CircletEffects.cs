@@ -15,8 +15,10 @@ internal sealed class CircletEffects(PracticeSession session) {
         fsm.Name == "brolly_spike_cooldown_check" && fsm.GameObject != null
         && fsm.GameObject.name.StartsWith("Tool_brolly_spike", StringComparison.Ordinal);
 
+    internal static bool NeedsState(Fsm fsm, string state) =>
+        state is "Pause" or "Deactivate" && IsStrike(fsm);
+
     internal void Enter(HeroController hero, Fsm fsm, string state, Tick now) {
-        if (state is not ("Pause" or "Deactivate") || !IsStrike(fsm)) return;
         var effect = fsm.GameObject;
         if (state == "Pause") {
             Observe(now, hero.cState.facingRight);
@@ -34,9 +36,10 @@ internal sealed class CircletEffects(PracticeSession session) {
         }
     }
 
+    internal bool Checking(Fsm fsm) => pending != null && pending == fsm.GameObject && IsStrike(fsm);
+
     internal void Checked(Fsm fsm, Tick now) {
-        if (pending == null || pending != fsm.GameObject || !IsStrike(fsm)
-            || fsm.ActiveStateName != "Check" || !pending.activeInHierarchy) return;
+        if (fsm.ActiveStateName != "Check" || !Alive(pending)) return;
         if (!ReferenceEquals(active, null)) End(now);
         active = pending;
         pending = null;
@@ -70,8 +73,9 @@ internal sealed class CircletEffects(PracticeSession session) {
     }
 
     internal void OnJump() => strikes.OnJump();
-    internal void OnLanding() => strikes.Airborne = false;
-    internal void JumpReleased(Tick now) => strikes.JumpReleased(now, Alive(active) || Alive(pending));
+    internal void OnLanding() => strikes.OnLanding();
+    internal void Expire(Tick now) => strikes.Expire(now);
+    internal void JumpReleased(Tick now) => strikes.JumpReleased(now, Alive(active), Alive(pending));
 
     internal void OnSwing() {
         if (Alive(active)) strikes.OnSwing(false);

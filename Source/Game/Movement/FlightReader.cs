@@ -26,13 +26,13 @@ internal sealed class FlightReader(PracticeSession session, Settings settings, S
     private float? groundPeak, sprintPeak, wallPeak, pogoHeight;
 
     internal bool StepEnabled => settings.StepHeight.Value != StepJumpMode.Off ||
-        session.Watches(Technique.StepJump) || session.Watches(Technique.LazymanJump);
-    private bool SprintEnabled => settings.SprintGuide.Value || session.Watches(Technique.SprintJump);
+        session.Options.Watches(Technique.StepJump) || session.Options.Watches(Technique.LazymanJump);
+    private bool SprintEnabled => settings.SprintGuide.Value || session.Options.Watches(Technique.SprintJump);
     private bool GroundEnabled => settings.GroundGuide.Value || settings.PogoGuide.Value;
     private bool AllWalls => settings.WallHeight.Value is WallHeightMode.EveryWallJump or WallHeightMode.LinesOnly;
     internal bool Enabled => GroundEnabled || SprintEnabled || StepEnabled || AllWalls || settings.AlwaysShowLines.Value;
     internal bool NeedsJump => StepEnabled || SprintEnabled ||
-        settings.ShowCloak.Value && (GroundEnabled || AllWalls || settings.WallHeight.Value == WallHeightMode.WithTiming && wall.Measuring);
+        settings.ShowCloak.Value && (GroundEnabled || settings.WallHeight.Value == WallHeightMode.EveryWallJump);
     internal RulerSnapshot Ruler => ruler.Read(settings.Enabled.Value && settings.AlwaysShowLines.Value, settings.ShowPrevious.Value);
 
     internal void ObserveInput(HeroController hero, ButtonState jump) {
@@ -69,7 +69,7 @@ internal sealed class FlightReader(PracticeSession session, Settings settings, S
         }
         Interrupt(hero);
         if (sprinting && fromLedge) {
-            sprint.Cancel();
+            sprint.Reset();
             ruler.Hide();
             return;
         }
@@ -110,13 +110,14 @@ internal sealed class FlightReader(PracticeSession session, Settings settings, S
             || config.DownSlashType != HeroControllerConfig.DownSlashTypes.DownSpike
             || terrain.FlatFloor(hero) is not { } surface) return false;
         var current = PhysicsContext.Thrust(hero);
-        if (current.Target(session.LandingMargin) is not { } target) return false;
+        if (session.Options.TimingFor(Technique.NeutralPogo).LandingMs is not { } margin
+            || current.Target(margin) is not { } target) return false;
         if (!SameThrust(hero)) pogoHeight = null;
         crest = config;
         thrust = current;
         floor = surface;
         dive = Dive.Ready;
-        ruler.Begin(surface.Y, hero.cState.facingRight, settings.Side.Value, target, pogoHeight, isPogo: true);
+        ruler.Begin(surface.Y, hero.cState.facingRight, settings.Side.Value, target, pogoHeight, RulerMode.Pogo);
         return true;
     }
 
@@ -142,11 +143,11 @@ internal sealed class FlightReader(PracticeSession session, Settings settings, S
 
     internal void WallLaunch(HeroController hero, Tick now, bool timed) {
         var mode = settings.WallHeight.Value;
-        bool show = AllWalls || mode == WallHeightMode.WithTiming && timed;
-        if (show || ruler.Active)
+        bool meter = mode == WallHeightMode.EveryWallJump || mode == WallHeightMode.WithTiming && timed;
+        if (meter || mode == WallHeightMode.LinesOnly || ruler.Active)
             ruler.Begin(Feet(hero), hero.cState.facingRight, settings.Side.Value,
-                show ? HeightReference.Wall : null, show ? wallPeak : null, meter: show && mode != WallHeightMode.LinesOnly);
-        if (show || wall.Measuring) Begin(hero, now, Flight.Wall, false);
+                meter ? HeightReference.Wall : null, meter ? wallPeak : null, meter ? RulerMode.Wall : RulerMode.LinesOnly);
+        if (meter || wall.Measuring) Begin(hero, now, Flight.Wall, false);
     }
 
     internal void Grounded(HeroController hero) {
@@ -205,7 +206,7 @@ internal sealed class FlightReader(PracticeSession session, Settings settings, S
         else if (settings.GroundGuide.Value) groundPeak = rise.Height;
         if (dive == Dive.None) {
             if (ruler.Active) ruler.Peak = rise.Height;
-            Stop();
+            DiscardFlight();
         }
     }
 
@@ -230,13 +231,14 @@ internal sealed class FlightReader(PracticeSession session, Settings settings, S
 
     private void Stop(float? height = null) {
         if (flight == Flight.Wall) {
-            if (height is > 0 && settings.WallHeight.Value != WallHeightMode.Off) wallPeak = ruler.Peak = height;
+            if (height is > 0 && ruler.WallMeter) wallPeak = ruler.Peak = height;
             wall.Peak(height);
         }
-        if (flight == Flight.Sprint) {
-            sprint.Cancel();
-            session.Cancel(Technique.SprintJump);
-        }
+        if (flight == Flight.Sprint) sprint.Reset();
+        DiscardFlight();
+    }
+
+    private void DiscardFlight() {
         flight = Flight.None;
         dive = Dive.None;
         floor = null;
@@ -249,7 +251,7 @@ internal sealed class FlightReader(PracticeSession session, Settings settings, S
     }
 
     internal void Reset() {
-        Stop();
+        DiscardFlight();
         ruler.Hide();
     }
 }

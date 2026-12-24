@@ -44,7 +44,7 @@ internal sealed class SpearProbe(Silkspear spear) {
 
     internal void Capture(HeroController hero, Tick now) {
         bool clear = !GameBindings.Vertical(hero);
-        var input = new ActionSample(!spear.Waiting || Ready(hero, now), GameBindings.Queued(hero, Control.QuickCast));
+        var input = new ActionSample(spear.Waiting == Watch.None || Ready(hero, now), GameBindings.Queued(hero, Control.QuickCast));
         spear.Capture(now, input, GameBindings.Horizontal(hero) == 0, clear);
     }
 

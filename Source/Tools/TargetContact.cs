@@ -29,11 +29,13 @@ internal static class TargetContact {
 
 [HarmonyPatch]
 internal static class TargetContactToggle {
+    private static readonly MethodInfo? toggle = AccessTools.Method(typeof(DamageHero), "ToggleDamaged");
+
     [HarmonyPrepare]
-    private static bool Available() => Runtime.Plugin?.Capabilities.DamageToggle != null;
+    private static bool Available() => toggle != null;
 
     [HarmonyTargetMethod]
-    private static MethodBase Target() => Runtime.Plugin!.Capabilities.DamageToggle!;
+    private static MethodBase Target() => toggle!;
 
     [HarmonyPrefix]
     private static bool Allow(DamageHero damageHero, bool enabled) =>

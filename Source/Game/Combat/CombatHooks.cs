@@ -67,7 +67,8 @@ internal static class CombatHooks {
     [HarmonyPostfix, HarmonyPatch(typeof(Fsm), nameof(Fsm.EnterState), typeof(FsmState))]
     private static void Checked(Fsm __instance, FsmState state) {
         try {
-            if (Runtime.Combat is { Circlet: true } combat && state.Name == "Check" && Runtime.Observing(HeroController.UnsafeInstance))
+            if (state.Name == "Check" && Runtime.Combat is { Circlet: true } combat
+                && combat.Effects.Checking(__instance) && Runtime.Observing(HeroController.UnsafeInstance))
                 combat.Effects.Checked(__instance, Runtime.Now);
         } catch (Exception error) { Log.Error(error); }
     }

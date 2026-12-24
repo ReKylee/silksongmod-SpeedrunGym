@@ -40,18 +40,24 @@ internal readonly struct Measurements {
 
     private static Measure? Valid(Measure? m) => m.HasValue && double.IsFinite(m.Value.Value) ? m : null;
 
+    internal Measure? Find(Metric metric) {
+        for (int i = 0; i < Capacity; i++)
+            if (this[i] is { } sample && sample.Metric == metric) return sample;
+        return null;
+    }
+
     internal Measure? this[int index] => index switch {
         0 => a, 1 => b, 2 => c, 3 => d, _ => throw new ArgumentOutOfRangeException(nameof(index))
     };
 }
 
 internal readonly struct Result(Technique technique, Verdict verdict, string message,
-    Measurements measurements, string? detail, string? compact) {
+    Measurements measurements, string? compact, bool timed = false) {
     internal Technique Technique { get; } = technique;
+    internal bool Timed { get; } = timed;
     internal Verdict Verdict { get; } = verdict;
     internal string Message { get; } = message;
     internal Measurements Measurements { get; } = measurements;
-    internal string? Detail { get; } = detail;
     internal string? Compact { get; } = compact;
 }
 

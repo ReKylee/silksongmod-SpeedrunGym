@@ -9,7 +9,12 @@ internal sealed class LedgeJump(PracticeSession session) {
     private const Technique Key = Technique.CoyoteJump;
     private ContactSpan ground;
     private Tick? departure, lastGrace, press;
-    private bool groundedBuffer;
+    private bool preparing, groundedBuffer;
+
+    internal void GroundDash() {
+        preparing = true;
+        session.Progress.Confirm(Key, Mark.Dash);
+    }
 
     internal void ObserveFloor(Tick now, bool grounded, bool jumping, bool jumpRequested = false) {
         if (grounded) {
@@ -32,10 +37,11 @@ internal sealed class LedgeJump(PracticeSession session) {
         if (ground.Since.HasValue) {
             if (dashing && jump == Edge.Pressed) {
                 press = now;
-                session.Confirm(Key, Mark.Buffer);
+                session.Progress.Confirm(Key, Mark.Buffer);
             }
-            else if (!dashing || jump == Edge.Released) {
-                if (press.HasValue) session.Cancel(Key);
+            else if ((preparing || press.HasValue) && (!dashing || jump == Edge.Released)) {
+                session.Progress.Cancel(Key);
+                preparing = false;
                 press = null;
             }
             return;
@@ -47,7 +53,7 @@ internal sealed class LedgeJump(PracticeSession session) {
 
     internal void Launch(Tick now) {
         if (departure is { } left && now.Within(left, 400)) {
-            if (groundedBuffer) session.Confirm(Key, Mark.Finish);
+            if (groundedBuffer) session.Progress.Confirm(Key, Mark.Finish);
             session.Report(Key, Verdict.Good, "Coyote jump confirmed", new(Measure.Time(Metric.CoyoteWindow, now - left)));
         }
         Reset();
@@ -67,9 +73,9 @@ internal sealed class LedgeJump(PracticeSession session) {
     }
 
     internal void Reset() {
-        if (press.HasValue) session.Cancel(Key);
+        if (preparing || press.HasValue) session.Progress.Cancel(Key);
         ground = default;
         departure = lastGrace = press = null;
-        groundedBuffer = false;
+        preparing = groundedBuffer = false;
     }
 }

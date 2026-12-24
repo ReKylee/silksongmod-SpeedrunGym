@@ -1,6 +1,4 @@
 using System;
-using SpeedrunGym.Attempts;
-using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Practice;
 
@@ -49,16 +47,21 @@ internal sealed class PerformanceSummary {
     internal int Count { get; private set; }
     internal double TimeScale { get; private set; }
 
-    internal void Update(AttemptHistory history, int limit, PracticeSession session, Technique technique, bool showCharts) {
+    internal void Update(AttemptHistory history, int limit, TimingRule timing, bool showCharts) {
         Count = Math.Min(history.Count, limit);
         int offset = history.Count - Count;
         Array.Clear(totals, 0, totals.Length);
         Timing.Clear(null);
-        foreach (var metric in AllMetrics) this[metric].Clear(session.MarginFor(technique, metric));
+        if (showCharts) {
+            foreach (var metric in AllMetrics) this[metric].Clear(timing.MarginFor(metric));
+        }
         for (int i = showCharts ? 0 : offset; i < history.Count; i++) {
             ref readonly var result = ref history[i];
             totals[(int)result.Verdict]++;
-            if (i >= offset) Add(i - offset, result.Measurements, showCharts);
+            if (i < offset) continue;
+            if (showCharts) Add(i - offset, result, timing);
+            else if (result.Timed && timing.Evaluate(result.Measurements) is { } score)
+                Timing.Include(i - offset, score.Error, score.Outside == null);
         }
         if (!showCharts) {
             Timing.Compute(scratch);
@@ -75,19 +78,10 @@ internal sealed class PerformanceSummary {
         TimeScale = Math.Ceiling(range / 25) * 25;
     }
 
-    private void Add(int index, in Measurements values, bool detailed) {
-        double largest = -1;
-        bool allWithin = true;
+    private void Add(int index, in Result result, in TimingRule timing) {
         for (int i = 0; i < Measurements.Capacity; ++i) {
-            if (values[i] is not { } sample) continue;
-            var stats = this[sample.Metric];
-            bool pass = stats.MarginMs is { } margin && Interval.WithinMargin(sample.Value, margin);
-            if (detailed) stats.Include(index, sample.Value, pass);
-            else if (stats.MarginMs.HasValue) {
-                largest = Math.Max(largest, Math.Abs(sample.Value));
-                allWithin &= pass;
-            }
+            if (result.Measurements[i] is not { } sample) continue;
+            this[sample.Metric].Include(index, sample.Value, result.Timed && timing.Within(sample));
         }
-        if (!detailed && largest >= 0) Timing.Include(index, largest, allWithin);
     }
 }

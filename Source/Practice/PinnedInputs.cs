@@ -3,13 +3,14 @@ using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Practice;
 
-// Each bit represents a confirmed action group. Later inputs cannot fill gaps in a sequence.
+// Detectors own unfinished sequences. Only completed inputs have a display timeout.
 internal sealed class PinnedInputs {
-    private Tick last;
+    private Tick now, last;
     private bool Finished => (Matched & Mark.Finish) != 0;
 
     internal Sequence? Selected { get; private set; }
     internal Mark Matched { get; private set; }
+    internal float Horizontal { get; private set; }
 
     internal void Select(Sequence? next) {
         if (next == Selected) return;
@@ -17,7 +18,13 @@ internal sealed class PinnedInputs {
         Clear();
     }
 
-    internal void Confirm(Tick now, Technique technique, Mark mark, int variant) {
+    internal void BeginFrame(Tick time, float horizontal) {
+        now = time;
+        Horizontal = horizontal;
+        if (Finished && !time.Within(last, 500)) Clear();
+    }
+
+    internal void Confirm(Technique technique, Mark mark, int variant = -1) {
         if (Selected is not { } sequence || sequence.Technique != technique) return;
         // A finishing slash can open the next reset in the very same callback.
         if (Finished && last.Frame == now.Frame) return;
@@ -33,12 +40,6 @@ internal sealed class PinnedInputs {
 
     internal void Cancel(Technique technique) {
         if (!Finished && Selected?.Technique == technique) Clear();
-    }
-
-    internal void Expire(Tick now, bool sprinting) {
-        if (Matched == Mark.None || now.Within(last, Finished ? 500 : 800)) return;
-        if (Matched == Mark.Sprint && sprinting) return;
-        Clear();
     }
 
     internal void Clear() => Matched = Mark.None;

@@ -9,8 +9,8 @@ internal sealed class CrawEncounter(Settings settings) {
     private FlapChoices? choices;
     private int flaps;
 
-    internal void OnState(Fsm fsm, FsmState state) {
-        if (state.Name != "Flap Move" || fsm.Name != "Behaviour" || settings.Craw.Value == CrawMode.Normal) return;
+    internal void OnFlap(Fsm fsm, FsmState state) {
+        if (fsm.Name != "Behaviour" || settings.Craw.Value == CrawMode.Normal) return;
         var crow = fsm.GameObject;
         if (!crow || crow.scene.name != "Greymoor_15" || crow.name != "Crow (3)") return;
 

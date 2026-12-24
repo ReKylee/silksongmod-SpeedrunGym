@@ -5,6 +5,7 @@ using SpeedrunGym.Techniques;
 namespace SpeedrunGym.Combat;
 
 internal sealed class Circlet(PracticeSession session) {
+    private const int ReopenMs = 1200;
     private const Technique Pogo = Technique.SawtoothPogo;
     private const Technique Turn = Technique.SawtoothTurnaround;
     private const Technique Repeat = Technique.SawtoothRetrigger;
@@ -26,20 +27,40 @@ internal sealed class Circlet(PracticeSession session) {
     private Slash checking = new();
     private Tick? lastDownAttack, lastEnd, blockedAt;
     private bool released;
-    internal bool Airborne { get; set; }
+    private bool airborne;
 
     internal void OnJump() {
-        Airborne = true;
-        session.Confirm(DoubleJump, Mark.Jump);
-        session.Confirm(Pogo, Mark.Jump);
-        session.Confirm(Turn, Mark.Jump);
+        airborne = true;
+        session.Progress.Confirm(DoubleJump, Mark.Jump);
+        session.Progress.Confirm(Pogo, Mark.Jump);
+        session.Progress.Confirm(Turn, Mark.Jump);
     }
 
-    internal void JumpReleased(Tick now, bool duringStrike) {
-        if (Airborne) session.Confirm(DoubleJump, Mark.ReleaseJump);
-        if (!duringStrike && !now.Within(lastEnd, 1200)) return;
+    internal void OnLanding() {
+        airborne = false;
+        session.Progress.Cancel(DoubleJump);
+        session.Progress.Cancel(Pogo);
+        session.Progress.Cancel(Turn);
+        CancelRepeat();
+    }
+
+    internal void Expire(Tick now) {
+        if (lastEnd.HasValue && !now.Within(lastEnd, ReopenMs)) CancelRepeat();
+    }
+
+    private void CancelRepeat() {
+        released = false;
+        lastEnd = null;
+        session.Progress.Cancel(Repeat);
+    }
+
+    internal void JumpReleased(Tick now, bool active, bool pending) {
+        if (airborne) session.Progress.Confirm(DoubleJump, Mark.ReleaseJump);
+        bool floating = active && current.Trigger == Float || pending && checking.Trigger == Float;
+        if (!floating && !now.Within(lastEnd, ReopenMs)) return;
         released = true;
-        session.Confirm(Repeat, Mark.ReleaseJump);
+        session.Progress.Confirm(Repeat, Mark.ReleaseJump);
+        if (lastEnd.HasValue) session.Progress.Confirm(Repeat, Mark.Ready);
     }
 
     internal void Begin(Tick now, bool doubleJump, bool facingRight) {
@@ -49,31 +70,37 @@ internal sealed class Circlet(PracticeSession session) {
         checking.FacingRight = facingRight;
         checking.Turned = checking.Swung = false;
         checking.PogoStart = null;
-        checking.Reopen = now.Within(lastEnd, 1200) ? now - lastEnd : null;
+        checking.Reopen = !doubleJump && now.Within(lastEnd, ReopenMs) ? now - lastEnd : null;
+        lastEnd = null;
+        released = false;
 
-        session.Confirm(checking.Trigger, doubleJump ? Mark.DoubleJump : Mark.Effect);
+        session.Progress.Confirm(checking.Trigger, doubleJump ? Mark.DoubleJump : Mark.Effect);
         if (!doubleJump) {
-            session.Confirm(Turn, Mark.Effect);
-            session.Confirm(Pogo, Mark.Effect);
+            session.Progress.Confirm(Turn, Mark.Effect);
+            session.Progress.Confirm(Pogo, Mark.Effect);
         }
-        if (!checking.Reopen.HasValue) {
-            released = false;
-            session.Confirm(Repeat, Mark.Effect);
-        }
+        if (doubleJump) session.Progress.Cancel(Repeat);
+        else if (!checking.Reopen.HasValue) session.Progress.Confirm(Repeat, Mark.Effect);
         if (lastDownAttack?.Frame == now.Frame) DownAttack(checking, now);
     }
 
     internal void Activate() => (current, checking) = (checking, current);
 
     internal void Rejected(bool blocked) {
-        if (blocked) blockedAt = checking.Start;
+        if (blocked && checking.Trigger == Float) blockedAt = checking.Start;
         // The cooldown check happens after the first possible damage callback.
         if (checking.Hits.CircletDamage > 0 || checking.Hits.PogoDamage) Complete(checking);
+        else {
+            session.Progress.Cancel(checking.Trigger);
+            session.Progress.Cancel(Pogo);
+            session.Progress.Cancel(Turn);
+            session.Progress.Cancel(Repeat);
+        }
     }
 
     internal void BlockerEnded(Tick now, bool measured) {
         if (blockedAt is not { } attempted) return;
-        session.Cancel(Repeat);
+        session.Progress.Cancel(Repeat);
         session.Report(Repeat, Verdict.Almost, "Wait for the previous slash to end.",
             new(Measure.Time(Metric.Gap, measured ? attempted - now : null)));
         blockedAt = null;
@@ -81,8 +108,8 @@ internal sealed class Circlet(PracticeSession session) {
 
     internal void End(Tick now, bool ended) {
         Complete(current);
-        lastEnd = ended ? now : null;
-        if (ended && released) session.Confirm(Repeat, Mark.Ready);
+        lastEnd = ended && current.Trigger == Float ? now : null;
+        if (lastEnd.HasValue && released) session.Progress.Confirm(Repeat, Mark.Ready);
     }
 
     internal void OnDownAttack(Tick now, bool active, bool pending) {
@@ -93,20 +120,20 @@ internal sealed class Circlet(PracticeSession session) {
 
     private void DownAttack(Slash slash, Tick now) {
         slash.PogoStart ??= now;
-        session.Confirm(Pogo, Mark.DownAttack);
+        session.Progress.Confirm(Pogo, Mark.DownAttack);
     }
 
     internal void ObserveFacing(bool pending, bool right) {
         var slash = pending ? checking : current;
         if (slash.Turned || slash.FacingRight == right) return;
         slash.Turned = true;
-        if (slash.Swung) session.Confirm(Turn, Mark.Turn);
+        if (slash.Swung) session.Progress.Confirm(Turn, Mark.Turn);
     }
 
     internal void OnSwing(bool pending) {
         var slash = pending ? checking : current;
         slash.Swung = true;
-        if (slash.Turned) session.Confirm(Turn, Mark.Turn);
+        if (slash.Turned) session.Progress.Confirm(Turn, Mark.Turn);
     }
 
     internal void Damage(bool pending, int target, Strike strike, int damage) {
@@ -126,14 +153,14 @@ internal sealed class Circlet(PracticeSession session) {
 
         // A pinned variation can show a hit without changing the recorded result.
         Finish(slash.Trigger, hits.CircletDamage > 0);
-        if (pogo) Finish(Pogo, paired);
-        if (slash.Turned) Finish(Turn, fullTurn);
-        if (repeated) Finish(Repeat, hits.CircletDamage > 0 && slash.Trigger == Float);
+        Finish(Pogo, paired);
+        Finish(Turn, fullTurn);
+        if (repeated) Finish(Repeat, hits.CircletDamage > 0);
 
-        var move = pogo && session.Tracks(Pogo) ? Pogo
-            : slash.Turned && session.Tracks(Turn) ? Turn
-            : repeated && session.Tracks(Repeat) ? Repeat : slash.Trigger;
-        if (!session.Tracks(move)) return;
+        var move = pogo && session.Options.Tracks(Pogo) ? Pogo
+            : slash.Turned && session.Options.Tracks(Turn) ? Turn
+            : repeated && session.Options.Tracks(Repeat) ? Repeat : slash.Trigger;
+        if (!session.Options.Tracks(move)) return;
 
         var data = new Measurements(new Measure(Metric.Damage, hits.CircletDamage),
             Measure.Time(move == Repeat ? Metric.Gap : Metric.Duration, move == Repeat ? slash.Reopen : slash.PogoStart - slash.Start));
@@ -160,13 +187,14 @@ internal sealed class Circlet(PracticeSession session) {
     }
 
     private void Finish(Technique move, bool successful) {
-        if (successful) session.Confirm(move, Mark.Finish);
-        else session.Cancel(move);
+        if (successful) session.Progress.Confirm(move, Mark.Finish);
+        else session.Progress.Cancel(move);
     }
 
     internal void Reset() {
-        lastDownAttack = lastEnd = blockedAt = null;
-        released = Airborne = false;
+        OnLanding();
+        session.Progress.Cancel(Float);
+        lastDownAttack = blockedAt = null;
         current.Hits.Clear();
         checking.Hits.Clear();
     }

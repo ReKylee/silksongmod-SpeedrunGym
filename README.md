@@ -36,7 +36,7 @@ After loading a save, open **Practice tools** and choose **Spawn dummy** for a s
 
 By default, the top right shows your last three results, newest first. Pause the game to read them. The timer resumes when you do.
 
-Under **Feedback**, choose **Latest only** for a single card. **In world** leaves a short cue where each move happened. **Both** shows the cue and the detailed card together. You can also turn on a speedometer for current and top speed.
+Under **Feedback**, choose **Latest only** for a single card. **In world** leaves a short cue where each move happened. **Both** shows the cue and the detailed card together. Show milliseconds, frames or both. The optional speedometer shows current and top speed.
 
 ## Read a result
 
@@ -47,7 +47,7 @@ Under **Feedback**, choose **Latest only** for a single card. **In world** leave
 | Missed | A required action failed or never started. |
 | Observed | The move registered without a grade. |
 
-**Practice** shows your last 20 attempts. An attempt is within margin when every timed input meets its target. For a combo, the median uses the largest timing error from each attempt. Attempts without a timing still get a result.
+**Practice** shows your last 20 attempts. Only attempts with all required timings count toward the percentage and median. Every input must meet its target for the attempt to count as within margin. For combos, the median uses the largest error from each attempt.
 
 Select the strip or open **Performance** above the entry. The charts line up by attempt, with the latest on the right. A gap marks a missing measurement. The bars on the right show which values came up most often. Green marks inputs within your current margin. Blue marks observations such as walljump height.
 
@@ -79,9 +79,11 @@ Changing rooms clears the gold comparison mark. Your results stay in the journal
 
 ## Adding a technique
 
-Define the prompts and timing margins in `Source/Techniques`. The journal and pinned strip use the same groups. Each group has a named checkpoint.
+Define the prompts in `Source/Techniques`. The journal and pinned strip share the same checkpoints. For a timed move, list the required measurements and default margin in the entry. Triple hit uses `timing: new(60, [Metric.MiddleSlash, Metric.FinalSlash])`. Other measurements appear in the charts without affecting the grade.
 
-Read native callbacks in `Source/Game` and pass the observed action to a movement or combat rule. Reuse the timing windows in `Source/Attempts` for queued inputs. Confirm a checkpoint when its action happens. Record the result separately so a pinned sequence can run without adding attempts to history.
+Read game callbacks in `Source/Game`. Pass observations to the movement or combat detector that owns the attempt. Use `ActionWindow` to time a queued action from its first opportunity.
+
+Confirm checkpoints as the game accepts each action. Cancel unfinished progress when the attempt expires. Call `session.Report` with the measurements to grade a timed move. The session records tracked attempts only. Resetting a detector should discard its state silently.
 
 ## Build
 

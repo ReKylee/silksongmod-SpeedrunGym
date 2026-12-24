@@ -71,7 +71,7 @@ internal sealed class EntryPane {
         landing = new MarginControl(fields, controls, "Landing margin", RefreshHistory);
         controls.Symbol(margins, "Restore default margins", Motif.Reset, ResetMargins, out _).Size(46, 44);
 
-        history = new HistoryView(body.Content, controls, Clear, () => Switch(true));
+        history = new HistoryView(body.Content, controls, settings, Clear, () => Switch(true));
         resources = Column(body.Content, "Sources", 2, 10);
         resources.Frame(art[Motif.Readout]);
         links = new References(resources, controls);
@@ -140,7 +140,7 @@ internal sealed class EntryPane {
     }
 
     internal void ShowPins() {
-        foreach (var view in variants) view.ShowPin(session.Pinned);
+        foreach (var view in variants) view.ShowPin(session.Progress.Selected);
     }
 
     private void Switch(bool detailed) {
@@ -165,8 +165,7 @@ internal sealed class EntryPane {
 
     private void Clear() {
         if (current == null) return;
-        session[current.Key].Clear();
-        session.Hint(current.Key, null);
+        session.ClearHistory(current.Key);
         Show();
         ActiveButton.Select();
     }

@@ -12,7 +12,7 @@ internal sealed class DashPractice(PracticeSession session) {
     private const Technique Pogo = Technique.PogoDash;
     private const Technique Entry = Technique.TransitionDash;
 
-    private FollowUp jump, dive, sprint, entry;
+    private ActionWindow jump, dive, sprint, entry;
     private Interval? pogoDelay;
     private Tick? landed;
     private bool sprintHeld;
@@ -23,77 +23,72 @@ internal sealed class DashPractice(PracticeSession session) {
     private int jumpVariant;
 
     internal bool AwaitingAttack => dive.Active && !sprint.Active;
-    internal bool WaitingForDash => jump.Active || sprint.Active || entry.Active;
+    internal Watch Waiting => jump.Waiting | entry.Waiting | (sprint.Active ? sprint.Waiting : dive.Waiting);
+    internal bool Jumping => jump.Active;
     internal bool OnEntry => entry.Active;
 
     internal void Configure() {
-        if (!session.Watches(Jump)) jump = default;
-        if (!session.Watches(Pogo)) ClearPogo();
-        if (!session.Watches(Entry)) entry = default;
+        if (!session.Options.Watches(Jump)) InterruptJump();
+        if (!session.Options.Watches(Pogo)) ResetPogo();
+        if (!session.Options.Watches(Entry)) CancelEntry();
     }
 
     internal void Launch(Tick now, ActionSample dash, bool jumpPressed) {
-        jumpVariant = jumpPressed && dash.Pressed ? 1 : -1;
-        jump.Begin(Control.Dash, now, Lifetime, dash.Available, dash.Queued, dash.Pressed);
-        if (jumpVariant != 1) session.Confirm(Jump, Mark.Jump);
+        ResetJump();
+        jumpVariant = jumpPressed && dash.Pressed ? 1 : 0;
+        jump.Begin(Control.Dash, now, dash, Lifetime);
+        if (jumpVariant == 0) session.Progress.Confirm(Jump, Mark.Jump);
     }
 
     internal void SprintLaunch(Tick now, ButtonState dash, ActionSample opener) {
-        ClearPogo();
+        ResetJump();
         sprintHeld = dash.Held;
-        dive.Begin(Control.Attack, now, Lifetime, queued: opener.Queued, requested: opener.Pressed);
-        session.Confirm(Pogo, Mark.Sprint);
-        session.Confirm(Pogo, Mark.Jump);
-        if (dash.Released) session.Confirm(Pogo, Mark.ReleaseDash);
+        dive.Begin(Control.Attack, now, opener, Lifetime);
+        session.Progress.Confirm(Pogo, Mark.Sprint);
+        session.Progress.Confirm(Pogo, Mark.Jump);
+        if (dash.Released) session.Progress.Confirm(Pogo, Mark.ReleaseDash);
     }
 
     internal void Enter(Tick now, bool fromSprint, bool dashing) {
         carriedSprint = fromSprint;
         carriedDash = dashing;
         enteredGround = false;
-        entry.Begin(Control.Dash, now, Lifetime);
-        if (fromSprint) session.Confirm(Entry, Mark.Sprint);
-        session.Confirm(Entry, Mark.Gate);
+        entry.Begin(Control.Dash, now, timeoutMs: Lifetime);
+        if (fromSprint) session.Progress.Confirm(Entry, Mark.Sprint);
+        session.Progress.Confirm(Entry, Mark.Gate);
     }
 
     internal void ObserveRelease() {
         if (entry.Active) {
             carriedSprint = false;
-            session.Confirm(Entry, Mark.ReleaseDash);
+            session.Progress.Confirm(Entry, Mark.ReleaseDash);
         }
-        if (AwaitingAttack) session.Confirm(Pogo, Mark.ReleaseDash);
+        if (AwaitingAttack) session.Progress.Confirm(Pogo, Mark.ReleaseDash);
     }
 
-    internal void ObserveAttack(Tick now, ActionSample attack, bool held) {
-        if (attack.Requested) sprintHeld = held;
-        dive.Observe(now, Control.Attack, attack);
-    }
-
-    internal void ObserveDash(Tick now, ActionSample dash) {
-        if (jump.Active && jumpVariant < 0 && dash.Pressed && jump.Start?.Frame < now.Frame) jumpVariant = 0;
-        jump.Observe(now, Control.Dash, dash);
-        sprint.Observe(now, Control.Dash, dash);
-        entry.Observe(now, Control.Dash, dash);
-    }
-
-    internal void BeforeAction(Tick now, Control control) {
-        dive.BeforeAction(now, control);
-        jump.BeforeAction(now, control);
-        sprint.BeforeAction(now, control);
-        entry.BeforeAction(now, control);
+    internal void Observe(in ActionObservation observation, bool held) {
+        if (observation.Control == Control.Attack) {
+            if (!AwaitingAttack) return;
+            if (observation.Sample is { Requested: true }) sprintHeld = held;
+            dive.Observe(observation);
+            return;
+        }
+        jump.Observe(observation);
+        sprint.Observe(observation);
+        entry.Observe(observation);
     }
 
     internal void Downspike(Tick now, bool held, bool queued) {
         if (!AwaitingAttack || dive.Expired(now)) return;
         pogoDelay = dive.Delay(now);
-        sprint.Begin(Control.Dash, now, Lifetime, queued: queued, requested: held);
-        session.Confirm(Pogo, Mark.DownAttack);
+        sprint.Begin(Control.Dash, now, new(false, queued, held), Lifetime);
+        session.Progress.Confirm(Pogo, Mark.DownAttack);
     }
 
     internal void InterruptJump() {
         if (!jump.Active) return;
         jump = default;
-        session.Cancel(Jump);
+        session.Progress.Cancel(Jump);
     }
 
     internal void OnDash(in DashObservation dash, bool claimed, bool dashing) {
@@ -104,14 +99,16 @@ internal sealed class DashPractice(PracticeSession session) {
         if (claimed) InterruptJump();
         else if (dash.Grounded) jump.DiscardCapture();
         else if (!jump.Expired(now)) {
-            if (jumpVariant >= 0) session.Confirm(Jump, Mark.Finish, jumpVariant);
-            session.Timing(Jump, "Jump dash confirmed", Measure.Time(Metric.Dash, jump.Delay(now)));
+            session.Progress.Confirm(Jump, Mark.Finish, jumpVariant);
+            session.Report(Jump, "Jump dash confirmed", new(Measure.Time(Metric.Dash, jump.Delay(now))));
             jump = default;
         }
     }
 
     internal void OnLanding(Tick now) {
-        if (dive.Active) landed ??= now;
+        // Only the dash after a downspike is allowed to carry over a landing.
+        if (sprint.Active) landed ??= now;
+        else if (dive.Active) MissPogo();
         EndJump();
     }
 
@@ -122,14 +119,15 @@ internal sealed class DashPractice(PracticeSession session) {
     }
 
     internal void FinishFrame(Tick now, bool grounded, bool sprinting, bool spiking) {
-        if (jump.Expired(now) || grounded) EndJump();
+        if (grounded && (jump.Active || dive.Active && !landed.HasValue)) OnLanding(now);
+        else if (jump.Expired(now)) EndJump();
         if (sprint.Active && sprinting && !wasSprinting && !spiking)
             FinishPogo(now, sprint.LiveDelay(now));
         wasSprinting = sprinting;
-        if (!dive.Active) return;
-        if (grounded) landed ??= now;
-        else landed = null;
-        if (!PogoExpired(now)) return;
+        if (dive.Active && PogoExpired(now)) MissPogo();
+    }
+
+    private void MissPogo() {
         if (sprint.Active) {
             if (sprint.Requested) session.Report(Pogo, Verdict.Missed, "Repress Sprint as the pogo finishes.");
         }
@@ -137,20 +135,20 @@ internal sealed class DashPractice(PracticeSession session) {
             session.Report(Pogo, Verdict.Missed, sprintHeld
                 ? "Release Sprint before the down attack." : "Press Down and Attack sooner.");
         }
-        session.Cancel(Pogo);
-        ClearPogo();
+        ResetPogo();
     }
 
     private bool PogoExpired(Tick now) => dive.Expired(now) || landed.HasValue && !now.Within(landed, Recovery);
 
     private void FinishPogo(Tick now, Interval? delay) {
         if (PogoExpired(now)) return;
-        session.Confirm(Pogo, Mark.Finish);
-        session.Timing(Pogo, "Pogo dash chained", Measure.Time(Metric.Pogo, pogoDelay), Measure.Time(Metric.Dash, delay));
-        ClearPogo();
+        session.Progress.Confirm(Pogo, Mark.Finish);
+        session.Report(Pogo, "Pogo dash chained", new(Measure.Time(Metric.Pogo, pogoDelay), Measure.Time(Metric.Dash, delay)));
+        ResetPogo();
     }
 
-    private void ClearPogo() {
+    private void ResetPogo() {
+        if (dive.Active) session.Progress.Cancel(Pogo);
         dive = sprint = default;
         landed = null;
         pogoDelay = null;
@@ -173,7 +171,7 @@ internal sealed class DashPractice(PracticeSession session) {
     }
 
     private void CancelEntry() {
-        session.Cancel(Entry);
+        session.Progress.Cancel(Entry);
         entry = default;
     }
 
@@ -182,14 +180,19 @@ internal sealed class DashPractice(PracticeSession session) {
             CancelEntry();
             return;
         }
-        session.Confirm(Entry, Mark.Finish);
-        session.Timing(Entry, "Dashed on entry", Measure.Time(Metric.Dash, entry.Delay(now)));
+        session.Progress.Confirm(Entry, Mark.Finish);
+        session.Report(Entry, "Dashed on entry", new(Measure.Time(Metric.Dash, entry.Delay(now))));
         entry = default;
     }
 
+    internal void ResetJump() {
+        InterruptJump();
+        ResetPogo();
+    }
+
     internal void Reset() {
-        jump = entry = default;
-        ClearPogo();
+        ResetJump();
+        CancelEntry();
         wasSprinting = false;
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using SpeedrunGym.Display;
+using SpeedrunGym.Game;
 using SpeedrunGym.Movement;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Techniques;
@@ -20,10 +21,12 @@ internal sealed class HistoryView {
     private readonly ResultTile latest;
     private readonly LayoutElement cardSize;
     private readonly JournalArt art;
+    private readonly Settings settings;
     private readonly Button expand;
 
-    internal HistoryView(RectTransform parent, JournalControls controls, Action clear, Action performance) {
+    internal HistoryView(RectTransform parent, JournalControls controls, Settings settings, Action clear, Action performance) {
         art = controls.Art;
+        this.settings = settings;
         root = Column(parent, "Attempts", 10);
         hint = art.Text(root, "", 18, Silver, TextAnchor.MiddleCenter);
         heading = Row(root, "History");
@@ -36,9 +39,14 @@ internal sealed class HistoryView {
             label.Size(0, 35, 1);
             grades.Add((grade, label));
         }
-        expand = controls.ActionButton(root, "Recent results", performance, out recent, true);
-        expand.Size(height: 36);
-        outcomes = AttemptPlot.Create(root, art);
+        var strip = Column(root, "Recent results", 10);
+        recent = art.Text(strip, "", 18, Ivory, TextAnchor.MiddleCenter);
+        recent.Size(height: 36);
+        recent.resizeTextForBestFit = true;
+        recent.resizeTextMinSize = 14;
+        recent.resizeTextMaxSize = 18;
+        expand = controls.MakeButton(strip, recent, performance, plain: true);
+        outcomes = AttemptPlot.Create(strip, art);
         outcomes.Size(height: 28);
         plots = Column(root, "Charts", 10);
         latest = new ResultTile(root, art);
@@ -54,24 +62,26 @@ internal sealed class HistoryView {
         heading.SetVisible(recorded && detail);
         totals.SetVisible(recorded && detail);
         plots.SetVisible(recorded && detail);
-        expand.SetVisible(recorded && !detail);
-        outcomes.SetVisible(recorded);
+        expand.SetVisible(recorded);
+        expand.interactable = !detail;
+        recent.SetVisible(!detail);
         latest.Root.SetVisible(recorded);
         if (!recorded) {
-            hint.text = !session.Tracks(key) ? "Turn on tracking for this technique to record attempts."
+            hint.text = !session.Options.Tracks(key) ? "Turn on tracking for this technique to record attempts."
                 : waiting ?? "Try the technique to see your results.";
             return;
         }
-        summary.Update(history, detail ? 40 : 20, session, key, detail);
+        summary.Update(history, detail ? 40 : 20, session.Options.TimingFor(key), detail);
         outcomes.Outcomes(history, summary.Count);
         ref readonly var result = ref history[history.Count - 1];
-        latest.Show(result.Verdict, "Last attempt", result.Message, session.Details(result, journal: true), width);
+        latest.Show(result.Verdict, "Last attempt", result.Message, Metrics.Format(result, true, settings.ShowFrames.Value), width);
         cardSize.preferredHeight = latest.Root.sizeDelta.y;
         if (!detail) {
             var timing = summary.Timing;
             string label = summary.Count == 1 ? "1 attempt" : $"Last {summary.Count} attempts";
             recent.text = timing.Count == 0 ? $"{label}     View performance"
-                : $"{label}     {(double)timing.InMargin / timing.Count:0%} within margin     Median error {timing.Median:0.#} ms";
+                : $"{label}     {timing.InMargin}/{timing.Count} timed within margin ({(double)timing.InMargin / timing.Count:0%})" +
+                  $"     Median error {timing.Median:0.#} ms";
             return;
         }
 
