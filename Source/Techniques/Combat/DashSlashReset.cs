@@ -1,3 +1,4 @@
+using System;
 using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
@@ -7,20 +8,20 @@ using static SpeedrunGym.Practice.Sequences.DashSequences;
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class DashSlashReset {
-    internal static Sequence Define(PracticeSession session, Step<DashMove> cancelDash, Sequence triple) {
+    internal static Sequence Define(PracticeSession session, Step<DashMove> cancelDash, Func<bool> awaitingJump) {
         var input = session.Inputs;
         var pair = session.Combat("dash-slash-reset", "Dash slash into slash")
-            .Group("Needle", "prompt_nail_art")
-            .Describe("Cancel a sprint attack with a ground dash, then swing sideways. Swing early to stay in place or wait a beat to lunge forward.")
+            .Group("Needle", TechniqueIcon.Needle)
+            .Describe("Cancel a sprint attack with a forward dash, then swing sideways. Swing early to stay in place or wait a beat to lunge forward.")
             .Target("Time the second swing for the distance you need.")
             .Aliases("Dash attack reset")
             .Resources(Video(27, 32))
-            .Sequence(timeoutMs: 1200);
+            .Sequence(timeoutMs: ComboWindowMs);
         var second = pair.From(cancelDash)
-            .SlashAfterDash(session, SecondSlash, SecondSlashCue, withinMs: 400);
+            .SlashAfterDash(session, SecondSlash, SecondSlashCue);
         // Wait for a possible jump beside the swing before scoring the shorter combination.
         second.Do(_ => {
-            if (!triple.Tracked || !triple.Running) pair.Complete("Both swings registered");
+            if (!awaitingJump()) pair.Complete("Both swings registered");
         });
         pair.CancelOn(input.Jump.Performed);
         pair.TimedOut = () => {

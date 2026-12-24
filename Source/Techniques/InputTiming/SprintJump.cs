@@ -11,7 +11,7 @@ internal static class SprintJump {
         var input = session.Inputs;
         var sprint = session.Sprints;
         var height = session.InputTiming("sprint-height", "Sprint jump height")
-            .Group("Jump inputs", "prompt_swiftstep")
+            .Group("Jump inputs", TechniqueIcon.SwiftStep)
             .Describe("Hold Jump until Hornet stops gaining height.")
             .Target("Match the height of a full sprint jump.")
             .Sequence();

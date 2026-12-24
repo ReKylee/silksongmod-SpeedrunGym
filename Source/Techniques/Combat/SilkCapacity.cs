@@ -9,7 +9,7 @@ internal static class SilkCapacity {
     internal static void Define(PracticeSession session) {
         var input = session.Inputs;
         var silk = session.Combat("silk-capacity", "Silk capacity")
-            .Group("Needle", "prompt_silkheart")
+            .Group("Needle", TechniqueIcon.SilkHeart)
             .Describe("When the spool is full, hits give no silk. Cast a Silk Skill before your next hit to make room.")
             .Target("Spend silk before the next hit at full capacity.")
             .Sequence(requires: Ability.Skill, timeoutMs: 800);

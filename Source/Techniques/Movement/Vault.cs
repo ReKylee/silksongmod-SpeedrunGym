@@ -10,7 +10,7 @@ internal static class Vault {
         var input = session.Inputs;
         var dash = session.Vaults;
         var vault = session.Movement("vault", "Mantle skip")
-            .Group("Dashes", "prompt_swiftstep")
+            .Group("Dashes", TechniqueIcon.SwiftStep)
             .Describe("Dash into a low ledge to clear it without jumping.")
             .Target("Clear the ledge with both feet.")
             .Aliases("Dash vault")

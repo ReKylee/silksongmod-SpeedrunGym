@@ -13,7 +13,7 @@ internal static class NeutralPogo {
         var direction = new Metric("Move again");
         const string buffer = "Buffer Jump just before landing.";
         var pogo = session.Movement("neutral-pogo", "Neutral pogo")
-            .Group("Pogos", "prompt_nail_art")
+            .Group("Pogos", TechniqueIcon.Needle)
             .Name("Neutral Pogos")
             .Describe(buffer + " Release Left and Right until you touch down to skip the stun. You can keep holding Down.")
             .Target("End the pogo on landing and jump again immediately.")

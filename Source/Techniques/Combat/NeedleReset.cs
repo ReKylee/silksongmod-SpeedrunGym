@@ -11,7 +11,7 @@ internal static class NeedleReset {
     internal static void Define(PracticeSession session) {
         var input = session.Inputs;
         var reset = session.Combat("needle-reset", "Needle dash reset")
-            .Group("Needle", "prompt_nail_art")
+            .Group("Needle", TechniqueIcon.Needle)
             .Name("Nail dash resets")
             .Describe("Air dash to cancel the first swing. A short jump lets you land sooner and dash again.")
             .Target("Swing on the first frame the dash allows.")

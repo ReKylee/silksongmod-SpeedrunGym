@@ -6,18 +6,20 @@ namespace SpeedrunGym.Practice.Sequences;
 internal sealed class CircletSequences {
     private static readonly Metric DamageDealt = new("Damage", MetricFormat.Count);
 
-    internal const string GroupName = "Sawtooth Circlet", Icon = "Brolly Spike";
+    internal const string GroupName = "Sawtooth Circlet";
+    internal static readonly TechniqueIcon Icon = new("Brolly Spike", tool: true);
     internal const Ability Cloak = Ability.Circlet | Ability.Cloak;
     internal const string OutOfRange = "Open the cloak closer to the target.";
 
     private readonly SkillResult result = new();
     internal PracticeSession Session { get; }
+    internal Step<JumpLaunch> Jump { get; }
     internal Step<CircletStrike> OpenCloak { get; }
 
     internal CircletSequences(PracticeSession session) {
         Session = session;
         var cloak = session.Sequence(requires: Cloak);
-        cloak.When(session.Inputs.Jump.Performed);
+        Jump = cloak.When(session.Inputs.Jump.Performed);
         OpenCloak = cloak.Start(session.Circlet.StrikeStarted, Hold(session.Inputs.Jump))
             .If(hit => !hit.DoubleJump)
             .Until(session.Landed)

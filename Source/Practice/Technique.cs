@@ -13,7 +13,7 @@ internal sealed class Technique {
     internal string ShortName { get; }
     internal Category Category { get; }
     internal string Group { get; private set; } = "";
-    internal string Icon { get; private set; } = "";
+    internal TechniqueIcon? Icon { get; private set; }
     internal string Description { get; private set; } = "";
     internal string Target { get; private set; } = "";
     internal string SearchText { get; private set; } = "";
@@ -39,7 +39,7 @@ internal sealed class Technique {
         private readonly Technique technique = new(category, id, title);
         private string? aliases;
 
-        internal Builder Group(string group, string icon) {
+        internal Builder Group(string group, TechniqueIcon icon) {
             technique.Group = group;
             technique.Icon = icon;
             return this;

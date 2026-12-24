@@ -10,7 +10,7 @@ internal static class PogoDashThrough {
     internal static void Define(PracticeSession session, Step<bool> pogoHit, Step<Tick> clawline) {
         var input = session.Inputs;
         var through = session.Movement("pogo-dash-through", "Pogo dash through")
-            .Group("Pogos", "prompt_hornet_needle_throw")
+            .Group("Pogos", TechniqueIcon.Clawline)
             .Name("Pogo / Clawline Dashing through enemies")
             .Describe("Dash through the enemy during the brief protection after a hit.")
             .Target("Dash horizontally as soon as the pogo or Clawline connects.")

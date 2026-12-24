@@ -98,7 +98,7 @@ internal sealed class Sequence : ISequence {
 
     internal Step<T> Start<T>(Signal<T> signal, params Prompt[] prompts) => Listen(signal, prompts, Stage.Start);
 
-    internal Step<T> From<T>(Step<T> prefix) {
+    internal Step<T> From<T>(Step<T> prefix, params (Step Step, Prompt[] Prompts)[] cues) {
         var parent = prefix.Sequence;
         if (steps.Count != 0 || parent.session != session || parent == this)
             throw new InvalidOperationException("Continue from a step in the same session.");
@@ -109,9 +109,10 @@ internal sealed class Sequence : ISequence {
         foreach (var step in parent.steps) {
             if (Technique != null) step.Targets?.Invoke(Technique.Timing);
             if (step == prefix) break;
-            steps.Add(step);
+            var prompts = PromptsFor(step);
+            steps.Add(prompts == step.Prompts ? step : new Step(prompts, steps.Count, step.Requires) { Targets = step.Targets });
         }
-        var start = new Step<T>(this, Stage.Start, 0, prefix.Prompts, steps.Count, prerequisites | prefix.Requires) {
+        var start = new Step<T>(this, Stage.Start, 0, PromptsFor(prefix), steps.Count, prerequisites | prefix.Requires) {
             Targets = prefix.Targets
         };
         steps.Add(start);
@@ -120,6 +121,12 @@ internal sealed class Sequence : ISequence {
             if (Connected) start.Receive(value);
         });
         return start;
+
+        Prompt[] PromptsFor(Step step) {
+            foreach (var cue in cues)
+                if (cue.Step == step) return cue.Prompts;
+            return step.Prompts;
+        }
     }
 
     internal void Note(string text) => Add(new Step([Prompt.Note(text)], steps.Count, Requires));
@@ -176,11 +183,10 @@ internal sealed class Sequence : ISequence {
         timing = null;
     }
 
-    internal void Await(ActionTiming input, int withinMs) {
+    internal void Await(ActionTiming input) {
         Delay = null;
         timing = input;
         timing.Begin(Now);
-        if (withinMs > 0) SetTimeout(withinMs);
     }
 
     internal void SetTimeout(int ms) {
@@ -237,7 +243,7 @@ internal sealed class Sequence : ISequence {
         if (!Tracked || Technique == null) return;
         var timing = Technique.Timing;
         var score = timing.Evaluate(data);
-        var verdict = score.HasValue ? Verdict.Good : Verdict.Observed;
+        var verdict = score.HasValue || !timing.HasTargets ? Verdict.Good : Verdict.Observed;
         if (score?.Outside is { } error) {
             verdict = Verdict.Almost;
             (message, compact) = timing.Correction(error);

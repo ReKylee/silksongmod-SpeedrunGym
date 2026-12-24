@@ -5,31 +5,37 @@ using static SpeedrunGym.Inputs.Prompt;
 namespace SpeedrunGym.Practice.Sequences;
 
 internal static class DashSequences {
+    internal const int ComboWindowMs = 400;
     internal static readonly Metric DashDelay = new("Dash");
     internal static readonly Metric SlashDelay = new("Slash");
     internal static readonly Metric SecondSlash = new("Second slash");
     internal const string SlashCue = "Slash sooner after the dash.";
     internal const string SecondSlashCue = "Swing sooner after the dash.";
 
-    internal static void SprintLeadIn(this Sequence sequence, PracticeSession session) {
+    internal static Step<Tick> SprintLeadIn(this Sequence sequence, PracticeSession session) {
         var input = session.Inputs;
-        sequence.When(input.SprintStarted).If(_ => !sequence.Running);
+        var sprint = sequence.When(input.SprintStarted);
         sequence.On(input.SprintStopped, _ => {
             if (!sequence.Running) sequence.Cancel();
         });
+        return sprint;
     }
 
-    internal static Step<DashMove> SprintCancel(this PracticeSession session) {
+    internal static (Step<DashMove> Dash, Step<DashMove> Combo) SprintCancel(this PracticeSession session) {
         var input = session.Inputs;
         var sequence = session.Sequence(timeoutMs: 1200);
-        sequence.SprintLeadIn(session);
-        sequence.Start(input.SprintAttack).Await(input.Dash.Timing);
-        sequence.When(input.Dash.Released).If(_ => sequence.Running);
+        var sprint = sequence.SprintLeadIn(session);
+        sequence.Start(input.SprintAttack).Do(sprint.Receive).Await(input.Dash.Timing);
+        sequence.When(input.Dash.Released).If(_ => sequence.Running || sequence.Has(sprint));
         sequence.CancelOn(session.Interrupted);
-        var cancel = sequence.Then(input.ForwardDash, Press(input.Dash, "tap"))
-            .If(dash => dash.Grounded);
+        var cancel = sequence.Then(input.ForwardDash, Press(input.Dash, "tap"));
         sequence.On(input.Jump.Performed, _ => sequence.Cancel());
-        return cancel;
+        sequence.On(input.DownDash, _ => sequence.Cancel());
+
+        // A sprint hit can lift the hero before the cancel.
+        var combo = session.Sequence().From(cancel)
+            .If(_ => sequence.Delay is not { Milliseconds: > ComboWindowMs });
+        return (cancel, combo);
     }
 
     internal static Step<bool> PogoContact(this PracticeSession session) {
@@ -49,12 +55,12 @@ internal static class DashSequences {
             .Until(session.Landed);
 
     internal static Step<Swing> SlashAfterDash(this Step<DashMove> dash, PracticeSession session, Metric metric,
-        string correction, bool? turn = null, int withinMs = 0) {
+        string correction, bool? turn = null) {
         var input = session.Inputs;
         var sequence = dash.Sequence;
         bool facing = false;
         if (turn.HasValue) dash.Do(move => facing = move.FacingRight);
-        var slash = dash.Await(input.Attack.Timing, withinMs)
+        var slash = dash.Await(input.Attack.Timing)
             .Then(input.SideSlash, turn == true ? [Press(input.Move, "turn"), With(input.Attack)] : [])
             .If(MatchesFacing)
             .Time(metric, correction);

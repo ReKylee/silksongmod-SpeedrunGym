@@ -12,7 +12,7 @@ internal static class CoyoteJump {
         var input = session.Inputs;
         var ledge = session.Edges;
         var coyote = session.Movement("coyote-jump", "Coyote jump")
-            .Group("Jumps", "Hornet_Double_Jump_Prompt")
+            .Group("Jumps", TechniqueIcon.DoubleJump)
             .Name("Coyote Jumps")
             .Describe("Buffer Jump near the edge to take off farther across the gap.")
             .Target("Leave the ledge before the ground jump starts.")

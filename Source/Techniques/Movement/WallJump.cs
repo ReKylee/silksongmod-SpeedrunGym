@@ -15,7 +15,7 @@ internal static class WallJump {
         var input = session.Inputs;
         var wall = session.Walls;
         var queue = session.Movement("walljump", "Queued walljump")
-            .Group("Jumps", "Wall_Jump_Prompt")
+            .Group("Jumps", TechniqueIcon.WallJump)
             .Describe("Queue Jump while approaching the wall. Use Wall cling to time a jump from contact.")
             .Target("Jump as soon as the wall comes within reach.")
             .Score(QueueDelay, "Queue Jump sooner.")

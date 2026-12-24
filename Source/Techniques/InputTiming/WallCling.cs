@@ -11,7 +11,7 @@ internal static class WallCling {
         var input = session.Inputs;
         var wall = session.Walls;
         var cling = session.InputTiming("wall-cling", "Wall cling")
-            .Group("Jump inputs", "Wall_Jump_Prompt")
+            .Group("Jump inputs", TechniqueIcon.WallJump)
             .Describe("Cling time runs from wall contact to your Jump press. After the climb, the card also shows your Jump repress and rise when measured.")
             .Target("Press Jump as soon as Hornet clings to the wall.")
             .Margin(80)

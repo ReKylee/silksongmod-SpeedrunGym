@@ -10,7 +10,7 @@ internal static class BrewMovement {
     internal static void Define(PracticeSession session) {
         var input = session.Inputs;
         var brew = session.Movement("brew-movement", "Brew movement")
-            .Group("Tools", "Flea Brew")
+            .Group("Tools", TechniqueIcon.FleaBrew)
             .Name("Flea Brew / Trans-Brews")
             .Describe("Drink Flea Brew just before a room transition to spend less time standing still.")
             .Target("Finish the brew before landing.")
@@ -19,10 +19,12 @@ internal static class BrewMovement {
                 MovementGuide("flea-brew--trans-brews"),
                 MovementClip("Brew during a transition", "trans-brew.gif"))
             .Sequence(requires: Ability.FleaBrew, timeoutMs: 1200);
-        brew.When(input.ForwardDash);
-        brew.When(input.Jump.Performed);
+        var dash = brew.When(input.ForwardDash).If(_ => !brew.Running);
+        brew.When(input.Jump.Performed).If(_ => brew.Has(dash));
         brew.Start(session.Brewing, Press(input.QuickCast, "Brew"));
-        brew.Then(session.Drank, Note("drink")).Finish("Airborne brew completed");
+        var drink = brew.Then(session.Drank, Note("drink"))
+            .Do(_ => brew.Publish(Verdict.Good, "Airborne brew completed", brew.Samples));
+        brew.When(input.ForwardDash).If(_ => brew.Has(drink)).Do(_ => brew.Confirm());
         brew.CancelOn(session.Landed);
     }
 }

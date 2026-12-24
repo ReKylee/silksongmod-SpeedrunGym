@@ -12,7 +12,7 @@ internal static class LazymanJump {
         var input = session.Inputs;
         var sprint = session.Sprints;
         var lazy = session.Movement("lazyman-jump", "Lazyman jump")
-            .Group("Jumps", "prompt_swiftstep")
+            .Group("Jumps", TechniqueIcon.SwiftStep)
             .Name("Lazyman Jumps")
             .Describe("Keep Jump held as Hornet dips. A Lazyman jump rises about 0.3 units higher than a normal jump.")
             .Target("Keep Jump held until takeoff.")

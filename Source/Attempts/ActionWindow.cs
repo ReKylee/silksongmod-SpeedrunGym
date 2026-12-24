@@ -13,7 +13,7 @@ internal struct ActionWindow {
     private double timeout;
     private Tick? firstOpportunity, request;
     private int? lastAvailable;
-    private (int Frame, Interval? Delay)? capture;
+    private (int Frame, Interval Delay)? capture;
 
     internal Tick? Start { get; private set; }
     internal bool Requested { get; private set; }
@@ -43,15 +43,17 @@ internal struct ActionWindow {
         if (available) {
             firstOpportunity ??= now;
             lastAvailable = now.Frame;
-        } else if (lastAvailable == now.Frame) {
-            Capture(now);
+            return;
         }
+        if (lastAvailable == now.Frame && firstOpportunity.HasValue) Capture(now);
+        firstOpportunity = null;
     }
 
     // Freeze the opportunity just before the game consumes the queue.
     internal void Capture(Tick now) {
-        if (!Active) return;
-        if (capture?.Frame != now.Frame) capture = (now.Frame, Elapsed(now));
+        if (!Active || capture?.Frame == now.Frame) return;
+        // A buffered action can execute before the first eligibility callback.
+        capture = (now.Frame, Elapsed(now) ?? default);
     }
 
     internal readonly Interval? Delay(Tick now) =>

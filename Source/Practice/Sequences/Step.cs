@@ -45,8 +45,8 @@ internal sealed class Step<T>(Sequence sequence, Stage stage, ulong previous, Pr
         return this;
     }
 
-    internal Step<T> Await(ActionTiming timing, int withinMs = 0) {
-        accepted += _ => sequence.Await(timing, withinMs);
+    internal Step<T> Await(ActionTiming timing) {
+        accepted += _ => sequence.Await(timing);
         return this;
     }
 

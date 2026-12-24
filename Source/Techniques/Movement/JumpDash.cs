@@ -10,7 +10,7 @@ internal static class JumpDash {
     internal static void Define(PracticeSession session) {
         var input = session.Inputs;
         var jumpDash = session.Movement("jump-dash", "Jump dash")
-            .Group("Dashes", "prompt_swiftstep")
+            .Group("Dashes", TechniqueIcon.SwiftStep)
             .Name("Jump dashing")
             .Describe("Use a low air dash so landing refreshes the next dash.")
             .Target("Jump and dash together, or dash on the first allowed update.")
@@ -25,7 +25,8 @@ internal static class JumpDash {
             sequence.Then(input.Dash.Performed, together ? With(input.Dash) : Press(input.Dash)).If(dash => dash.Airborne)
                 .Time(DashSequences.DashDelay, "Dash sooner after jumping.")
                 .Finish("Jump dash confirmed");
-            sequence.Note("land and repeat");
+            sequence.Note("land");
+            sequence.Note("repeat");
             sequence.CancelOn(input.Attack.Performed);
             sequence.CancelOn(session.Interrupted);
             sequence.CancelOn(input.Harpoon.Performed);

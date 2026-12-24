@@ -22,9 +22,8 @@ internal static class WallSpear {
                 Video(22, 44))
             .Sequence();
 
-        wall.From(spear.Cast);
-        wall.Note("enemy before wall");
-        var contact = wall.Then(casts.Contact, Note("wall hit")).If(cast => cast.Hit && cast.Wall);
+        wall.From(spear.Cast, (spear.Cast, [Note("enemy before wall"), .. spear.Cast.Prompts]));
+        var contact = wall.Then(casts.Contact).If(cast => cast.Hit && cast.Wall);
         wall.On(casts.CastEnded, cast => {
             if (!cast.Wall) wall.Cancel();
             else if (wall.Has(contact)) spear.Result.Offer(wall, SkillMatch.Contact, Verdict.Good, "Wall cancel confirmed");

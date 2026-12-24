@@ -7,6 +7,7 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.ResourceManagement.ResourceProviders;
 using UnityEngine.U2D;
 using SpeedrunGym.Game;
+using SpeedrunGym.Practice;
 using Object = UnityEngine.Object;
 
 namespace SpeedrunGym.UI.Journal;
@@ -18,12 +19,15 @@ internal sealed class Illustrations(JournalArt art) : IDisposable {
     private Action? redraw;
     private bool disposed;
 
-    internal Sprite Get(string name) {
+    internal Sprite Get(TechniqueIcon? illustration) {
+        if (illustration == null) return art[Motif.Wings];
+        string name = illustration.Name;
         try {
-            var tool = ToolItemManager.UnsafeInstance ? ToolItemManager.GetToolByName(name) : null;
-            if (tool is ToolItemSkill ability && ability.PromptSprite) return ability.PromptSprite;
-            if (tool && tool!.InventorySpriteBase) return tool.InventorySpriteBase;
-            if (atlas) {
+            if (illustration.IsTool) {
+                var tool = ToolItemManager.UnsafeInstance ? ToolItemManager.GetToolByName(name) : null;
+                if (tool is ToolItemSkill ability && ability.PromptSprite) return ability.PromptSprite;
+                if (tool && tool!.InventorySpriteBase) return tool.InventorySpriteBase;
+            } else if (atlas) {
                 if (!clones.TryGetValue(name, out var icon)) clones.Add(name, icon = atlas!.GetSprite(name));
                 if (icon) return icon!;
             }
@@ -52,14 +56,7 @@ internal sealed class Illustrations(JournalArt art) : IDisposable {
                 Fail("Bundle missing");
                 return;
             }
-            var paths = assets!.GetAllAssetNames();
-            var path = paths.Length == 1 ? paths[0] :
-                Array.Find(paths, p => p.EndsWith("/prompts.spriteatlas", StringComparison.OrdinalIgnoreCase));
-            if (path == null) {
-                Fail("Atlas missing");
-                return;
-            }
-            assets.LoadAssetAsync<SpriteAtlas>(path).completed += Ready;
+            assets!.LoadAssetAsync<SpriteAtlas>("Assets/Sprites/_Atlases/Prompts.spriteatlas").completed += Ready;
         } catch (Exception error) {
             Fail(error.Message);
         }

@@ -12,7 +12,7 @@ internal static class StepJump {
         var input = session.Inputs;
         var sprint = session.Sprints;
         var step = session.Movement("stepjump", "Stepjump")
-            .Group("Jumps", "prompt_swiftstep")
+            .Group("Jumps", TechniqueIcon.SwiftStep)
             .Name("Stepjumps")
             .Describe("Release Jump as Hornet dips, then press and hold it again. A good Stepjump rises about 0.6 units higher than a normal jump.")
             .Target("Press Jump again on the next input frame.")

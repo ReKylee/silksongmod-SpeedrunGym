@@ -8,7 +8,8 @@ internal sealed class SpearSequences {
     private static readonly Metric CastDelay = new("Cast");
     private static readonly Metric CastDirection = new("Movement at cast", "Neutral", "Move held");
 
-    internal const string GroupName = "Silkspear", Icon = "Silk Spear";
+    internal const string GroupName = "Silkspear";
+    internal static readonly TechniqueIcon Icon = new("Silk Spear", tool: true);
     private const string Interrupted = "Let the spear release before cancelling.";
 
     internal PracticeSession Session { get; }
@@ -23,7 +24,7 @@ internal sealed class SpearSequences {
     }
 
     internal void Resolve(Sequence sequence, SpearCast cast, SkillMatch rank, string success) {
-        if (cast.Released) Result.Offer(sequence, rank, Verdict.Observed, success);
+        if (cast.Released) Result.Offer(sequence, rank, null, success);
         else Result.Offer(sequence, rank, Verdict.Missed, Interrupted);
     }
 

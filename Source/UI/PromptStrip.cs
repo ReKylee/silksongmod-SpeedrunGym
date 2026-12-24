@@ -1,12 +1,9 @@
 using System.Collections.Generic;
-using System;
 using InControl;
 using UnityEngine.UI;
 using UnityEngine;
-using SpeedrunGym.Game;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Practice.Sequences;
-using SpeedrunGym.Practice;
 using static SpeedrunGym.UI.Widgets;
 
 namespace SpeedrunGym.UI;
@@ -20,21 +17,20 @@ internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerIn
     internal void Bind(Sequence sequence) {
         visible = 0;
         highlighted = 0;
+        bool adjacent = false;
         foreach (var step in sequence.Steps) {
-            if (compact && !HasButton(step.Prompts)) continue;
             foreach (var prompt in step.Prompts) {
+                if (compact && prompt.Key == null) {
+                    adjacent = false;
+                    continue;
+                }
                 if (visible == cells.Count) cells.Add(new Cell(Root, art, compact));
-                cells[visible].Bind(inputs, prompt, step.Mask, visible != 0);
+                cells[visible].Bind(inputs, prompt, step.Mask, visible != 0, adjacent && prompt.Together);
                 visible++;
+                adjacent = true;
             }
         }
         for (int i = visible; i < cells.Count; ++i) cells[i].Root.SetVisible(false);
-    }
-
-    private static bool HasButton(ReadOnlySpan<Prompt> prompts) {
-        foreach (var prompt in prompts)
-            if (prompt.Key != null) return true;
-        return false;
     }
 
     internal void Highlight(ulong confirmed) {
@@ -48,8 +44,9 @@ internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerIn
         }
     }
 
+    internal const int KeyHeight = 44;
+
     private sealed class Cell {
-        private const int KeyHeight = 44;
         private readonly JournalArt art;
         private readonly LayoutElement size;
         private readonly RectTransform body;
@@ -68,6 +65,9 @@ internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerIn
             Root = Box(parent, "Prompt");
             size = Root.Size();
             join = Box(Root, "Connector").Paint(art[Motif.Next], Gold);
+            join.rectTransform.anchorMin = join.rectTransform.anchorMax = Vector2.up;
+            join.rectTransform.pivot = Center;
+            join.rectTransform.sizeDelta = new Vector2(18, 18);
             body = Box(Root, "Action");
             name = art.Text(body, "", 16, Ivory, TextAnchor.MiddleCenter);
             cue = art.Text(body, "", 15, Gold, TextAnchor.UpperCenter);
@@ -81,15 +81,16 @@ internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerIn
             foreach (var item in new Graphic[] { name, cue, join, check }) item.gameObject.AddComponent<Shadow>();
         }
 
-        internal void Bind(PlayerInputs inputs, Prompt prompt, ulong mask, bool connected) {
+        internal void Bind(PlayerInputs inputs, Prompt prompt, ulong mask, bool connected, bool together) {
             Root.SetVisible(true);
             Mask = mask;
             key = prompt.Key;
-            int gap = connected ? prompt.Together ? 16 : 25 : 0;
+            int gap = !connected ? 0 : together ? 16 : 25;
             join.enabled = connected;
-            join.sprite = art[prompt.Together ? Motif.Close : Motif.Next];
-            join.rectTransform.At(Vector2.up, (gap - 18) * .5f, -13, 18, 18);
-            join.rectTransform.localRotation = Quaternion.Euler(0, 0, prompt.Together ? 45 : 0);
+            join.sprite = art[together ? Motif.Close : Motif.Next];
+            var connector = join.rectTransform;
+            connector.anchoredPosition = new Vector2(gap * .5f, -KeyHeight * .5f);
+            connector.localRotation = Quaternion.Euler(0, 0, together ? 45 : 0);
             body.Fill(gap);
             name.text = prompt.Label;
             cue.text = prompt.Cue;
@@ -112,7 +113,7 @@ internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerIn
 
             size.minWidth = gap + (movement ? 70 : 40);
             size.preferredWidth = gap + Mathf.Ceil(width);
-            size.preferredHeight = key == null ? KeyHeight : prompt.Cue.Length == 0 ? 68 : 92;
+            size.preferredHeight = key == null ? KeyHeight : KeyHeight + 23 + (prompt.Cue.Length == 0 ? 0 : 32);
             if (check) check!.transform.SetAsLastSibling();
             Highlight(false, 0);
         }
@@ -151,9 +152,9 @@ internal sealed class PromptStrip(RectTransform parent, JournalArt art, PlayerIn
             var rect = Face.rectTransform;
             rect.anchorMin = new Vector2(left, 1);
             rect.anchorMax = new Vector2(right, 1);
-            rect.offsetMin = new Vector2(2, -44);
+            rect.offsetMin = new Vector2(2, -KeyHeight);
             rect.offsetMax = new Vector2(-2, 0);
-            float width = icon ? 44 * icon!.rect.width / icon.rect.height : caption.preferredWidth + 12;
+            float width = icon ? KeyHeight * icon!.rect.width / icon.rect.height : caption.preferredWidth + 12;
             return Mathf.Clamp(width, 44, 96) + 4;
         }
 

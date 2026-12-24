@@ -10,7 +10,7 @@ internal static class DashBind {
     internal static void Define(PracticeSession session) {
         var input = session.Inputs;
         var bind = session.Movement("dash-bind", "Dash bind")
-            .Group("Dashes", "prompt_silkheart")
+            .Group("Dashes", TechniqueIcon.SilkHeart)
             .Name("Dash Bind Stalling")
             .Describe("Bind just after an air dash to keep moving forward without losing height.")
             .Target("Start binding after the dash while still airborne.")

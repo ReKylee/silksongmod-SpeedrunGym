@@ -23,7 +23,7 @@ internal static class SawtoothTurnaround {
                 CombatClip("Choir Clapper", "sawtooth-turn-arounds.gif"))
             .Sequence();
 
-        var turned = turn.From(circlet.OpenCloak)
+        var turned = turn.From(circlet.OpenCloak, (circlet.Jump, [Note("face away"), .. circlet.Jump.Prompts]))
             .Then(strikes.StrikeTurn, Press(input.Move, "turn"), With(input.Attack)).If(hit => !hit.DoubleJump);
         turn.On(strikes.StrikeEnded, hit => {
             if (hit.DoubleJump) return;

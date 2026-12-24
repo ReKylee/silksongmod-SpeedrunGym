@@ -10,7 +10,7 @@ internal static class PogoDashSlash {
     internal static void Define(PracticeSession session, Step<bool> pogoHit) {
         var input = session.Inputs;
         var slash = session.Combat("pogo-dash-slash", "Pogo dash slash")
-            .Group("Needle", "prompt_nail_art")
+            .Group("Needle", TechniqueIcon.Needle)
             .Describe("Turn back after passing through the target, or slash forward to chase it.")
             .Target("Slash horizontally as soon as the dash allows.")
             .Resources(

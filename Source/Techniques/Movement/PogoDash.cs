@@ -9,7 +9,7 @@ internal static class PogoDash {
     internal static void Define(PracticeSession session) {
         var input = session.Inputs;
         var sequence = session.Movement("pogo-dash", "Pogo dash")
-            .Group("Pogos", "prompt_nail_art")
+            .Group("Pogos", TechniqueIcon.Needle)
             .Name("Pogo Dashing")
             .Describe("Buffer each transition. Release Sprint only for the pogo.")
             .Target("Start the pogo and next dash as soon as each becomes available.")

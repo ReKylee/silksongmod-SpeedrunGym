@@ -10,7 +10,7 @@ internal static class TransitionDash {
     internal static void Define(PracticeSession session) {
         var input = session.Inputs;
         var entry = session.Movement("transition-dash", "Transition dash")
-            .Group("Dashes", "prompt_swiftstep")
+            .Group("Dashes", TechniqueIcon.SwiftStep)
             .Describe("Release Sprint as you leave through the side of a room. Press it again as the next room opens.")
             .Target("Dash as soon as control returns.")
             .Aliases("Dash out of transitions")

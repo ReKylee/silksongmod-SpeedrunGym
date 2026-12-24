@@ -11,7 +11,7 @@ internal static class ClawlineDash {
     internal static void Define(PracticeSession session, Step<Tick> clawline) {
         var input = session.Inputs;
         var claw = session.Movement("clawline-dash", "Clawline dash")
-            .Group("Clawline", "prompt_hornet_needle_throw")
+            .Group("Clawline", TechniqueIcon.Clawline)
             .Name("Clawline Pogo Dashing")
             .Describe("Cross flat ground faster by weaving Clawline into your pogo dashes. Only the first dash is timed.")
             .Target("Dash as soon as Clawline releases control.")
@@ -26,5 +26,6 @@ internal static class ClawlineDash {
             .Time(DashSequences.DashDelay, "Dash sooner after Clawline.")
             .Finish("Clawline dash confirmed");
         claw.Note("pogo dashes");
+        claw.Note("repeat");
     }
 }

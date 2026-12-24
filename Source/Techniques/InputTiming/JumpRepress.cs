@@ -10,7 +10,7 @@ internal static class JumpRepress {
         var input = session.Inputs;
         var presses = session.Presses;
         var repress = session.InputTiming("jump-repress", "Jump repress")
-            .Group("Jump inputs", "Hornet_Double_Jump_Prompt")
+            .Group("Jump inputs", TechniqueIcon.DoubleJump)
             .Describe("Time your next Jump press for the cloak, wings or a walljump. Wall cling already includes this timing.")
             .Target("Press again on the next input frame.")
             .Margin(80)

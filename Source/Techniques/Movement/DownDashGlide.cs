@@ -9,7 +9,7 @@ internal static class DownDashGlide {
     internal static void Define(PracticeSession session, Step<bool> pogoHit) {
         var input = session.Inputs;
         var glide = session.Movement("down-dash-glide", "Down dash glide")
-            .Group("Pogos", "prompt_hornet_umbrella")
+            .Group("Pogos", TechniqueIcon.Cloak)
             .Name("Down Dash Glide (DDG)")
             .Describe("Dash down after a pogo hit for a brief burst of speed along the floor.")
             .Target("Hit with the pogo, then dash downward.")

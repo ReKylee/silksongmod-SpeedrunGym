@@ -29,17 +29,17 @@ internal sealed class PracticeSession {
         Spear = new(Inputs, Landed);
         Circlet = new(Inputs, Landed);
 
-        var cancel = this.SprintCancel();
+        var (cancel, combo) = this.SprintCancel();
         var pogo = this.PogoContact();
         var clawline = this.Clawline();
         NeutralPogo.Define(this);
         JumpDash.Define(this);
         PogoDash.Define(this);
         TransitionDash.Define(this);
-        var dip = this.DashIntoDip();
-        StepJump.Define(this, dip);
-        LazymanJump.Define(this, dip);
         CoyoteJump.Define(this);
+        var dip = this.DashIntoDip();
+        LazymanJump.Define(this, dip);
+        StepJump.Define(this, dip);
         WallJump.Define(this);
         Vault.Define(this);
         DashBind.Define(this);
@@ -50,18 +50,18 @@ internal sealed class PracticeSession {
         BrewMovement.Define(this);
 
         NeedleReset.Define(this);
-        Sequence? pair = null;
-        var triple = TripleHit.Define(this, cancel, () => pair?.Tracked == true);
-        pair = DashSlashReset.Define(this, cancel, triple);
+        Sequence? triple = null;
+        var pair = DashSlashReset.Define(this, combo, () => triple is { Tracked: true, Running: true });
+        triple = TripleHit.Define(this, combo, pair);
         PogoDashSlash.Define(this, pogo);
         ClawlineCombo.Define(this, clawline);
         var spear = new SpearSequences(this);
         Silkspear.Define(spear);
         LandingSpear.Define(spear);
-        DashAttackSpear.Define(spear);
-        PogoSpear.Define(spear);
         TurnaroundSpear.Define(spear);
         WallSpear.Define(spear);
+        DashAttackSpear.Define(spear);
+        PogoSpear.Define(spear);
         var circlet = new CircletSequences(this);
         SawtoothFloat.Define(circlet);
         SawtoothDoubleJump.Define(circlet);
@@ -70,9 +70,9 @@ internal sealed class PracticeSession {
         SawtoothRetrigger.Define(circlet);
         SilkCapacity.Define(this);
 
+        SprintJump.Define(this);
         WallCling.Define(this);
         JumpRepress.Define(this);
-        SprintJump.Define(this);
         SpearDirection.Define(spear);
     }
 

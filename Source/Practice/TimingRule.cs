@@ -7,6 +7,7 @@ namespace SpeedrunGym.Practice;
 internal sealed class TimingRule {
     private readonly Dictionary<Metric, string> targets = [];
     private (Metric Metric, string Early, string Late)? landing;
+    internal bool HasTargets => targets.Count > 0 || landing != null;
     internal IEnumerable<Metric> Targets => targets.Keys;
     internal float? InputMs { get; set; }
     internal float? LandingMs { get; set; }
@@ -42,20 +43,24 @@ internal sealed class TimingRule {
     }
 
     internal (double Error, Measurement? Outside)? Evaluate(in Measurements values) {
-        if (targets.Count == 0 && landing == null) return null;
+        if (!HasTargets) return null;
         double largest = 0;
         Measurement? outside = null;
+        bool missingInput = false;
         foreach (var metric in targets.Keys) {
-            if (values.Find(metric) is not { } sample) return null;
+            if (values.Find(metric) is not { } sample) {
+                missingInput = true;
+                continue;
+            }
             double error = Math.Abs(sample.Value);
             if (!Within(sample) && (outside == null || error > largest)) outside = sample;
             largest = Math.Max(largest, error);
         }
         if (landing is { } target) {
             if (values.Find(target.Metric) is not { } alignment) return null;
-            if (!Within(alignment)) outside = alignment;
             largest = Math.Max(largest, Math.Abs(alignment.Value));
+            if (!Within(alignment)) return (largest, alignment);
         }
-        return (largest, outside);
+        return missingInput ? null : (largest, outside);
     }
 }

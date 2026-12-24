@@ -210,11 +210,11 @@ internal sealed class EntryPane {
         private Sequence sequence = null!;
 
         internal Variation(RectTransform parent, JournalControls ui, Action<Sequence> pin) {
-            Root = Row(parent, "Variation", 4);
+            Root = Row(parent, "Variation", 4, alignment: TextAnchor.UpperCenter);
             button = ui.Symbol(Root, "Pin variation", Motif.Star, () => pin(sequence), out star, true);
-            button.Size(36, 42);
+            button.Size(36, PromptStrip.KeyHeight);
             caption = ui.Art.Text(Root, "", 17, Gold);
-            caption.Size(124, 54);
+            caption.Size(124, PromptStrip.KeyHeight);
             strip = new PromptStrip(Root, ui.Art, ui.Inputs, false);
             strip.Root.Size(grow: 1);
         }

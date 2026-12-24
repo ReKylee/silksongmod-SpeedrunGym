@@ -11,8 +11,8 @@ internal sealed class VaultReader(DashVaults vaults) {
             bump = default;
             vaults.BeginVault(now);
         }
-        else if (vaults.ApproachingVault) {
-            bool vaulted = state == "Dash To Vault";
+        else if (vaults.ApproachingVault && state != "Dash To Vault") {
+            bool vaulted = state == "Vault!";
             var barrier = !vaulted && bump.Hit ? Blocker(hero) : null;
             vaults.EndVault(now, vaulted, barrier);
         }
