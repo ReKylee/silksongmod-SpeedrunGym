@@ -27,11 +27,11 @@ internal static class NeutralPogo {
 
         var dive = session.Thrusts;
         var sequence = pogo.Sequence(requires: Ability.Downspike);
-        sequence.When(input.Jump.Performed).If(_ => !sequence.Running);
+        sequence.When(input.Jump.Performed, Press(input.Jump)).If(_ => !sequence.Running);
         sequence.On(session.Landed, _ => {
             if (!sequence.Running) sequence.Cancel();
         });
-        sequence.Start(dive.ThrustStarted, input.Pogo.Prompts)
+        sequence.Start(dive.ThrustStarted, Press(input.Down), With(input.Attack))
             .Until(dive.ThrustCancelled)
             .When(dive.Centered, Release(input.Move))
             .When(dive.ThrustBuffered, Press(input.Jump, "buffer"))
@@ -41,7 +41,10 @@ internal static class NeutralPogo {
             .Time(direction, follow => follow.Direction, "Move sooner after landing.")
             .Time(new Metric("Jump"), follow => follow.Jump, buffer)
             .Do(follow => {
-                if (follow.Moved && follow.Launched) sequence.Complete("Pogo landing and follow-up confirmed");
+                if (follow.Moved && follow.Launched) {
+                    bool measured = follow.Alignment.HasValue && follow.Direction.HasValue && follow.Jump.HasValue;
+                    sequence.Complete(measured ? "Pogo aligned" : "Pogo landing and follow-up confirmed");
+                }
                 else sequence.Report(Verdict.Almost, follow.Moved ? buffer : "Move again after landing.");
             });
         sequence.On(dive.LostNeutral, early => sequence.Report(Verdict.Missed,
