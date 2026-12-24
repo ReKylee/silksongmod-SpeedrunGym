@@ -15,6 +15,7 @@ internal sealed class PlayerInputReader(PracticeInputs inputs) : IDisposable {
     private InputHandler? handler;
     private HeroActions? actions;
     private int revision;
+    private int? attackCooldownResetFrame;
 
     private readonly List<Control> changes = [];
     internal PracticeInputs Inputs => inputs;
@@ -161,9 +162,16 @@ internal sealed class PlayerInputReader(PracticeInputs inputs) : IDisposable {
         if (!state.dashing && !state.airDashing && !state.isSprinting) return;
         bool ground = !airborne && state.onGround && !state.airDashing;
         inputs.Dash.Performed.Emit(new(now, airborne || state.airDashing, ground, hero.dashingDown, state.facingRight,
-            state.isBinding, protectedAtDash, cooldown, hero.attack_cooldown < cooldown));
+            state.isBinding, protectedAtDash, cooldown,
+            attackCooldownResetFrame == now.Frame || hero.attack_cooldown < cooldown));
         if (inputs.Attack.Timing.Start?.Frame == now.Frame)
             inputs.Attack.Timing.Sample(now, AttackInput(hero, hero.dashingDown && AcceptsInput(hero)));
+    }
+
+    internal void OnAttackCooldownReset(HeroController hero, Tick now, bool airborne, float before) {
+        if (!airborne || before <= 0 || hero.attack_cooldown >= before || attackCooldownResetFrame == now.Frame) return;
+        attackCooldownResetFrame = now.Frame;
+        inputs.AttackCooldownReset.Emit(now);
     }
 
     internal void OnAttack(HeroController hero, Tick now, Direction direction) {

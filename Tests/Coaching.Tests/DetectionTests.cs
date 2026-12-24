@@ -82,6 +82,45 @@ public sealed class DetectionTests {
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ANativeCooldownResetConfirmsANailResetRegardlessOfCallbackOrder(bool resetBeforeDash) {
+        var session = new PracticeSession(default) { Abilities = Ability.Dash };
+        var reset = session.Techniques.Single(t => t.Id == "needle-reset");
+        reset.Enabled = true;
+        session.Connect();
+
+        session.BeginFrame(new(5, .08));
+        session.Inputs.Attack.Performed.Emit(new(session.Now, Direction.Side, true, true, .1f));
+        session.BeginFrame(new(6, .10));
+        if (resetBeforeDash) session.Inputs.AttackCooldownReset.Emit(session.Now);
+        session.Inputs.Dash.Performed.Emit(new(session.Now, airborne: true, grounded: false, downward: false,
+            facingRight: true, binding: false, protection: false, cooldown: 0, reset: false));
+        if (!resetBeforeDash) {
+            session.BeginFrame(new(7, .11));
+            session.Inputs.AttackCooldownReset.Emit(session.Now);
+        }
+
+        var followUp = new Tick(11, .20);
+        session.BeginFrame(followUp);
+        session.Inputs.Attack.Timing.Sample(session.Now, new(true, false, pressed: true));
+        session.Inputs.Attack.Performed.Emit(new(session.Now, Direction.Side, true, true, .1f));
+
+        Assert.Equal(Verdict.Good, reset.History[0].Verdict);
+
+        session.BeginFrame(new(20, .30));
+        session.Inputs.Attack.Performed.Emit(new(session.Now, Direction.Side, true, true, .1f));
+        session.BeginFrame(new(21, .32));
+        session.Inputs.Dash.Performed.Emit(new(session.Now, airborne: true, grounded: false, downward: false,
+            facingRight: true, binding: false, protection: false, cooldown: 0, reset: false));
+        var unconfirmed = new Tick(32, .44);
+        session.Inputs.Attack.Timing.Sample(unconfirmed, new(true, false, pressed: true));
+        session.Inputs.Attack.Performed.Emit(new(unconfirmed, Direction.Side, true, true, .1f));
+
+        Assert.Equal(Verdict.Observed, reset.History[1].Verdict);
+    }
+
     [Fact]
     public void CircletHitsMustDamageTheSameTarget() {
         var window = new CircletWindow();

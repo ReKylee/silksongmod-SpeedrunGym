@@ -26,9 +26,22 @@ internal static class ActionHooks {
     [HarmonyPostfix, HarmonyPatch(nameof(HeroController.HeroDash))]
     private static void Dashed(HeroController __instance, (bool Airborne, float Cooldown) __state) {
         var before = __state;
+        if (!Runtime.Observing(__instance) || Runtime.Game is not { } game) return;
+        var now = Runtime.Now;
+        game.InputReader.OnAttackCooldownReset(__instance, now, before.Airborne, before.Cooldown);
+        game.InputReader.OnDash(__instance, now, before.Airborne, before.Cooldown,
+            ContactReader.Protection(__instance));
+    }
+
+    [HarmonyPrefix, HarmonyPatch(nameof(HeroController.ResetAttacksDash))]
+    private static void BeforeAttackCooldownReset(HeroController __instance, out (bool Airborne, float Cooldown) __state) =>
+        __state = (!__instance.cState.onGround, __instance.attack_cooldown);
+
+    [HarmonyPostfix, HarmonyPatch(nameof(HeroController.ResetAttacksDash))]
+    private static void AttackCooldownReset(HeroController __instance, (bool Airborne, float Cooldown) __state) {
+        var before = __state;
         if (Runtime.Observing(__instance))
-            Runtime.Game?.InputReader.OnDash(__instance, Runtime.Now, before.Airborne, before.Cooldown,
-                ContactReader.Protection(__instance));
+            Runtime.Game?.InputReader.OnAttackCooldownReset(__instance, Runtime.Now, before.Airborne, before.Cooldown);
     }
 
     [HarmonyPrefix, HarmonyPatch(nameof(HeroController.Attack))]

@@ -12,5 +12,5 @@ internal readonly struct DashMove(Tick time, bool airborne, bool grounded, bool 
     internal bool Binding => binding;
     internal bool Protected => protection;
     internal float Cooldown => cooldown;
-    internal bool Reset => reset;
+    internal bool CooldownReset => reset;
 }

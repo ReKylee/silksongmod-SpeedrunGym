@@ -19,6 +19,7 @@ internal sealed class PracticeInputs {
 
     internal Signal<Tick> WallJumped { get; } = new();
     internal Signal<Tick> ScriptedJumped { get; } = new();
+    internal Signal<Tick> AttackCooldownReset { get; } = new();
     internal Signal<Tick> SprintStarted { get; }
     internal Signal<Tick> SprintStopped { get; } = new();
     internal Signal<Tick> SprintAttack { get; }
