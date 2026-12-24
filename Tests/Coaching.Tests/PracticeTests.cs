@@ -37,7 +37,7 @@ public sealed class PracticeTests {
         session.Inputs.SprintAttack.Emit(session.Now);
         session.Inputs.Dash.Released.Emit(session.Now);
         session.Inputs.Dash.Performed.Emit(new(Frame(2), airborne: false, grounded: true, downward: false,
-            facingRight: true, binding: false, protection: false, cooldown: 0, reset: false));
+            facingRight: true, binding: false, protection: false, cooldown: 0));
         session.Inputs.Attack.Timing.Sample(Frame(3), new(true, false));
         if (jumpFirst) session.Inputs.Jump.Performed.Emit(new(Frame(4), false, false));
         session.Inputs.Attack.Performed.Emit(new(Frame(5), Direction.Side, jumpFirst, true, .2f));
@@ -45,7 +45,7 @@ public sealed class PracticeTests {
         Assert.Equal(FirstSteps(5), route.Matched);
 
         session.Inputs.Dash.Performed.Emit(new(Frame(7), airborne: true, grounded: false, downward: false,
-            facingRight: true, binding: false, protection: false, cooldown: 0, reset: false));
+            facingRight: true, binding: false, protection: false, cooldown: 0));
         session.Inputs.Attack.Timing.Sample(session.Now, new(false, true));
         session.Inputs.Attack.Timing.Sample(Frame(8), new(true, true));
         session.Inputs.Attack.Performed.Emit(new(session.Now, Direction.Side, true, true, .2f));
@@ -73,7 +73,7 @@ public sealed class PracticeTests {
         Frame(62, 1.21);
         Assert.Equal(0UL, route.Matched);
         session.Inputs.Dash.Performed.Emit(new(Frame(63, 1.22), airborne: false, grounded: true, downward: false,
-            facingRight: true, binding: false, protection: false, cooldown: 0, reset: false));
+            facingRight: true, binding: false, protection: false, cooldown: 0));
         Assert.False(session.Inputs.Attack.Timing.Active);
         Assert.Equal(0, pair.History.Count);
     }

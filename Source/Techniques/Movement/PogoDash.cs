@@ -25,7 +25,7 @@ internal static class PogoDash {
 
         sequence.When(input.SprintStarted, Hold(input.Dash));
         sequence.Start(input.Jump.Performed, Press(input.Jump)).If(jump => jump.Sprint).Await(input.DownAttack);
-        sequence.When(input.Dash.Released, Release(input.Dash)).If(_ => sequence.Running);
+        sequence.During(input.Dash.Released, Release(input.Dash));
         var pogo = sequence.Then(input.Pogo, Press(input.Down), With(input.Attack))
             .Time(new Metric("Pogo"), "Start the pogo sooner.").Await(input.Dash.Timing);
         sequence.Then(input.Dash.Performed, Press(input.Dash))

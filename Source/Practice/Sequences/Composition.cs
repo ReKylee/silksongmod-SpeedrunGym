@@ -18,6 +18,9 @@ internal static class Composition {
     internal static Step<T> When<T>(this ISequence chain, Signal<T> signal, params Prompt[] prompts) =>
         chain.Sequence.Listen(signal, prompts, Stage.Optional, Ability.None);
 
+    internal static Step<T> During<T>(this ISequence chain, Signal<T> signal, params Prompt[] prompts) =>
+        chain.Sequence.Listen(signal, prompts, Stage.Optional, Ability.None).If(_ => chain.Sequence.Running);
+
     internal static Step<T> Then<T>(this ISequence chain, Signal<T> signal, Ability requires, params Prompt[] prompts) =>
         chain.Sequence.Listen(signal, prompts, Stage.Next, requires);
 

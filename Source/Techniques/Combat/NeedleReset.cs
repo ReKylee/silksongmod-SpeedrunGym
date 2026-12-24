@@ -27,11 +27,11 @@ internal static class NeedleReset {
 
         void Define(Sequence sequence, bool airborne) {
             double deadline = 0;
-            bool resetEarly = false, late = false;
+            bool late = false;
+            var cooldownReset = sequence.During(input.AttackCooldownReset);
             if (airborne) sequence.When(input.Jump.Performed, Press(input.Jump));
             sequence.Start(input.Needle, Press(input.Attack)).If(swing => swing.Airborne == airborne)
                 .Do(swing => {
-                    resetEarly = false;
                     late = false;
                     deadline = swing.Time.Seconds + swing.Cooldown;
                     sequence.Technique!.Hint = "Swing registered. Waiting for an air dash.";
@@ -43,17 +43,14 @@ internal static class NeedleReset {
                     sequence.Cancel();
                     return false;
                 }).Do(move => {
-                    resetEarly |= move.CooldownReset;
                     late = move.Cooldown <= 0 && deadline <= move.Time.Seconds;
                     if (move.Cooldown > 0) deadline = move.Time.Seconds + move.Cooldown;
                     sequence.Technique!.Hint = "Air dash registered. Waiting for the next swing.";
                 }).Await(input.Attack.Timing);
-            sequence.On(input.AttackCooldownReset, _ => {
-                if (sequence.Running) resetEarly = true;
-            });
             dash.Then(input.Attack.Performed, Press(input.Attack)).Time(SecondSlash, SecondSlashCue)
                 .Do(swing => {
-                    if (resetEarly || swing.Time.Seconds < deadline) sequence.Complete("Reset confirmed", "Reset");
+                    if (sequence.Has(cooldownReset) || swing.Time.Seconds < deadline)
+                        sequence.Complete("Reset confirmed", "Reset");
                     else if (late) sequence.Report(Verdict.Almost, "Dash sooner after the first attack.", compact: "Dash sooner");
                     else sequence.Report(Verdict.Observed, "Air dash between swings");
                 });

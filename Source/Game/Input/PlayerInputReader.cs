@@ -162,8 +162,7 @@ internal sealed class PlayerInputReader(PracticeInputs inputs) : IDisposable {
         if (!state.dashing && !state.airDashing && !state.isSprinting) return;
         bool ground = !airborne && state.onGround && !state.airDashing;
         inputs.Dash.Performed.Emit(new(now, airborne || state.airDashing, ground, hero.dashingDown, state.facingRight,
-            state.isBinding, protectedAtDash, cooldown,
-            attackCooldownResetFrame == now.Frame || hero.attack_cooldown < cooldown));
+            state.isBinding, protectedAtDash, cooldown));
         if (inputs.Attack.Timing.Start?.Frame == now.Frame)
             inputs.Attack.Timing.Sample(now, AttackInput(hero, hero.dashingDown && AcceptsInput(hero)));
     }

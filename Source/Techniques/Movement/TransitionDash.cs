@@ -20,7 +20,7 @@ internal static class TransitionDash {
         var dash = input.Dash;
         var carried = entry.When(session.Entered, Hold(input.Dash)).If(sprinting => sprinting);
         var entered = entry.Start(session.Entered, Note("room edge")).Await(input.Dash.Timing);
-        var released = entry.When(dash.Released, Release(dash)).If(_ => entry.Running);
+        var released = entry.During(dash.Released, Release(dash));
         entered.Do(sprinting => {
             if (sprinting && !dash.Held) released.Receive(entry.Now);
         });
