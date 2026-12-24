@@ -1,6 +1,5 @@
 using System;
 using System.Text;
-using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Practice;
 
@@ -9,6 +8,7 @@ internal static class Metrics {
         Metric.HeightAlignment => "Pogo landing",
         Metric.Direction => "Move again",
         Metric.WallJump => "Walljump",
+        Metric.PastReach => "Past walljump reach",
         Metric.SecondSlash => "Second slash",
         Metric.MiddleSlash => "Middle slash",
         Metric.FinalSlash => "Final slash",
@@ -28,24 +28,6 @@ internal static class Metrics {
 
     internal static bool Timed(Metric metric) => metric is not
         (Metric.CastDirection or Metric.HeightGain or Metric.WallRise or Metric.Peak or Metric.Distance or Metric.Damage);
-
-    internal static string Correction(Technique technique, in Measure error) => (technique, error.Metric) switch {
-        (_, Metric.HeightAlignment) => error.Value < 0 ? "Start the pogo higher." : "Start the pogo lower.",
-        (_, Metric.Direction) => "Move sooner after landing.",
-        (_, Metric.Jump) => "Buffer Jump just before landing.",
-        (_, Metric.WallCling) => "Press Jump sooner after clinging.",
-        (_, Metric.WallJump) => "Queue Jump sooner.",
-        (_, Metric.Pogo) => "Press Down and Attack sooner.",
-        (Technique.PogoDash, Metric.Dash) => "Repress Sprint as the pogo ends.",
-        (Technique.DashAttackDash, _) => "Release and repress Sprint sooner.",
-        (Technique.TransitionDash, _) => "Press Dash sooner as the room opens.",
-        (_, Metric.Dash) => "Dash sooner.",
-        (_, Metric.MiddleSlash) => "Slash sooner after the first dash.",
-        (_, Metric.FinalSlash) => "Slash sooner after the air dash.",
-        (_, Metric.CastDelay) => "Cast sooner.",
-        (_, Metric.Repress) => "Repress Jump sooner.",
-        _ => "Attack sooner after the dash."
-    };
 
     internal static string? Format(in Result result, bool timing, bool frames) {
         StringBuilder? text = null;

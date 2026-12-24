@@ -70,7 +70,7 @@ internal static class HeroHooks {
         try {
             var capture = Active(__instance);
             capture?.Movement.BeforeDownAttack(__instance);
-            capture?.Observe(__instance, new(Runtime.Now, Control.Attack));
+            capture?.Observe(__instance, new(Runtime.Now, QueuedAction.Attack));
         } catch (Exception error) { Log.Error(error); }
     }
 
@@ -84,7 +84,7 @@ internal static class HeroHooks {
     private static void DashRequested(HeroController __instance, out Recovery __state) {
         var capture = Active(__instance);
         __state = capture == null ? default : new(__instance);
-        capture?.Observe(__instance, new(Runtime.Now, Control.Dash));
+        capture?.Observe(__instance, new(Runtime.Now, QueuedAction.Dash));
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.HeroDash))]
@@ -110,7 +110,7 @@ internal static class HeroHooks {
     }
 
     [HarmonyPrefix, HarmonyPatch(typeof(HeroController), nameof(HeroController.Attack))]
-    private static void SwingRequest(HeroController __instance) => Active(__instance)?.Observe(__instance, new(Runtime.Now, Control.Attack));
+    private static void SwingRequest(HeroController __instance) => Active(__instance)?.Observe(__instance, new(Runtime.Now, QueuedAction.Attack));
 
     [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.Attack))]
     private static void SwingExecuted(HeroController __instance, AttackDirection attackDir) {
@@ -169,7 +169,7 @@ internal static class GameHooks {
             var hero = HeroController.UnsafeInstance;
             if (!hero) return;
             bool combat = actions.Combat.NeedsState(__instance, hero, name);
-            if ((!combat && !movement) || !Runtime.Observing(hero) || Time.timeScale <= 0) return;
+            if ((!combat && !movement) || !Runtime.Observing(hero)) return;
             var now = Runtime.Now;
             if (combat) actions.Combat.OnState(hero, __instance, state, now);
             if (movement) actions.Movement.OnState(hero, __instance, state, now);

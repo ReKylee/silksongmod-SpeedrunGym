@@ -41,14 +41,12 @@ internal sealed class PracticeHud : IDisposable {
     internal void Show(Result result) {
         if (result.Verdict == Verdict.Good && !settings.ShowGood.Value ||
             result.Verdict == Verdict.Observed && !settings.ShowObserved.Value) return;
-        var entry = Catalog.Get(result.Technique);
-        var details = Metrics.Format(result, settings.ShowTiming.Value, settings.ShowFrames.Value);
-        cards.Add(result.Verdict, entry.Name, result.Message, details, entry.ShortName, result.Compact);
+        var entry = result.Technique;
+        cards.Add(entry.Name, result.Message, entry.ShortName, result);
     }
 
     internal void Notice(string title, string message) {
-        if (settings.ShowObserved.Value)
-            cards.Add(Verdict.Observed, title, message, null, title, null, notice: true);
+        if (settings.ShowObserved.Value) cards.Add(title, message, title);
     }
 
     internal void Update(HeroController? hero, bool paused, RulerSnapshot snapshot, SpeedReading speed) {
@@ -63,7 +61,7 @@ internal sealed class PracticeHud : IDisposable {
 
     private static bool CanDisplay(HeroController? hero, Technique entry) {
         if (Runtime.Playable(hero)) return true;
-        return entry is Technique.TransitionDash or Technique.BrewMovement && hero && hero!.isActiveAndEnabled
+        return entry.ShowDuringTransition && hero && hero!.isActiveAndEnabled
             && hero.cState is { transitioning: true, dead: false, isPaused: false };
     }
 

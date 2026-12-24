@@ -2,13 +2,11 @@ using UnityEngine;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Movement;
-using SpeedrunGym.Practice;
-using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Game;
 
 // Native launch and collision callbacks give the vertical sample a physical start and stop.
-internal sealed class FlightReader(PracticeSession session, Settings settings, SprintJump sprint, WallTiming wall) {
+internal sealed class FlightReader(Settings settings, ThrustLanding landing, SprintTiming sprint, WallTiming wall) {
     private enum Flight { None, Ground, Sprint, Wall }
     private enum Dive { None, Ready, Thrust, Falling }
 
@@ -25,14 +23,15 @@ internal sealed class FlightReader(PracticeSession session, Settings settings, S
     private bool relaunch, peaked;
     private float? groundPeak, sprintPeak, wallPeak, pogoHeight;
 
-    internal bool StepEnabled => settings.StepHeight.Value != StepJumpMode.Off ||
-        session.Options.Watches(Technique.StepJump) || session.Options.Watches(Technique.LazymanJump);
-    private bool SprintEnabled => settings.SprintGuide.Value || session.Options.Watches(Technique.SprintJump);
+    internal bool StepEnabled => settings.StepHeight.Value != StepJumpMode.Off || sprint.StepEnabled;
+    private bool SprintEnabled => settings.SprintGuide.Value || sprint.ReadHeight;
     private bool GroundEnabled => settings.GroundGuide.Value || settings.PogoGuide.Value;
     private bool AllWalls => settings.WallHeight.Value is WallHeightMode.EveryWallJump or WallHeightMode.LinesOnly;
-    internal bool Enabled => GroundEnabled || SprintEnabled || StepEnabled || AllWalls || settings.AlwaysShowLines.Value;
-    internal bool NeedsJump => StepEnabled || SprintEnabled ||
-        settings.ShowCloak.Value && (GroundEnabled || settings.WallHeight.Value == WallHeightMode.EveryWallJump);
+    internal bool Enabled => GroundEnabled || SprintEnabled || StepEnabled || AllWalls || settings.AlwaysShowLines.Value
+        || wall.NeedsContact || settings.WallHeight.Value == WallHeightMode.WithTiming && wall.Enabled;
+    internal Watch Inputs => settings.StepHeight.Value != StepJumpMode.Off ? Watch.Jump | Watch.Dash
+        : settings.ShowCloak.Value && (GroundEnabled || SprintEnabled || settings.WallHeight.Value == WallHeightMode.EveryWallJump)
+            ? Watch.Jump : Watch.None;
     internal RulerSnapshot Ruler => ruler.Read(settings.Enabled.Value && settings.AlwaysShowLines.Value, settings.ShowPrevious.Value);
 
     internal void ObserveInput(HeroController hero, ButtonState jump) {
@@ -110,7 +109,7 @@ internal sealed class FlightReader(PracticeSession session, Settings settings, S
             || config.DownSlashType != HeroControllerConfig.DownSlashTypes.DownSpike
             || terrain.FlatFloor(hero) is not { } surface) return false;
         var current = PhysicsContext.Thrust(hero);
-        if (session.Options.TimingFor(Technique.NeutralPogo).LandingMs is not { } margin
+        if (landing.Margin is not { } margin
             || current.Target(margin) is not { } target) return false;
         if (!SameThrust(hero)) pogoHeight = null;
         crest = config;
@@ -144,10 +143,10 @@ internal sealed class FlightReader(PracticeSession session, Settings settings, S
     internal void WallLaunch(HeroController hero, Tick now, bool timed) {
         var mode = settings.WallHeight.Value;
         bool meter = mode == WallHeightMode.EveryWallJump || mode == WallHeightMode.WithTiming && timed;
+        if (meter || wall.Measuring) Begin(hero, now, Flight.Wall, false);
         if (meter || mode == WallHeightMode.LinesOnly || ruler.Active)
             ruler.Begin(Feet(hero), hero.cState.facingRight, settings.Side.Value,
                 meter ? HeightReference.Wall : null, meter ? wallPeak : null, meter ? RulerMode.Wall : RulerMode.LinesOnly);
-        if (meter || wall.Measuring) Begin(hero, now, Flight.Wall, false);
     }
 
     internal void Grounded(HeroController hero) {

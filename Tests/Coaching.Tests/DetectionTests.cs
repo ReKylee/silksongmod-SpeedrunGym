@@ -10,12 +10,12 @@ public sealed class DetectionTests {
     [Fact]
     public void ACancelledQueueCannotMoveALaterPressToTheStartOfTheWindow() {
         var window = new ActionWindow();
-        window.Begin(Control.Attack, new(1, 0), new(false, true));
-        window.Observe(new(new(2, .01), Control.Attack, new ActionSample(true, false)));
-        window.Observe(new(new(4, .03), Control.Attack, new ActionSample(true, true)));
+        window.Begin(QueuedAction.Attack, new(1, 0), new(false, true));
+        window.Observe(new(new(2, .01), QueuedAction.Attack, new ActionSample(true, false)));
+        window.Observe(new(new(4, .03), QueuedAction.Attack, new ActionSample(true, true)));
         var swing = new Tick(5, .04);
-        window.Observe(new(swing, Control.Attack, new ActionSample(true, true)));
-        window.Observe(new(swing, Control.Attack, new ActionSample(false, false)));
+        window.Observe(new(swing, QueuedAction.Attack, new ActionSample(true, true)));
+        window.Observe(new(swing, QueuedAction.Attack, new ActionSample(false, false)));
         Assert.Equal(2, window.Delay(swing)?.Frames);
     }
 

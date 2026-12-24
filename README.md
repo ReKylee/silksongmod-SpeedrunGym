@@ -79,11 +79,13 @@ Changing rooms clears the gold comparison mark. Your results stay in the journal
 
 ## Adding a technique
 
-Define the prompts in `Source/Techniques`. The journal and pinned strip share the same checkpoints. For a timed move, list the required measurements and default margin in the entry. Triple hit uses `timing: new(60, [Metric.MiddleSlash, Metric.FinalSlash])`. Other measurements appear in the charts without affecting the grade.
+Add a declaration to the matching folder in [Source/Techniques](Source/Techniques). Give it a stable ID, journal prompts, timing and a `compose` function. The journal, settings and pinned strip pick it up automatically. Each practice session calls `compose` once, so keep attempt state inside it.
 
-Read game callbacks in `Source/Game`. Pass observations to the movement or combat detector that owns the attempt. Use `ActionWindow` to time a queued action from its first opportunity.
+[TripleHit.cs](Source/Techniques/Combat/TripleHit.cs) shows how to extend a sprint attack cancel. Attach accepted actions and their timing measurements to the prompts with `.On(...)`. Pass `move.Chain(400)` to `AfterCancel` to allow 400 ms between steps. Actions grouped in one step can arrive in either order.
 
-Confirm checkpoints as the game accepts each action. Cancel unfinished progress when the attempt expires. Call `session.Report` with the measurements to grade a timed move. The session records tracked attempts only. Resetting a detector should discard its state silently.
+[PogoDash.cs](Source/Techniques/Movement/PogoDash.cs) uses the sprint jump and two action windows. Each window measures from the first opportunity to act. Use `Watch` for the controls that need sampling. Add a shared observation in [Source/Game](Source/Game) only when the game event you need is missing.
+
+Use `move.Complete` to finish the pin and grade an attempt. If a chain already confirmed the final step, use `move.RecordOutcome`. A pinned technique can show progress with tracking off. Only tracked attempts enter history.
 
 ## Build
 

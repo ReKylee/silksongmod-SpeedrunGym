@@ -7,7 +7,7 @@ namespace SpeedrunGym.Practice;
 internal enum Verdict { Good, Almost, Missed, Observed }
 
 internal enum Metric {
-    HeightAlignment, Direction, Jump, WallJump, Pogo, Dash, Slash, SecondSlash, MiddleSlash,
+    HeightAlignment, Direction, Jump, WallJump, PastReach, Pogo, Dash, Slash, SecondSlash, MiddleSlash,
     FinalSlash, CastDelay, CastDirection, WallCling, Repress, WallRise, HeightGain, CoyoteWindow,
     Coyote, LandingOffset, Gap, Damage, Distance, Duration, Peak, QueueWait
 }
@@ -22,6 +22,9 @@ internal readonly struct Measure {
         Value = value;
         Frames = frames;
     }
+
+    internal static Measure? WallRise(float? height) =>
+        height is > 0 ? new Measure(Metric.WallRise, height.Value) : null;
 
     internal static Measure? Time(Metric metric, Interval? value) =>
         value is { } d ? new Measure(metric, d.Milliseconds, d.Frames) : null;
@@ -40,6 +43,14 @@ internal readonly struct Measurements {
 
     private static Measure? Valid(Measure? m) => m.HasValue && double.IsFinite(m.Value.Value) ? m : null;
 
+    internal Measurements Append(Measure sample) {
+        if (!a.HasValue) return new(sample);
+        if (!b.HasValue) return new(a, sample);
+        if (!c.HasValue) return new(a, b, sample);
+        if (!d.HasValue) return new(a, b, c, sample);
+        throw new InvalidOperationException("Too many measurements in one attempt.");
+    }
+
     internal Measure? Find(Metric metric) {
         for (int i = 0; i < Capacity; i++)
             if (this[i] is { } sample && sample.Metric == metric) return sample;
@@ -52,9 +63,8 @@ internal readonly struct Measurements {
 }
 
 internal readonly struct Result(Technique technique, Verdict verdict, string message,
-    Measurements measurements, string? compact, bool timed = false) {
+    Measurements measurements, string? compact) {
     internal Technique Technique { get; } = technique;
-    internal bool Timed { get; } = timed;
     internal Verdict Verdict { get; } = verdict;
     internal string Message { get; } = message;
     internal Measurements Measurements { get; } = measurements;

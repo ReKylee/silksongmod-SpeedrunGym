@@ -1,16 +1,23 @@
+using System;
+using System.Collections.Generic;
+using SpeedrunGym.Practice;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Inputs;
-using SpeedrunGym.Practice;
-using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Movement;
 
 internal enum WallBlock { Clear, OutOfReach, NoDirection, NonSlider, TooShort, DownDash, Locked }
 
-internal sealed class WallTiming(PracticeSession session) {
-    private const Technique Queue = Technique.WallJump;
-    private const Technique Cling = Technique.WallCling;
-    private const Technique Repress = Technique.JumpRepress;
+internal readonly struct WallTakeoff(Interval? queue, Interval? wait, Interval? touch, Interval? cling, Interval? repress) {
+    internal Interval? Queue { get; } = queue;
+    internal Interval? Wait { get; } = wait;
+    internal Interval? Touch { get; } = touch;
+    internal Interval? Cling { get; } = cling;
+    internal Interval? Repress { get; } = repress;
+}
+
+// Keep the takeoff separate from live contact. Hornet can reach the next wall before the peak.
+internal sealed class WallTiming {
     private ContactSpan reach, contact, sliding;
     private bool approaching, pressingWall;
     private Pending<Interval?> accepted;
@@ -18,39 +25,50 @@ internal sealed class WallTiming(PracticeSession session) {
     private Tick lastEligible;
     private Tick? closed;
     private RepressWindow release;
-    private Interval? heldCling;
-    private Interval? repress, gap;
-    private WallTakeoff? rising;
+    private Interval? heldCling, repress, gap;
     private Tick? launch;
+    private WallTakeoff? rising;
 
-    private readonly struct WallTakeoff(Interval? queue, Interval? wait, Interval? touch, Interval? cling,
-        Interval? delay, bool queued) {
-        internal Interval? Queue { get; } = queue;
-        internal Interval? Wait { get; } = wait;
-        internal Interval? Touch { get; } = touch;
-        internal Interval? Cling { get; } = cling;
-        internal Interval? Repress { get; } = delay;
-        internal bool Queued { get; } = queued;
-    }
-
+    internal bool ReadReach, ReadCling, ReadRepress, AllowCloakless;
+    internal bool NeedsContact => ReadReach || ReadCling;
+    internal bool Enabled => NeedsContact || ReadRepress;
     internal bool Measuring => rising.HasValue;
-    internal bool HasRepress => repress.HasValue;
     internal bool Launched(Tick now) => launch?.Frame == now.Frame;
     internal bool JustLeftReach(Tick now) => now.Within(closed, 200);
+    private readonly List<TechniqueState> combined = [];
+    internal void IncludeRepress(TechniqueState move) => combined.Add(move);
+    private bool MergeCling => combined.Exists(move => move.Tracked);
+    internal event Action? Configuring;
+
+    internal void Configure() {
+        ReadReach = ReadCling = ReadRepress = false;
+        Configuring?.Invoke();
+        if (!Enabled) Reset();
+    }
+
+    internal bool ShowRuler { get; set; }
+
+    internal event Action? Approached, PressedWall, StartedCling, Released, Repressed;
+    internal event Action? ReachLost, ContactLost, ReleaseLost;
+    internal event Action<Interval, Interval, bool>? RepressMeasured;
+    internal event Action<WallTakeoff>? TookOff;
+    internal event Action<WallTakeoff, float?>? Peaked;
+    internal event Action<WallBlock, bool>? Blocked;
+    internal event Action<Interval>? OutsideReach;
+    internal event Action<float>? Short;
 
     internal void ObserveContact(Tick now, bool touching, bool clinging, bool toward) {
-        if (!touching && contact.Since.HasValue && !heldCling.HasValue) session.Progress.Cancel(Cling);
+        if (!touching && contact.Since.HasValue && !heldCling.HasValue) ContactLost?.Invoke();
         contact.Observe(now, touching);
-        if (touching && toward && !pressingWall) session.Progress.Confirm(Cling, Mark.Move);
+        if (touching && toward && !pressingWall) PressedWall?.Invoke();
         pressingWall = touching && toward;
-        bool starting = clinging && !sliding.Since.HasValue;
+        if (clinging && !sliding.Since.HasValue) StartedCling?.Invoke();
         sliding.Observe(now, clinging);
-        if (starting) session.Progress.Confirm(Cling, Mark.Cling);
     }
 
     internal void ObserveReach(Tick now, WallBlock reason, bool toward) {
         bool clear = reason == WallBlock.Clear;
-        if (clear && toward && !approaching) session.Progress.Confirm(Queue, Mark.Move);
+        if (clear && toward && !approaching) Approached?.Invoke();
         approaching = clear && toward;
         if (clear) {
             lastEligible = now;
@@ -58,7 +76,7 @@ internal sealed class WallTiming(PracticeSession session) {
         }
         else if (reach.Since.HasValue) {
             closed = now;
-            if (!accepted.Active) session.Progress.Cancel(Queue);
+            if (!accepted.Active) ReachLost?.Invoke();
         }
         reach.Observe(now, clear);
     }
@@ -78,75 +96,48 @@ internal sealed class WallTiming(PracticeSession session) {
             return;
         }
         if (jump == Edge.Pressed) heldCling = sliding.Duration(now);
-        if (jump == Edge.Released) session.Progress.Confirm(Repress, Mark.ReleaseJump);
+        if (jump == Edge.Released) Released?.Invoke();
         bool waiting = release.Release.HasValue;
         if (!release.Observe(now, jump)) {
-            if (waiting && !release.Release.HasValue) session.Progress.Cancel(Repress);
+            if (waiting && !release.Release.HasValue) ReleaseLost?.Invoke();
             return;
         }
-
         gap = release.Gap;
         repress = release.Delay;
-        session.Progress.Confirm(Repress, Mark.Finish);
-        // Defer only a press that a tracked walljump might absorb.
-        if (!heldCling.HasValue || !session.Options.Tracks(Cling)) FinishRepress(merged: false, keepDelay: true);
+        Repressed?.Invoke();
+        if (!heldCling.HasValue || !MergeCling)
+            FinishRepress(merged: false, keepDelay: true);
     }
 
     private void FinishRepress(bool merged, bool keepDelay = false) {
-        if (gap.HasValue && repress is { } delay)
-            session.Report(Repress, "Jump repressed on time",
-                new(Measure.Time(Metric.Repress, delay), Measure.Time(Metric.Gap, gap)), merged: merged);
+        if (gap is { } span && repress is { } delay) RepressMeasured?.Invoke(delay, span, merged);
         gap = null;
         if (!keepDelay) repress = null;
     }
 
-    internal void Launch(Tick now, bool fromQueue) {
+    internal bool Launch(Tick now, bool fromQueue) {
         launch = now;
         bool queued = fromQueue && accepted.Active;
-        var queue = queued ? accepted.Value : reach.Duration(now);
-        var touch = contact.Duration(now);
-        if (queued) {
-            session.Progress.Confirm(Queue, Mark.Buffer);
-            session.Progress.Confirm(Queue, Mark.Finish);
-        }
-        else session.Progress.Cancel(Queue);
-        if (heldCling.HasValue) session.Progress.Confirm(Cling, Mark.Finish);
-        bool reportQueue = session.Options.Tracks(Queue) &&
-            (queued || queue is { Milliseconds: < 150 } || touch is { Milliseconds: < 150 });
-        bool reportCling = heldCling.HasValue && session.Options.Tracks(Cling);
-        if (reportQueue || reportCling)
-            rising = new WallTakeoff(queue, queued ? now - accepted.At : null, touch, heldCling, repress, queued);
-        FinishRepress(reportCling);
+        var jump = new WallTakeoff(queued ? accepted.Value : reach.Duration(now), queued ? now - accepted.At : null,
+            contact.Duration(now), heldCling, repress);
+        ShowRuler = false;
+        TookOff?.Invoke(jump);
+        FinishRepress(heldCling.HasValue && MergeCling);
         ClearContact();
+        return Measuring || ShowRuler;
     }
+
+    internal void MeasureRise(WallTakeoff jump) => rising = jump;
 
     internal void Peak(float? height) {
         if (rising is not { } jump) return;
         rising = null;
-        Measure? rise = height is > 0 ? new Measure(Metric.WallRise, height.Value) : null;
-        var cling = Measure.Time(Metric.WallCling, jump.Cling);
-        var delay = Measure.Time(Metric.Repress, jump.Repress);
-        if (session.Options.Tracks(Queue)) ReportLaunch(jump, rise, delay, cling);
-        if (jump.Cling.HasValue) session.Report(Cling, "Walljump on time", new(cling, delay, rise));
-    }
-
-    private void ReportLaunch(in WallTakeoff jump, Measure? rise, Measure? delay, Measure? cling) {
-        if (jump.Queued) {
-            var extra = jump.Wait is { Frames: > 0 } ? Measure.Time(Metric.QueueWait, jump.Wait) : cling;
-            session.Report(Queue, "Queued walljump confirmed",
-                new(Measure.Time(Metric.WallJump, jump.Queue), delay, extra, rise));
-        }
-        else if (jump.Queue is { Milliseconds: < 150 })
-            session.Report(Queue, Verdict.Almost, "Queue Jump before touching the wall.",
-                new(Measure.Time(Metric.WallJump, jump.Queue), delay, cling, rise));
-        else if (jump.Touch is { Milliseconds: < 150 })
-            session.Report(Queue, Verdict.Observed, "Contact walljump confirmed",
-                new(Measure.Time(Metric.Duration, jump.Touch), delay, cling, rise));
+        Peaked?.Invoke(jump, height);
     }
 
     internal void ReleaseBuffer(bool queued, bool buffered) {
         if (!queued && !buffered && heldCling.HasValue) {
-            if (!contact.Since.HasValue) session.Progress.Cancel(Cling);
+            if (!contact.Since.HasValue) ContactLost?.Invoke();
             heldCling = null;
         }
         if (queued) early.Clear();
@@ -155,44 +146,32 @@ internal sealed class WallTiming(PracticeSession session) {
 
     private void ClearQueue() {
         if (!accepted.Active) return;
-        if (!reach.Since.HasValue) session.Progress.Cancel(Queue);
+        if (!reach.Since.HasValue) ReachLost?.Invoke();
         accepted.Clear();
     }
 
     internal void Miss(Tick now, WallBlock block, float? distance, bool directionBlocked) {
         early.Clear();
-        session.Progress.Cancel(Queue);
-        if (block == WallBlock.NoDirection)
-            session.Report(Queue, Verdict.Missed, "Hold a direction when pressing Jump.");
-        else if (reach.Since.HasValue)
-            session.Report(Queue, Verdict.Observed, directionBlocked ? "Direction held but movement was blocked." : "Jump did not queue.");
-        else if (JustLeftReach(now))
-            session.Report(Queue, Verdict.Missed, "Press Jump before leaving walljump reach.",
-                new(Measure.Time(Metric.WallJump, now - lastEligible)));
+        ReachLost?.Invoke();
+        if (block == WallBlock.NoDirection || reach.Since.HasValue) Blocked?.Invoke(block, directionBlocked);
+        else if (JustLeftReach(now)) OutsideReach?.Invoke(now - lastEligible);
         else if (block == WallBlock.OutOfReach) early.Set(now, distance);
-        else if (block != WallBlock.Locked)
-            session.Report(Queue, Verdict.Observed, block switch {
-                WallBlock.NonSlider => "This wall blocks sliding.",
-                WallBlock.TooShort => "This wall is too short.",
-                _ => "Downward dash blocked the queue.",
-            });
+        else if (block != WallBlock.Locked) Blocked?.Invoke(block, directionBlocked);
     }
 
     internal void SettleMiss(Tick now) {
         if (!early.Active) return;
         if (!early.Recent(now, 200)) {
-            if (early.Value is { } distance)
-                session.Report(Queue, Verdict.Missed, "Move closer before pressing Jump.", new(new Measure(Metric.Distance, distance)));
+            if (early.Value is { } distance) Short?.Invoke(distance);
         }
-        else if (reach.Since is { } opened)
-            session.Report(Queue, Verdict.Missed, "Press Jump once the wall is in reach.", new(Measure.Time(Metric.WallJump, early.At - opened)));
+        else if (reach.Since is { } opened) OutsideReach?.Invoke(early.At - opened);
         else return;
         early.Clear();
     }
 
     private void ClearContact() {
-        if (contact.Since.HasValue || sliding.Since.HasValue || heldCling.HasValue) session.Progress.Cancel(Cling);
-        if (reach.Since.HasValue || accepted.Active) session.Progress.Cancel(Queue);
+        if (contact.Since.HasValue || sliding.Since.HasValue || heldCling.HasValue) ContactLost?.Invoke();
+        if (reach.Since.HasValue || accepted.Active) ReachLost?.Invoke();
         sliding = reach = contact = default;
         approaching = pressingWall = false;
         accepted.Clear();
@@ -202,7 +181,7 @@ internal sealed class WallTiming(PracticeSession session) {
     }
 
     internal void ClearInput() {
-        if (release.Release.HasValue) session.Progress.Cancel(Repress);
+        if (release.Release.HasValue) ReleaseLost?.Invoke();
         release.Reset();
     }
 

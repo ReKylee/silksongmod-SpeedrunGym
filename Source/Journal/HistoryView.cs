@@ -6,7 +6,6 @@ using SpeedrunGym.Display;
 using SpeedrunGym.Game;
 using SpeedrunGym.Movement;
 using SpeedrunGym.Practice;
-using SpeedrunGym.Techniques;
 using static SpeedrunGym.Display.Widgets;
 
 namespace SpeedrunGym.Journal;
@@ -53,12 +52,14 @@ internal sealed class HistoryView {
         cardSize = latest.Root.Size();
     }
 
-    internal void Show(PracticeSession session, Technique key, bool detail, float width) {
-        var history = session[key];
+    internal void Show(TechniqueState technique, bool detail, float width) {
+        var history = technique.History;
         bool recorded = history.Count > 0;
-        string? waiting = session.LastHint(key);
+        string? waiting = technique.Hint;
         root.SetVisible(recorded || detail || waiting != null);
-        hint.SetVisible(!recorded);
+        hint.SetVisible(!recorded || waiting != null);
+        hint.text = waiting ?? (technique.Tracked ? "Try the technique to see your results."
+            : "Turn on tracking for this technique to record attempts.");
         heading.SetVisible(recorded && detail);
         totals.SetVisible(recorded && detail);
         plots.SetVisible(recorded && detail);
@@ -66,12 +67,8 @@ internal sealed class HistoryView {
         expand.interactable = !detail;
         recent.SetVisible(!detail);
         latest.Root.SetVisible(recorded);
-        if (!recorded) {
-            hint.text = !session.Options.Tracks(key) ? "Turn on tracking for this technique to record attempts."
-                : waiting ?? "Try the technique to see your results.";
-            return;
-        }
-        summary.Update(history, detail ? 40 : 20, session.Options.TimingFor(key), detail);
+        if (!recorded) return;
+        summary.Update(history, detail ? 40 : 20, technique.Timing, detail);
         outcomes.Outcomes(history, summary.Count);
         ref readonly var result = ref history[history.Count - 1];
         latest.Show(result.Verdict, "Last attempt", result.Message, Metrics.Format(result, true, settings.ShowFrames.Value), width);

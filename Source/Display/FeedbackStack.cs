@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using SpeedrunGym.Game;
@@ -16,7 +17,7 @@ internal sealed class FeedbackStack {
     private readonly Card notice;
     private ToastPlacement placement;
     private bool three;
-    private float cornerHeight;
+    private float cornerHeight, lifetime;
 
     internal bool HasAnchors { get; private set; }
 
@@ -28,43 +29,54 @@ internal sealed class FeedbackStack {
         for (int i = 0; i < Capacity; i++) idle.Push(new Card(parent, art));
     }
 
-    internal void Add(Verdict grade, string title, string summary, string? detail, string shortTitle,
-        string? compact, bool notice = false) {
-        SyncLayout();
-        if (notice) {
-            if (active.Remove(this.notice)) this.notice.Hide();
-        } else if (idle.Count == 0) {
-            Remove(active[0] == this.notice ? 1 : 0);
-        }
-
-        var card = notice ? this.notice : idle.Pop();
-        card.Age = card.Offset = 0;
-        card.Anchor = null;
-        card.Fade.alpha = 1;
-        if (placement != ToastPlacement.TopRight) {
-            var hero = HeroController.UnsafeInstance;
-            if (hero) {
-                card.Anchor = hero.transform.position + new Vector3(hero.cState.facingRight ? 1 : -1, 2, 0);
-                card.World.Glance(grade, compact ?? summary, shortTitle);
+    internal void Add(string title, string summary, string shortTitle, Result? result = null) {
+        try {
+            SyncLayout();
+            if (!result.HasValue) {
+                if (active.Remove(notice)) notice.Hide();
+            } else if (idle.Count == 0) {
+                Remove(active[0] == notice ? 1 : 0);
             }
+
+            var card = result.HasValue ? idle.Peek() : notice;
+            var grade = result?.Verdict ?? Verdict.Observed;
+            card.Age = card.Offset = 0;
+            card.Anchor = null;
+            card.Fade.alpha = 1;
+            if (placement != ToastPlacement.TopRight) {
+                var hero = HeroController.UnsafeInstance;
+                if (hero) {
+                    card.Anchor = hero.transform.position + new Vector3(hero.cState.facingRight ? 1 : -1, 2, 0);
+                    card.World.Glance(grade, result?.Compact ?? summary, shortTitle);
+                }
+            }
+            card.InCorner = placement != ToastPlacement.World || !card.Anchor.HasValue;
+            if (card.InCorner) {
+                var detail = result is { } attempt
+                    ? Metrics.Format(attempt, settings.ShowTiming.Value, settings.ShowFrames.Value) : null;
+                card.Corner.Show(grade, title, summary, detail);
+            }
+            if (result.HasValue) idle.Pop();
+            active.Add(card);
+            Layout();
+        } catch (Exception error) {
+            Log.Error("Could not show practice feedback", error);
         }
-        card.InCorner = placement != ToastPlacement.World || !card.Anchor.HasValue;
-        if (card.InCorner) card.Corner.Show(grade, title, summary, detail);
-        active.Add(card);
-        Layout();
     }
 
     internal void Step(float elapsed) {
         if (active.Count == 0) return;
         SyncLayout();
-        if (elapsed <= 0) return;
-        float lifetime = settings.Duration.Value;
+        bool rescale = lifetime != settings.Duration.Value;
+        if (elapsed <= 0 && !rescale) return;
+        lifetime = settings.Duration.Value;
         int total = active.Count;
         for (int i = total - 1; i >= 0; --i) {
             var card = active[i];
             card.Age += elapsed;
             if (card.Age >= lifetime) Remove(i);
-            else if (card.Age > lifetime * .8f) card.Fade.alpha = (lifetime - card.Age) / (lifetime * .2f);
+            else if (rescale || card.Age > lifetime * .8f)
+                card.Fade.alpha = Mathf.Clamp01((lifetime - card.Age) / (lifetime * .2f));
         }
         if (total != active.Count) Layout();
     }

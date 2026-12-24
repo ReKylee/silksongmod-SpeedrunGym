@@ -49,7 +49,7 @@ internal static class CombatHooks {
     [HarmonyPostfix, HarmonyPatch(typeof(HeroController), nameof(HeroController.GetWillThrowTool))]
     private static void Tool(HeroController __instance, bool reportFailure) {
         try {
-            if (reportFailure && Runtime.Combat is { NeedsUpdate: true } combat && Runtime.Observing(__instance))
+            if (reportFailure && Runtime.Combat is { Spear.WatchingDirection: true } combat && Runtime.Observing(__instance))
                 combat.DirectionalCast(__instance, Runtime.Now);
         } catch (Exception error) { Log.Error(error); }
     }
@@ -79,7 +79,7 @@ internal static class CombatHooks {
     [HarmonyPostfix, HarmonyPatch(typeof(HealthManager), nameof(HealthManager.TakeDamage))]
     private static void Damage(HealthManager __instance, HitInstance hitInstance, int __state) {
         try {
-            if (Runtime.Combat is not { Circlet: true } combat) return;
+            if (Runtime.Combat is not { Effects.Watching: true } combat) return;
             var hero = HeroController.UnsafeInstance;
             if (Runtime.Observing(hero)) combat.Effects.Damage(hero, __instance, hitInstance, __state);
         } catch (Exception error) { Log.Error(error); }

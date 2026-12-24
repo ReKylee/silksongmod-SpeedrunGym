@@ -53,7 +53,6 @@ internal sealed class EnemyTint(Settings settings) {
         private static void Despawn(HealthManager __instance) {
             if (Runtime.Plugin?.Tools.Tint is not { } tint) return;
             if (tint.active.Remove(__instance, out var enemy)) enemy.Restore();
-            tint.changed = true;
         }
     }
 
@@ -68,6 +67,7 @@ internal sealed class EnemyTint(Settings settings) {
     }
 
     private sealed class Enemy(HealthManager health) {
+        private readonly Transform root = health.transform;
         private readonly List<Collider2D> colliders = new();
         private SpriteFlash? flash;
         private float nextRefresh;
@@ -76,17 +76,22 @@ internal sealed class EnemyTint(Settings settings) {
         private bool yielded;
 
         internal void Update(float now, int attackLayer, Mix tint) {
-            if (now >= nextRefresh) {
-                nextRefresh = now + .5f;
-                RefreshColliders();
+            if (flash == null) {
+                if (now < nextRefresh) return;
+                applied = null;
+                yielded = false;
+                if (!health.TryGetComponent(out flash) || flash == null) {
+                    nextRefresh = now + .5f;
+                    return;
+                }
             }
 
-            if (health.isDead || Hittable(attackLayer)) {
+            if (health.isDead || Hittable(now, attackLayer)) {
                 Restore();
                 return;
             }
 
-            if (yielded || flash == null) return;
+            if (yielded) return;
             if (applied is not { } previous) original = new Mix(flash.ExtraMixColor, flash.ExtraMixAmount);
             else if (!previous.Matches(flash)) {
                 // Leave another writer in control until this invulnerability period ends.
@@ -99,26 +104,30 @@ internal sealed class EnemyTint(Settings settings) {
             applied = tint;
         }
 
-        private void RefreshColliders() {
-            if (flash == null) {
-                health.TryGetComponent(out flash);
-                applied = null;
-                yielded = false;
-            }
-
+        private bool Hittable(float now, int attackLayer) {
+            if (health.IsInvincible && health.InvincibleFromDirection == 0) return false;
+            if (HasHitbox(attackLayer)) return true;
+            if (now < nextRefresh) return false;
+            // Only a missing hitbox needs a search for newly added colliders.
+            nextRefresh = now + .5f;
             health.GetComponentsInChildren(true, colliders);
-            // A child with its own body doesn't forward hits to this enemy.
-            for (int i = colliders.Count - 1; i >= 0; i--) {
-                var child = colliders[i].gameObject;
-                if (child != health.gameObject && child.TryGetComponent<Rigidbody2D>(out _)) colliders.RemoveAt(i);
-            }
+            return HasHitbox(attackLayer);
         }
 
-        private bool Hittable(int attackLayer) {
-            if (health.IsInvincible && health.InvincibleFromDirection == 0) return false;
+        private bool HasHitbox(int attackLayer) {
             foreach (var collider in colliders) {
-                if (!collider || !collider.enabled || !collider.gameObject.activeInHierarchy) continue;
-                if (!Physics2D.GetIgnoreLayerCollision(collider.gameObject.layer, attackLayer)) return true;
+                if (!collider || !collider.enabled) continue;
+                var target = collider.gameObject;
+                if (!target.activeInHierarchy || Physics2D.GetIgnoreLayerCollision(target.layer, attackLayer)) continue;
+                var body = collider.attachedRigidbody;
+                if (body) {
+                    if (!body.simulated) continue;
+                    var owner = body.transform;
+                    if (owner == root) return true;
+                    // An intervening body receives hits instead of the enemy.
+                    if (!root.IsChildOf(owner)) continue;
+                }
+                if (collider.transform.IsChildOf(root)) return true;
             }
             return false;
         }

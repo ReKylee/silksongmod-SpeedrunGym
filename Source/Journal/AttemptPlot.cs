@@ -60,9 +60,9 @@ internal sealed class AttemptPlot : MaskableGraphic {
         Rectangle(mesh, area, new Color(.06f, .08f, .12f));
         area.yMin += 6;
         area.yMax -= 6;
-        if (data.MarginMs is { } limit) {
-            float bottom = area.yMin + area.height * Fraction(-limit);
-            float top = area.yMin + area.height * Fraction(limit);
+        if (data.MinimumMs is { } lower && data.MarginMs is { } upper) {
+            float bottom = area.yMin + area.height * Fraction(lower);
+            float top = area.yMin + area.height * Fraction(upper);
             Rectangle(mesh, Rect.MinMaxRect(area.xMin, bottom, area.xMax, top), new Color(Jade.r, Jade.g, Jade.b, .16f));
         }
         var zero = area.yMin + Fraction(0) * area.height;

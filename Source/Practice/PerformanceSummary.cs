@@ -9,12 +9,14 @@ internal sealed class MetricStats {
     internal int Count { get; private set; }
     internal int InMargin { get; private set; }
     internal int ZeroCount { get; private set; }
+    internal float? MinimumMs { get; private set; }
     internal float? MarginMs { get; private set; }
     internal double Min { get; private set; }
     internal double Max { get; private set; }
     internal double Median { get; private set; }
 
-    internal void Clear(float? margin) {
+    internal void Clear(float? margin, float? minimum = null) {
+        MinimumMs = minimum;
         MarginMs = margin;
         Count = InMargin = ZeroCount = 0;
         Min = Max = Median = 0;
@@ -53,14 +55,14 @@ internal sealed class PerformanceSummary {
         Array.Clear(totals, 0, totals.Length);
         Timing.Clear(null);
         if (showCharts) {
-            foreach (var metric in AllMetrics) this[metric].Clear(timing.MarginFor(metric));
+            foreach (var metric in AllMetrics) this[metric].Clear(timing.MarginFor(metric), timing.MinimumFor(metric));
         }
         for (int i = showCharts ? 0 : offset; i < history.Count; i++) {
             ref readonly var result = ref history[i];
             totals[(int)result.Verdict]++;
             if (i < offset) continue;
             if (showCharts) Add(i - offset, result, timing);
-            else if (result.Timed && timing.Evaluate(result.Measurements) is { } score)
+            else if (timing.Evaluate(result.Measurements) is { } score)
                 Timing.Include(i - offset, score.Error, score.Outside == null);
         }
         if (!showCharts) {
@@ -81,7 +83,7 @@ internal sealed class PerformanceSummary {
     private void Add(int index, in Result result, in TimingRule timing) {
         for (int i = 0; i < Measurements.Capacity; ++i) {
             if (result.Measurements[i] is not { } sample) continue;
-            this[sample.Metric].Include(index, sample.Value, result.Timed && timing.Within(sample));
+            this[sample.Metric].Include(index, sample.Value, timing.Within(sample));
         }
     }
 }

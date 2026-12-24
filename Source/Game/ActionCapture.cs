@@ -3,7 +3,6 @@ using UnityEngine;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Practice;
-using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Game;
 
@@ -12,7 +11,7 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
     internal CombatPractice Combat { get; } = new(session, inputs);
     internal MovementPractice Movement { get; } = new(session, inputs, settings);
     internal bool Running { get; private set; }
-    private bool checkRecovery, slashing, dashing, grounded;
+    private bool slashing, dashing, grounded;
     private int lastSwing, lastDash, lastDown, lastJump, lastSprint, lastLaunch;
     private int jumpRequest = -1, ledgeLaunch = -1;
     private bool waitingForControl;
@@ -21,10 +20,9 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
     internal void Configure() {
         Combat.Configure();
         Movement.Configure();
-        var watch = Combat.Inputs | Movement.Inputs;
+        var watch = session.WatchedInputs | Movement.Inputs;
         if (session.Progress.Selected is { UsesMovement: true }) watch |= Watch.Move;
         inputs.Configure(watch);
-        checkRecovery = session.Options.Watches(Technique.NeedleReset);
         Running = settings.Enabled.Value && (Combat.NeedsUpdate || Movement.NeedsUpdate);
         if (!Running) Reset();
     }
@@ -47,7 +45,7 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
         waitingForControl = true;
         var now = Runtime.Now;
         session.Progress.BeginFrame(now, 0);
-        Movement.OnRoomEntry(hero, now);
+        Movement.OnRoomEntry(hero);
     }
 
     private void Attach(HeroController hero) {
@@ -76,13 +74,13 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
     internal void BeforeHero(HeroController hero, Tick now) {
         inputs.Sample(hero);
         if (session.Progress.Selected != null) session.Progress.BeginFrame(now, inputs.Horizontal);
-        if (checkRecovery) ObserveEdges(hero, now);
         if (Combat.NeedsUpdate) Combat.BeforeHero(hero, now);
+        if (Combat.WatchesRecovery) ObserveEdges(hero, now);
         if (Movement.NeedsUpdate) Movement.BeforeHero(hero, now);
     }
 
     internal void AfterHero(HeroController hero, Tick now) {
-        if (checkRecovery) ObserveEdges(hero, now);
+        if (Combat.WatchesRecovery) ObserveEdges(hero, now);
         if (hero.cState.onGround) Landing(hero, now);
         else grounded = false;
         if (Combat.NeedsUpdate) Combat.AfterHero(hero, now);
@@ -104,10 +102,10 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
         if ((requested & Watch.QuickCast) != 0) Combat.BeforeSkill(hero, now);
         if ((requested & (Watch.Dash | Watch.Attack)) == 0) return;
         bool allowed = GameBindings.AcceptsInput(hero);
-        if ((requested & Watch.Dash) != 0) Check(Control.Dash);
-        if ((requested & Watch.Attack) != 0) Check(Control.Attack);
+        if ((requested & Watch.Dash) != 0) Check(QueuedAction.Dash);
+        if ((requested & Watch.Attack) != 0) Check(QueuedAction.Attack);
 
-        void Check(Control control) {
+        void Check(QueuedAction control) {
             Observe(hero, new(now, control, inputs.Check(hero, control, allowed)));
         }
     }
@@ -118,14 +116,16 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
     }
 
     internal void BeginJump(HeroController hero) {
-        if (jumpRequest == Time.frameCount) return;
-        jumpRequest = Time.frameCount;
+        int frame = Runtime.Frame;
+        if (jumpRequest == frame) return;
+        jumpRequest = frame;
         ledgeLaunch = hero.cState.onGround ? -1 : jumpRequest;
     }
 
     internal void LeftGround(HeroController hero) {
         grounded = false;
-        Movement.OnLeftGround(hero, Runtime.Now, jumpRequest == Time.frameCount);
+        var now = Runtime.Now;
+        Movement.OnLeftGround(hero, now, jumpRequest == now.Frame);
     }
 
     internal void Jump(HeroController hero, bool sprint) {
@@ -179,8 +179,9 @@ internal sealed class ActionCapture(PracticeSession session, PlayerInputs inputs
         lastDash = now.Frame;
         dashing = true;
         var state = hero.cState;
-        var dash = new DashObservation(now, airborne, hero.dashingDown, state.facingRight,
-            state.onGround, state.airDashing, cooldown, GameBindings.Queued(hero, Control.Attack));
+        var dash = new DashObservation(now, airborne, downward: hero.dashingDown, facingRight: state.facingRight,
+            grounded: state.onGround, airDash: state.airDashing, cooldown: cooldown,
+            attackQueued: GameBindings.Queued(hero, QueuedAction.Attack));
         bool claimed = Combat.NeedsUpdate && Combat.OnDash(hero, in dash);
         if (Movement.NeedsUpdate) Movement.OnDash(in dash, claimed, state.dashing);
     }

@@ -15,7 +15,7 @@
                           AdditionalProperties="SkipModPackaging=true"/>
         <None Include="../../bin/$(Configuration)/netstandard2.1/SpeedrunGymPlus.dll"
               Link="Compatibility/SpeedrunGymPlus.dll" CopyToOutputDirectory="PreserveNewest"/>
-        <Compile Include="../../Source/Inputs/*.cs;../../Source/Attempts/*.cs;../../Source/Techniques/*.cs;
+        <Compile Include="../../Source/Inputs/*.cs;../../Source/Attempts/*.cs;../../Source/Techniques/**/*.cs;
                           ../../Source/Practice/*.cs;../../Source/Movement/**/*.cs;../../Source/Combat/*.cs"
                  LinkBase="Practice"/>
     </ItemGroup>

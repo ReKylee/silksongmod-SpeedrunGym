@@ -17,6 +17,7 @@ internal sealed class RulerView {
     private readonly Image marker, prior;
     private float unit;
     private bool right;
+    private bool inFlight;
     private Rect viewport;
     private bool pinned;
 
@@ -70,7 +71,7 @@ internal sealed class RulerView {
     }
 
     internal void Hide() {
-        unit = 0;
+        inFlight = false;
         pinned = false;
         origin.SetVisible(false);
     }
@@ -111,7 +112,8 @@ internal sealed class RulerView {
         if (!view.Locate(pose, out var at) || !view.Locate(pose + Vector3.up, out var above)) return false;
         float scale = above.y - at.y;
         if (!(scale > 0) || !float.IsFinite(scale)) return false;
-        if (unit <= 0 || !jump.Takeoff.HasValue) right = jump.Right;
+        if (!inFlight || !jump.Takeoff.HasValue) right = jump.Right;
+        inFlight = jump.Takeoff.HasValue;
         pinned = jump.Pinned;
         viewport = view.Bounds;
         unit = scale;

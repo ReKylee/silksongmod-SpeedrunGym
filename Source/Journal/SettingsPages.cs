@@ -119,9 +119,9 @@ internal sealed class SettingsPages(JournalControls controls, Settings settings,
         Command(speed, "Reset top speed", tools.ResetTop);
 
         ResultTile Preview(bool compact) {
-            var result = new Result(Technique.PogoDash, Verdict.Almost, "Repress Sprint sooner.",
+            var result = new Result(Technique.Default, Verdict.Almost, "Repress Sprint sooner.",
                 new Measurements(new Measure(Metric.Dash, 100, 6)), "Dash sooner");
-            var definition = Catalog.Get(result.Technique);
+            var definition = result.Technique;
             var row = Row(cards, "Preview");
             var tile = new ResultTile(row, Art);
             var size = tile.Root.Size();

@@ -26,7 +26,7 @@ internal sealed class EntryPane {
     private readonly List<Variation> variants = [];
     private readonly Dictionary<Technique, float> positions = [];
     private readonly MarginControl input, landing;
-    private Definition? current;
+    private Technique? current;
     private float contentWidth;
     private bool results;
     internal readonly RectTransform Root;
@@ -78,7 +78,7 @@ internal sealed class EntryPane {
         Root.SetVisible(false);
     }
 
-    internal void Bind(Definition? definition, float width) {
+    internal void Bind(Technique? definition, float width) {
         if (current != definition) {
             SavePosition();
             current = definition;
@@ -90,7 +90,7 @@ internal sealed class EntryPane {
         description.text = current.Description;
         goal.text = current.Target;
         goal.SetVisible(current.Target.Length > 0);
-        status.text = Availability(current.Key);
+        status.text = Availability(current);
         status.SetVisible(status.text.Length != 0);
         RefreshBindings();
         links.Bind(current.Resources);
@@ -100,7 +100,7 @@ internal sealed class EntryPane {
 
     private string Availability(Technique key) {
         var capabilities = session.Capabilities;
-        if (key == Technique.SawtoothTurnaround) return capabilities.CircletTurnaround switch {
+        if (key.Requires == Requirement.CircletTurnaround) return capabilities.CircletTurnaround switch {
             Support.Unsupported => "The extra hit is unavailable on this version.",
             Support.Unknown => "Extra hit support is unknown on this version.",
             _ => ""
@@ -108,10 +108,10 @@ internal sealed class EntryPane {
 
         var hero = HeroController.UnsafeInstance;
         if (!hero || !hero.isActiveAndEnabled) return "";
-        if (key is Technique.NeutralPogo or Technique.PogoDash &&
+        if (key.Requires == Requirement.Downspike &&
             hero.Config && hero.Config.DownSlashType != HeroControllerConfig.DownSlashTypes.DownSpike)
             return "Equip a crest with a downspike to practice this pogo.";
-        if (key != Technique.WallJump || hero.playerData == null || hero.playerData.hasBrolly) return "";
+        if (key.Requires != Requirement.WalljumpQueue || hero.playerData == null || hero.playerData.hasBrolly) return "";
         return capabilities.CloaklessWalljumpQueue switch {
             Support.Unsupported => "Queued walljumps require Drifter’s Cloak on this version.",
             Support.Unknown => "Without Drifter’s Cloak, only confirmed walljumps can be measured.",
@@ -121,7 +121,7 @@ internal sealed class EntryPane {
 
     internal void SavePosition() {
         if (current != null && !results && Root.gameObject.activeInHierarchy)
-            positions[current.Key] = body.Scroll.verticalNormalizedPosition;
+            positions[current] = body.Scroll.verticalNormalizedPosition;
     }
 
     internal void SetArt(Illustrations icons) {
@@ -160,29 +160,29 @@ internal sealed class EntryPane {
         instructions.SetVisible(!results);
         resources.SetVisible(!results && current.Resources.Count > 0);
         RefreshHistory();
-        body.Restore(!results && positions.TryGetValue(current.Key, out var saved) ? saved : 1);
+        body.Restore(!results && positions.TryGetValue(current, out var saved) ? saved : 1);
     }
 
     private void Clear() {
         if (current == null) return;
-        session.ClearHistory(current.Key);
+        session[current].ClearHistory();
         Show();
         ActiveButton.Select();
     }
 
     internal void RefreshHistory() {
-        if (current != null) history.Show(session, current.Key, results, contentWidth);
+        if (current != null) history.Show(session[current], results, contentWidth);
     }
 
     private void ShowMargins() {
-        var entry = settings[current!.Key];
+        var entry = settings[current!];
         input.Bind(entry.MarginMs);
         landing.Bind(entry.LandingMarginMs);
         margins.SetVisible(entry.MarginMs != null || entry.LandingMarginMs != null);
     }
 
     private void ResetMargins() {
-        var entry = settings[current!.Key];
+        var entry = settings[current!];
         if (entry.MarginMs is { } first) first.Value = (float)first.DefaultValue;
         if (entry.LandingMarginMs is { } second) second.Value = (float)second.DefaultValue;
         ShowMargins();

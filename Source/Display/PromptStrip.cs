@@ -92,14 +92,20 @@ internal sealed class PromptStrip {
         Highlight(Mark.None, 0);
         used = 0;
         foreach (var group in sequence.Groups) {
+            if (compact && !HasInput(group)) continue;
             foreach (var prompt in group.Prompts) {
-                if (compact && !prompt.Key.HasValue) continue;
                 if (used == cells.Count) cells.Add(new StepView(Root, art, compact));
                 cells[used].Show(group.Mark, prompt, used > 0);
                 used++;
             }
         }
         for (int i = used; i < cells.Count; i++) cells[i].Root.SetVisible(false);
+    }
+
+    private static bool HasInput(Group group) {
+        foreach (var prompt in group.Prompts)
+            if (prompt.Key.HasValue) return true;
+        return false;
     }
 
     internal void Highlight(Mark confirmed, float direction) {
@@ -121,6 +127,7 @@ internal sealed class PromptStrip {
         private readonly Text cue;
         private readonly Image? check;
         private readonly RectTransform body;
+        private bool action;
         private Keycap? primary;
         private Keycap? secondary;
         internal readonly RectTransform Root;
@@ -158,7 +165,7 @@ internal sealed class PromptStrip {
             body.Fill(gap);
             label.text = prompt.Label;
             cue.text = prompt.Cue;
-            bool action = prompt.Key.HasValue;
+            action = prompt.Key.HasValue;
             label.color = action ? Ivory : Gold;
             label.rectTransform.TopRow(action ? Height + 1 : 0, action ? 22 : Height);
             cue.rectTransform.TopRow(Height + 23, 32);
@@ -185,7 +192,7 @@ internal sealed class PromptStrip {
             bool pair = secondary != null && secondary.Face.gameObject.activeSelf;
             primary?.Tint(matched && (!pair || horizontal <= 0));
             secondary?.Tint(matched && horizontal >= 0);
-            label.color = matched ? Jade : Ivory;
+            label.color = matched ? Jade : action ? Ivory : Gold;
             if (check) check!.enabled = matched;
         }
     }

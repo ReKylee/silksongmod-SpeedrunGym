@@ -3,13 +3,12 @@ using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Practice;
 
-// Detectors own unfinished sequences. Only completed inputs have a display timeout.
 internal sealed class PinnedInputs {
-    private Tick now, last;
-    private bool Finished => (Matched & Mark.Finish) != 0;
+    private Tick now, last, finished;
+    private Mark live, completed;
 
     internal Sequence? Selected { get; private set; }
-    internal Mark Matched { get; private set; }
+    internal Mark Matched => completed != Mark.None ? completed : live;
     internal float Horizontal { get; private set; }
 
     internal void Select(Sequence? next) {
@@ -21,26 +20,30 @@ internal sealed class PinnedInputs {
     internal void BeginFrame(Tick time, float horizontal) {
         now = time;
         Horizontal = horizontal;
-        if (Finished && !time.Within(last, 500)) Clear();
+        if (completed != Mark.None && (!now.Within(finished, 500) || live != Mark.None && now.Frame != finished.Frame))
+            completed = Mark.None;
     }
 
-    internal void Confirm(Technique technique, Mark mark, int variant = -1) {
-        if (Selected is not { } sequence || sequence.Technique != technique) return;
-        // A finishing slash can open the next reset in the very same callback.
-        if (Finished && last.Frame == now.Frame) return;
+    internal void Confirm(Mark mark, int variant) {
+        if (Selected is not { } sequence) return;
         if (variant >= 0 && sequence.Variant != variant) {
-            Clear();
+            Cancel();
             return;
         }
         if ((sequence.Checkpoints & mark) == 0) return;
-        if (Finished || mark == sequence.Groups[0].Mark && last.Frame != now.Frame) Clear();
-        Matched |= mark;
+        if (mark == Mark.Finish && live == Mark.None && completed != Mark.None && now.Frame == finished.Frame) return;
+        if (mark == sequence.Groups[0].Mark && last.Frame != now.Frame) live = Mark.None;
+        live |= mark;
         last = now;
+        // A slash can finish one reset and start the next on the same frame.
+        if (mark == Mark.Finish) {
+            completed = live;
+            finished = now;
+            live = Mark.None;
+        }
+        else if (finished.Frame != now.Frame) completed = Mark.None;
     }
 
-    internal void Cancel(Technique technique) {
-        if (!Finished && Selected?.Technique == technique) Clear();
-    }
-
-    internal void Clear() => Matched = Mark.None;
+    internal void Cancel() => live = Mark.None;
+    internal void Clear() => completed = live = Mark.None;
 }

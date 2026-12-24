@@ -1,16 +1,15 @@
 using HutongGames.PlayMaker;
 using SpeedrunGym.Movement;
-using SpeedrunGym.Practice;
 
 namespace SpeedrunGym.Game;
 
-internal sealed class VaultReader(PracticeSession session) {
-    private readonly MantleSkip mantle = new(session);
+internal sealed class VaultReader(MantleContact mantle) {
     private readonly LedgeProbe ledges = new();
     private bool lifting;
     private (bool Hit, Obstacle? Face)? pending;
     private LedgeProbe.Lift? lift;
 
+    internal bool Enabled => mantle.Enabled;
     internal bool Dashing { get; private set; }
 
     internal void Enter(HeroController hero, string state) {

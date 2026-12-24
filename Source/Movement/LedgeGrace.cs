@@ -1,19 +1,22 @@
+using System;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Inputs;
-using SpeedrunGym.Practice;
-using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Movement;
 
-internal sealed class LedgeJump(PracticeSession session) {
-    private const Technique Key = Technique.CoyoteJump;
+internal sealed class LedgeGrace {
     private ContactSpan ground;
     private Tick? departure, lastGrace, press;
     private bool preparing, groundedBuffer;
 
+    internal bool Enabled { get; set; }
+    internal event Action? Dashed, Buffered, Cancelled;
+    internal event Action<Interval>? Launched;
+    internal event Action<bool, Interval?>? Missed;
+
     internal void GroundDash() {
         preparing = true;
-        session.Progress.Confirm(Key, Mark.Dash);
+        Dashed?.Invoke();
     }
 
     internal void ObserveFloor(Tick now, bool grounded, bool jumping, bool jumpRequested = false) {
@@ -37,10 +40,10 @@ internal sealed class LedgeJump(PracticeSession session) {
         if (ground.Since.HasValue) {
             if (dashing && jump == Edge.Pressed) {
                 press = now;
-                session.Progress.Confirm(Key, Mark.Buffer);
+                Buffered?.Invoke();
             }
             else if ((preparing || press.HasValue) && (!dashing || jump == Edge.Released)) {
-                session.Progress.Cancel(Key);
+                Cancelled?.Invoke();
                 preparing = false;
                 press = null;
             }
@@ -53,8 +56,7 @@ internal sealed class LedgeJump(PracticeSession session) {
 
     internal void Launch(Tick now) {
         if (departure is { } left && now.Within(left, 400)) {
-            if (groundedBuffer) session.Progress.Confirm(Key, Mark.Finish);
-            session.Report(Key, Verdict.Good, "Coyote jump confirmed", new(Measure.Time(Metric.CoyoteWindow, now - left)));
+            Launched?.Invoke(now - left);
         }
         Reset();
     }
@@ -67,13 +69,12 @@ internal sealed class LedgeJump(PracticeSession session) {
         }
         if (grace || pending || press is not { } pressed) return;
         Interval? late = lastGrace is { } end && pressed.Frame > end.Frame ? pressed - end : null;
-        session.Report(Key, Verdict.Missed, groundedBuffer ? "Start the dash farther from the edge." : "Press Jump sooner.",
-            new(Measure.Time(Metric.Coyote, late)));
+        Missed?.Invoke(groundedBuffer, late);
         Reset();
     }
 
     internal void Reset() {
-        if (preparing || press.HasValue) session.Progress.Cancel(Key);
+        if (preparing || press.HasValue) Cancelled?.Invoke();
         ground = default;
         departure = lastGrace = press = null;
         preparing = groundedBuffer = false;

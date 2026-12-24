@@ -3,13 +3,15 @@ using HutongGames.PlayMaker;
 using UnityEngine;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Combat;
-using SpeedrunGym.Practice;
 
 namespace SpeedrunGym.Game;
 
-internal sealed class CircletEffects(PracticeSession session) {
-    private readonly Circlet strikes = new(session);
+internal sealed class CircletEffects(Circlet strikes) {
     private GameObject? active, pending, blocker;
+
+    internal void Configure() => strikes.Configure();
+    internal bool Enabled => strikes.Enabled;
+    internal bool Watching => !ReferenceEquals(active, null) || !ReferenceEquals(pending, null) || !ReferenceEquals(blocker, null);
 
     private static bool IsStrike(Fsm fsm) =>
         fsm.Name == "brolly_spike_cooldown_check" && fsm.GameObject != null
@@ -49,11 +51,11 @@ internal sealed class CircletEffects(PracticeSession session) {
     internal void Observe(Tick now, bool right) {
         // A destroyed Unity object still has an open attempt until this observation.
         if (!ReferenceEquals(active, null)) {
-            strikes.ObserveFacing(false, right);
+            if (strikes.WatchesTurns) strikes.ObserveFacing(false, right);
             if (!Alive(active)) End(now);
         }
         if (!ReferenceEquals(pending, null)) {
-            strikes.ObserveFacing(true, right);
+            if (strikes.WatchesTurns) strikes.ObserveFacing(true, right);
             if (!Alive(pending)) {
                 strikes.Rejected(false);
                 pending = null;
@@ -75,14 +77,19 @@ internal sealed class CircletEffects(PracticeSession session) {
     internal void OnJump() => strikes.OnJump();
     internal void OnLanding() => strikes.OnLanding();
     internal void Expire(Tick now) => strikes.Expire(now);
-    internal void JumpReleased(Tick now) => strikes.JumpReleased(now, Alive(active), Alive(pending));
+    internal void JumpReleased(Tick now) {
+        if (strikes.WatchesRelease) strikes.JumpReleased(now, Alive(active), Alive(pending));
+    }
 
     internal void OnSwing() {
+        if (!strikes.WatchesTurns) return;
         if (Alive(active)) strikes.OnSwing(false);
         if (Alive(pending)) strikes.OnSwing(true);
     }
 
-    internal void DownAttack(Tick now) => strikes.OnDownAttack(now, Alive(active), Alive(pending));
+    internal void DownAttack(Tick now) {
+        if (strikes.WatchesPogo) strikes.OnDownAttack(now, Alive(active), Alive(pending));
+    }
 
     internal void Damage(HeroController hero, HealthManager target, HitInstance hit, int before) {
         if (active == null && pending == null || hit.Source == null) return;
@@ -102,7 +109,7 @@ internal sealed class CircletEffects(PracticeSession session) {
             return;
         }
 
-        if (!hit.IsNailDamage || !source.IsChildOf(hero.transform)) return;
+        if (!strikes.WatchesTurns && !strikes.WatchesPogo || !hit.IsNailDamage || !source.IsChildOf(hero.transform)) return;
         var kind = hero.downSlashDamager != null && source == hero.downSlashDamager.transform
             || hero.altDownSlashDamager != null && source == hero.altDownSlashDamager.transform
             || hero.currentDownspike != null && source.IsChildOf(hero.currentDownspike.transform)

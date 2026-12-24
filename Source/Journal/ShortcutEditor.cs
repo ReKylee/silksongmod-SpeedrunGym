@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.UI;
@@ -18,6 +19,15 @@ internal sealed class ShortcutEditor(Text footer) {
     private Text? caption;
     private int changedFrame = -1;
     internal bool Busy => target != null || changedFrame == Time.frameCount;
+
+    internal static bool Pressed(KeyboardShortcut binding) {
+        if (binding.MainKey == KeyCode.None || !Input.GetKeyDown(binding.MainKey)) return false;
+        foreach (var key in binding.Modifiers)
+            if (!Input.GetKey(key)) return false;
+        foreach (var key in Modifiers)
+            if (key != binding.MainKey && Input.GetKey(key) && !binding.Modifiers.Contains(key)) return false;
+        return true;
+    }
 
     internal void Edit(ConfigEntry<KeyboardShortcut> shortcut, Text button) {
         Cancel();

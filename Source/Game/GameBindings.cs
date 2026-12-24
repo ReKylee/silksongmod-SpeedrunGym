@@ -38,16 +38,16 @@ internal static class GameBindings {
         hero.isGameplayScene && hero.acceptingInput && !hero.controlReqlinquished && !hero.IsInputBlocked()
         && !hero.IsPaused() && InteractManager.BlockingInteractable == null;
 
-    internal static bool Queued(HeroController hero, Control key) {
-        if (key == Control.Jump) return hero.jumpQueuing;
-        if (key == Control.Attack && hero.startWithAttack || key == Control.Dash && hero.startWithDash) return true;
+    internal static bool Queued(HeroController hero, QueuedAction key) {
+        if (key == QueuedAction.Jump) return hero.jumpQueuing;
+        if (key == QueuedAction.Attack && hero.startWithAttack || key == QueuedAction.Dash && hero.startWithDash) return true;
         bool live = key switch {
-            Control.Attack => hero.attackQueuing && hero.attackQueueSteps <= hero.ATTACK_QUEUE_STEPS,
-            Control.Dash => hero.dashQueuing && hero.dashQueueSteps <= hero.DASH_QUEUE_STEPS,
-            Control.QuickCast => hero.toolThrowQueueing && hero.toolThrowQueueSteps <= hero.TOOLTHROW_QUEUE_STEPS,
+            QueuedAction.Attack => hero.attackQueuing && hero.attackQueueSteps <= hero.ATTACK_QUEUE_STEPS,
+            QueuedAction.Dash => hero.dashQueuing && hero.dashQueueSteps <= hero.DASH_QUEUE_STEPS,
+            QueuedAction.QuickCast => hero.toolThrowQueueing && hero.toolThrowQueueSteps <= hero.TOOLTHROW_QUEUE_STEPS,
             _ => throw new ArgumentOutOfRangeException(nameof(key))
         };
-        return live && Resolve(hero.inputHandler.inputActions, key) is { IsPressed: true, WasPressed: false };
+        return live && Resolve(hero.inputHandler.inputActions, (Control)key) is { IsPressed: true, WasPressed: false };
     }
 
     // Consuming the logical action does not necessarily release its physical binding.
@@ -102,14 +102,14 @@ internal sealed class PlayerInputs {
         }
     }
 
-    internal ActionSample Check(HeroController hero, Control key, bool allowed) {
+    internal ActionSample Check(HeroController hero, QueuedAction key, bool allowed) {
         bool ready = key switch {
-            Control.Attack => allowed && hero.CanAttack(),
-            Control.Dash => allowed && hero.CanDash(),
+            QueuedAction.Attack => allowed && hero.CanAttack(),
+            QueuedAction.Dash => allowed && hero.CanDash(),
             _ => throw new ArgumentOutOfRangeException(nameof(key))
         };
         return new(ready, GameBindings.Queued(hero, key),
-            this[key].Pressed || GameBindings.LogicalPressed(hero, key));
+            this[(Control)key].Pressed || GameBindings.LogicalPressed(hero, (Control)key));
     }
 
     internal bool Cleared(Control key) => Button(key).Cleared();

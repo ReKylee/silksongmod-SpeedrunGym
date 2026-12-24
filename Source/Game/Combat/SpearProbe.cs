@@ -3,27 +3,20 @@ using UnityEngine;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Combat;
 using SpeedrunGym.Inputs;
-using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Game;
 
 internal sealed class SpearProbe(Silkspear spear) {
     private FsmFloat? cooldown;
-    private bool sampled;
+    private PlayMakerFSM? owner;
     private DamageEnemies? damager;
-
-    internal void Open(Technique source, Tick now) {
-        spear.Open(source, now);
-        sampled = false;
-        cooldown = null;
-    }
 
     internal static bool IsSpear(ToolItem? tool) => tool && tool!.Usage.FsmEventName == "NEEDLE THROW";
 
     private bool Ready(HeroController hero, Tick now) {
-        if (!sampled) {
-            cooldown = hero.silkSpecialFSM?.FsmVariables.FindFsmFloat("Needle Throw Cooldown");
-            sampled = true;
+        if (!ReferenceEquals(owner, hero.silkSpecialFSM)) {
+            owner = hero.silkSpecialFSM;
+            cooldown = owner?.FsmVariables.FindFsmFloat("Needle Throw Cooldown");
         }
         return now.Seconds >= hero.canThrowTime && (cooldown == null || Time.time >= cooldown.Value)
             && hero.playerData.silk >= hero.playerData.SilkSkillCost;
@@ -38,13 +31,14 @@ internal sealed class SpearProbe(Silkspear spear) {
         bool expired = selected && ready && action.IsPressed && hero.toolThrowQueueing
             && hero.toolThrowQueueSteps > hero.TOOLTHROW_QUEUE_STEPS
             && IsSpear(ToolItemManager.GetBoundAttackTool(AttackToolBinding.Neutral, ToolEquippedReadSource.Active, out _));
-        spear.Observe(now, new ActionSample(available, GameBindings.Queued(hero, Control.QuickCast), pressed || action.WasPressed),
+        spear.Observe(now, new ActionSample(available, GameBindings.Queued(hero, QueuedAction.QuickCast), pressed || action.WasPressed),
             selected, expired);
     }
 
     internal void Capture(HeroController hero, Tick now) {
         bool clear = !GameBindings.Vertical(hero);
-        var input = new ActionSample(spear.Waiting == Watch.None || Ready(hero, now), GameBindings.Queued(hero, Control.QuickCast));
+        var input = spear.Waiting == Watch.None ? default
+            : new ActionSample(Ready(hero, now), GameBindings.Queued(hero, QueuedAction.QuickCast));
         spear.Capture(now, input, GameBindings.Horizontal(hero) == 0, clear);
     }
 
@@ -60,7 +54,7 @@ internal sealed class SpearProbe(Silkspear spear) {
     internal void Unsubscribe() {
         if (damager != null) damager.DamagedEnemy -= spear.OnHit;
         damager = null;
-        sampled = false;
+        owner = null;
         cooldown = null;
     }
 }

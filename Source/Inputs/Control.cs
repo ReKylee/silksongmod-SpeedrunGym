@@ -4,6 +4,13 @@ namespace SpeedrunGym.Inputs;
 
 internal enum Control { Jump, Dash, Attack, Cast, QuickCast, Harpoon, Up, Down, Left, Right, Move }
 
+internal enum QueuedAction {
+    Jump = Control.Jump,
+    Dash = Control.Dash,
+    Attack = Control.Attack,
+    QuickCast = Control.QuickCast
+}
+
 [Flags]
 internal enum Watch {
     None = 0,

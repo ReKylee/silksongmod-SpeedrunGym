@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using BepInEx.Configuration;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -92,7 +91,6 @@ internal sealed class PracticeJournal : IDisposable {
             preferences.Feedback(Add("Feedback"), tools);
             preferences.Bindings(Add("Shortcuts"));
             BindPauseMenu();
-            settings.Enabled.SettingChanged += TrackingChanged;
 
             RectTransform Add(string name, Category? category = null) {
                 int index = tabs.Count;
@@ -132,7 +130,8 @@ internal sealed class PracticeJournal : IDisposable {
         settings.Enabled.Value = !settings.Enabled.Value;
     }
 
-    private void TrackingChanged(object sender, EventArgs args) {
+    internal void TrackingChanged() {
+        if (!IsOpen) return;
         RefreshTracking();
         if (current?.Category != null) browser.RefreshHistory();
     }
@@ -149,7 +148,7 @@ internal sealed class PracticeJournal : IDisposable {
             return;
         }
         bool typing = current?.Category != null && browser.Search.isFocused;
-        if (!typing && !options.Open && Pressed(settings.MenuShortcut.Value)) {
+        if (!typing && !options.Open && ShortcutEditor.Pressed(settings.MenuShortcut.Value)) {
             if (IsOpen) Close();
             else Open();
             return;
@@ -175,13 +174,6 @@ internal sealed class PracticeJournal : IDisposable {
             focused = selected;
             ScrollPane.Reveal(selected!);
         }
-    }
-
-    private static bool Pressed(KeyboardShortcut binding) {
-        if (binding.MainKey == KeyCode.None || !Input.GetKeyDown(binding.MainKey)) return false;
-        foreach (var modifier in binding.Modifiers)
-            if (!Input.GetKey(modifier)) return false;
-        return true;
     }
 
     private void Open() {
@@ -284,7 +276,6 @@ internal sealed class PracticeJournal : IDisposable {
         try {
             Close();
         } finally {
-            settings.Enabled.SettingChanged -= TrackingChanged;
             if (manager) manager!.GamePausedChange -= Pause;
             input.Dispose();
             device.Dispose();

@@ -31,6 +31,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     internal ActionCapture Actions { get; private set; } = null!;
     internal PracticeTools Tools { get; private set; } = null!;
     internal ManualLogSource Output => Logger;
+    internal int PausedFrames { get; private set; }
     internal bool Paused => journal is { BlocksGameInput: true } or { GamePaused: true };
 
     private void Awake() {
@@ -57,7 +58,6 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         try {
             art = new JournalArt();
             hud = new PracticeHud(Settings, session, art);
-            session.ResultReady += hud.Show;
             session.NoticeReady += hud.Notice;
         } catch (Exception error) { Log.Error("Could not open the practice display", error); }
         try {
@@ -91,6 +91,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         var entry = args.ChangedSetting;
         Tools.Changed(entry);
         reconfigure |= Settings.Update(entry);
+        if (entry == Settings.Enabled) journal?.TrackingChanged();
         if (editing) dirty = true;
         else if (reconfigure) Refresh();
     }
@@ -99,7 +100,10 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         reconfigure = false;
         Actions.Configure();
         if (early) early!.enabled = Actions.Running;
-        if (!Settings.Enabled.Value) hud?.Clear();
+        if (!Settings.Enabled.Value) {
+            session.ClearFeedback();
+            hud?.Clear();
+        }
     }
 
     internal bool ProcessMenu() {
@@ -120,15 +124,13 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         Editing(false);
     }
 
-    private static bool Pressed(KeyboardShortcut binding) => binding.MainKey != KeyCode.None && binding.IsDown();
-
     private void Update() {
         if (!active || ProcessMenu() || Paused || !Input.anyKeyDown) return;
         try {
-            if (Pressed(Settings.TogglePin.Value)) Settings.PinEnabled.Value = !Settings.PinEnabled.Value;
-            else if (Pressed(Settings.NextPin.Value)) Settings.CyclePin();
-            else if (Pressed(Settings.ClearShortcut.Value)) Tools.DespawnAll();
-            else if (Pressed(Settings.SpawnShortcut.Value)) Tools.Spawn();
+            if (ShortcutEditor.Pressed(Settings.TogglePin.Value)) Settings.PinEnabled.Value = !Settings.PinEnabled.Value;
+            else if (ShortcutEditor.Pressed(Settings.NextPin.Value)) Settings.CyclePin();
+            else if (ShortcutEditor.Pressed(Settings.ClearShortcut.Value)) Tools.DespawnAll();
+            else if (ShortcutEditor.Pressed(Settings.SpawnShortcut.Value)) Tools.Spawn();
         } catch (Exception error) { Log.Error(error); }
     }
 
@@ -139,7 +141,8 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     private void LateUpdate() {
         if (!active) return;
         var hero = HeroController.UnsafeInstance;
-        bool paused = Paused || hero && hero.cState is { isPaused: true };
+        bool paused = Paused || Time.timeScale <= 0 || hero && hero.cState is { isPaused: true };
+        if (paused) PausedFrames++;
         try {
             if (!paused && Actions.Prepare(hero)) Actions.AfterHero(hero, Runtime.Now);
         } catch (Exception error) {
@@ -147,6 +150,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
             Actions.Reset();
         }
         try {
+            while (session.TryRead(out var result)) hud?.Show(result);
             Tools.Tint.Update();
             var reading = paused ? default : Tools.Speed(hero);
             hud?.Update(hero, paused, Actions.Running ? Actions.Movement.Ruler : default, reading);
@@ -156,6 +160,7 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
     private void ResetRoom() {
         Actions.Reset();
         Actions.Movement.ClearComparisons();
+        session.ClearFeedback();
         hud?.Clear();
         Tools.Leave();
     }
@@ -187,7 +192,6 @@ public partial class SpeedrunGymPlugin : BaseUnityPlugin {
         Cleanup(() => journal?.Dispose());
         Cleanup(() => Editing(false));
         if (hud != null) {
-            session.ResultReady -= hud.Show;
             session.NoticeReady -= hud.Notice;
         }
         Cleanup(() => Actions?.Reset());
@@ -211,6 +215,9 @@ internal sealed class BeforeHero : MonoBehaviour {
         var hero = HeroController.UnsafeInstance;
         try {
             if (plugin.Actions.Prepare(hero)) plugin.Actions.BeforeHero(hero, Runtime.Now);
-        } catch (Exception error) { Log.Error(error); }
+        } catch (Exception error) {
+            Log.Error(error);
+            plugin.Actions.Reset();
+        }
     }
 }

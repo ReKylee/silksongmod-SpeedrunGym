@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using SpeedrunGym.Attempts;
 using SpeedrunGym.Inputs;
+using SpeedrunGym.Practice;
 
 namespace SpeedrunGym.Techniques;
 
@@ -63,9 +65,13 @@ internal readonly struct Prompt(Control? key, Gesture gesture, string note = "",
     internal Prompt Joined() => new(Key, gesture, note, true);
 }
 
-internal readonly struct Group(Mark mark, params Prompt[] prompts) {
+internal readonly struct Group(Mark mark, Prompt[] prompts, Step? step = null) {
     internal Mark Mark { get; } = mark;
     internal ReadOnlySpan<Prompt> Prompts => prompts;
+    internal Step? Step { get; } = step;
+
+    // Listen for a game action only when the declaration gives this prompt a step.
+    internal Group On(Mark actions, Metric? metric = null) => new(Mark, prompts, new Step(actions, Mark, metric));
 }
 
 internal sealed class Sequence {
@@ -77,20 +83,24 @@ internal sealed class Sequence {
     internal Mark Checkpoints { get; }
     internal int Variant { get; }
     internal bool UsesMovement { get; }
+    internal Step[] Steps { get; }
 
-    internal Sequence(Definition entry, int variant, string label, Group[] groups) {
-        Technique = entry.Key;
+    internal Sequence(Technique entry, int variant, string id, string label, Group[] groups) {
+        Technique = entry;
         Variant = variant;
-        Id = label.Length == 0 ? entry.Id : $"{entry.Id}/{label}";
+        Id = id.Length == 0 ? entry.Id : $"{entry.Id}/{id}";
         Label = label;
         PinnedTitle = label.Length == 0 ? entry.ShortName : $"{entry.ShortName} ({label})";
         Groups = Array.AsReadOnly(groups);
         Checkpoints = Mark.Finish;
+        List<Step>? steps = null;
         foreach (var group in groups) {
+            if (group.Step is { } step) (steps ??= []).Add(step);
             Checkpoints |= group.Mark;
             foreach (var prompt in group.Prompts)
                 if (prompt.Key == Control.Move) UsesMovement = true;
         }
+        Steps = steps?.ToArray() ?? [];
     }
 }
 
@@ -103,7 +113,7 @@ internal static class Instructions {
     internal static Prompt Turn => new(Control.Move, Gesture.Turn);
     internal static Prompt ShortJump => new(Control.Jump, Gesture.Short);
     internal static Group At(Mark mark, params Prompt[] prompts) => new(mark, prompts);
-    internal static Group Together(Mark mark, Prompt a, Prompt b) => new(mark, a, b.Joined());
+    internal static Group Together(Mark mark, Prompt a, Prompt b) => new(mark, [a, b.Joined()]);
     internal static readonly Group Jump = At(Mark.Jump, Press(Control.Jump));
     internal static readonly Group Dash = At(Mark.Dash, Press(Control.Dash));
     internal static readonly Group Sprint = At(Mark.Sprint, Hold(Control.Dash));
@@ -122,6 +132,6 @@ internal static class Instructions {
     internal static readonly Group[] PogoThrough = [Jump, Pogo, Hit];
     internal static readonly Group[] DoubleJump = [Jump, At(Mark.ReleaseJump, Release(Control.Jump)), At(Mark.DoubleJump, Press(Control.Jump, "near target"))];
 
-    internal static (string Label, Group[] Groups) Line(params Group[] groups) => ("", groups);
-    internal static (string Label, Group[] Groups) Variant(string name, params Group[] groups) => (name, groups);
+    internal static (string Id, string Label, Group[] Groups) Line(params Group[] groups) => ("", "", groups);
+    internal static (string Id, string Label, Group[] Groups) Variant(string id, string name, params Group[] groups) => (id, name, groups);
 }

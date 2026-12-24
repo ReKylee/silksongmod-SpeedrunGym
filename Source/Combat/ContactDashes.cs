@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Practice;
@@ -5,194 +7,184 @@ using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Combat;
 
-internal sealed class ContactDashes(PracticeSession session) {
-    private const Technique Through = Technique.PogoDashThrough;
-    private const Technique Glide = Technique.DownDashGlide;
-    private const Technique Travel = Technique.ClawlineDash;
-    private const Technique Clawline = Technique.ClawlineCombo;
-    private const Technique Pogo = Technique.PogoDashSlash;
+internal readonly struct ContactDash(DashObservation dash, bool connected, bool protectedAtHit, bool protectedAtDash,
+    bool canAttack, Interval? elapsed = null, Interval? delay = null) {
+    internal DashObservation Dash { get; } = dash;
+    internal bool Connected { get; } = connected;
+    internal bool ProtectedAtHit { get; } = protectedAtHit;
+    internal bool ProtectedAtDash { get; } = protectedAtDash;
+    internal bool CanAttack { get; } = canAttack;
+    internal Interval? Elapsed { get; } = elapsed;
+    internal Interval? Delay { get; } = delay;
+}
 
-    private enum Target { Unknown, Enemy, Obstacle }
-    private Target target;
-    private bool hitEnemy;
-    private bool protectedAtHit;
-    private Pending<bool> pogo;
-    private Technique followUp;
-    private bool dashFacingRight;
+internal sealed class ContactRoute {
+    private readonly List<(TechniqueState Move, int Variant, Action<ContactDash> Follow)> moves = [];
 
-    private ActionWindow clawlineDash, slash;
-    internal bool Active => clawlineDash.Active || pogo.Active;
-    internal bool CanStartCombo => clawlineDash.Active && session.Options.Watches(Clawline);
-    internal Watch Waiting => slash.Waiting |
-        (clawlineDash.Active && !hitEnemy && session.Options.Watches(Travel) ? Watch.Dash : Watch.None);
-    internal bool WatchesPogo => session.Options.Watches(Through) || session.Options.Watches(Pogo) || session.Options.Watches(Glide);
-    internal bool WatchesClawline => session.Options.Watches(Through) || session.Options.Watches(Clawline) || session.Options.Watches(Travel);
+    internal void AfterDash(TechniqueState move, Action<ContactDash> follow, int variant = -1) =>
+        moves.Add((move, variant, follow));
 
-    internal void Observe(in ActionObservation observation) {
-        if (observation.Control == Control.Attack) slash.Observe(observation);
-        else clawlineDash.Observe(observation);
+    internal bool Watches(Watch inputs = Watch.None) {
+        foreach (var (move, _, _) in moves)
+            if (move.Active && (move.Watch & inputs) == inputs) return true;
+        return false;
     }
 
-    internal void OnJump() => ConfirmPogo(Mark.Jump);
+    internal void Confirm(Mark mark) {
+        foreach (var (move, variant, _) in moves) move.Confirm(mark, variant);
+    }
+
+    internal void Dash(in ContactDash dash) {
+        foreach (var (move, _, follow) in moves)
+            if (move.Active) follow(dash);
+    }
+
+    internal void End(ICollection<TechniqueState> continuing) {
+        foreach (var (move, _, _) in moves)
+            if (!continuing.Contains(move)) move.Cancel();
+    }
+}
+
+internal sealed class ContactDashes {
+    private enum Target { Unknown, Enemy, Obstacle }
+    private Target target;
+    private bool hitEnemy, protectedAtHit;
+    private Tick? downAttack, contact;
+    private ActionWindow travel;
+    private DashSlash slash;
+    private readonly Dictionary<TechniqueState, Action<TechniqueState, Interval?, bool>> followUps = new();
+
+    internal ContactRoute Pogo { get; } = new();
+    internal ContactRoute Clawline { get; } = new();
+    internal bool WatchesPogo => Pogo.Watches();
+    internal bool WatchesClawline => Clawline.Watches();
+    internal bool Active => travel.Active || contact.HasValue;
+    internal bool CanStartCombo => travel.Active && Clawline.Watches(Watch.Attack);
+    internal Watch Waiting => travel.Active && !hitEnemy && Clawline.Watches(Watch.Dash) ? travel.Waiting : slash.Waiting;
+
+    internal void Observe(in ActionObservation observation) {
+        if (observation.Action == QueuedAction.Dash) travel.Observe(observation);
+        else if (slash.Active) slash.Observe(observation);
+    }
+
+    internal void OnJump() => Pogo.Confirm(Mark.Jump);
 
     internal void OnDownAttack(Tick now) {
         if (slash.Active) WrongDirection();
         EndClawline();
-        if (pogo.Active && pogo.At.Frame != now.Frame) EndPogo();
-        ConfirmPogo(Mark.DownAttack);
-    }
-
-    private void ConfirmPogo(Mark mark) {
-        session.Progress.Confirm(Glide, mark);
-        session.Progress.Confirm(Pogo, mark);
-        session.Progress.Confirm(Through, mark, 0);
+        if (contact.HasValue && contact.Value.Frame != now.Frame) EndPogo();
+        downAttack = now;
+        Pogo.Confirm(Mark.DownAttack);
     }
 
     internal void OnPogo(Tick now, bool protection) {
-        if (pogo.Active && pogo.At.Frame == now.Frame) return;
+        if (contact?.Frame == now.Frame) return;
         CancelSlash();
         EndClawline();
-        pogo.Set(now, protection);
-        ConfirmPogo(Mark.Contact);
+        contact = now;
+        downAttack = null;
+        protectedAtHit = protection;
+        Pogo.Confirm(Mark.Contact);
     }
 
-    internal void OnClawline(Tick now, bool direct, bool measure) {
+    internal void OnClawline(Tick now, bool direct) {
         CancelSlash();
         EndPogo();
         target = direct ? Target.Enemy : Target.Unknown;
         hitEnemy = protectedAtHit = false;
-        if (!measure) return;
-        clawlineDash.Begin(Control.Dash, now);
-        ConfirmClawline();
-    }
-
-    private void ConfirmClawline() {
-        session.Progress.Confirm(Travel, Mark.Clawline);
-        session.Progress.Confirm(Clawline, Mark.Clawline);
-        session.Progress.Confirm(Through, Mark.Clawline, 1);
+        if (!WatchesClawline) return;
+        travel.Begin(QueuedAction.Dash, now);
+        Clawline.Confirm(Mark.Clawline);
     }
 
     internal void OnObstacle() {
         target = Target.Obstacle;
-        hitEnemy = protectedAtHit = false;
+        hitEnemy = false;
     }
 
     internal void OnIdle() => target = Target.Unknown;
 
     internal void OnEnemyBounce(bool protection) {
-        if (!clawlineDash.Active || target == Target.Obstacle) return;
+        if (!travel.Active || target == Target.Obstacle) return;
         hitEnemy = true;
         protectedAtHit |= protection;
-        session.Progress.Confirm(Through, Mark.Contact, 1);
+        Clawline.Confirm(Mark.Contact);
     }
 
-    // Hook recoil can use the same bounce as a pogo. It reopens the dash window.
+    // Hook recoil can share a bounce callback with pogo and reopens the dash window.
     internal bool IsClawlineRecoil(bool harpoon) => harpoon || target != Target.Unknown;
 
     internal void OnRecoil(Tick now, bool protection) {
-        CancelSlash();
-        EndPogo();
-        hitEnemy = target != Target.Obstacle;
-        protectedAtHit |= protection;
-        if (!clawlineDash.Active) ConfirmClawline();
-        clawlineDash.Begin(Control.Dash, now);
-        if (hitEnemy) session.Progress.Confirm(Through, Mark.Contact, 1);
+        if (!travel.Active) OnClawline(now, target == Target.Enemy);
+        else travel.Begin(QueuedAction.Dash, now);
+        OnEnemyBounce(protection);
     }
 
     internal bool OnDash(in DashObservation dash, bool protection, bool canAttack) {
-        CancelSlash();
-        if (clawlineDash.Active) {
-            if (dash.Downward) BeginSlash(Clawline, dash, canAttack);
-            else if (hitEnemy) CheckProtection(1, protectedAtHit, protection);
-            else {
-                session.Progress.Confirm(Travel, Mark.Finish);
-                session.Report(Travel, "Clawline dash confirmed", new(Measure.Time(Metric.Dash, clawlineDash.Delay(dash.Time))));
-            }
+        if (travel.Active) {
+            if (!travel.Expired(dash.Time))
+                Clawline.Dash(new(dash, hitEnemy, protectedAtHit, protection, canAttack, delay: travel.Delay(dash.Time)));
             EndClawline();
         }
-        else if (pogo.Recent(dash.Time, 1200)) {
-            if (dash.Downward) {
-                session.Progress.Confirm(Glide, Mark.Dash);
-                session.Progress.Confirm(Glide, Mark.Finish);
-                session.Report(Glide, Verdict.Observed, "Down dash after pogo",
-                    new(Measure.Time(Metric.Duration, dash.Time - pogo.At)));
-            }
-            else {
-                CheckProtection(0, pogo.Value, protection);
-                BeginSlash(Pogo, dash, false);
-            }
+        else if (contact is { } at) {
+            if (dash.Time.Within(at, 1200))
+                Pogo.Dash(new(dash, true, protectedAtHit, protection, false, elapsed: dash.Time - at));
             EndPogo();
         }
-        return slash.Active && session.Options.Tracks(followUp);
+        foreach (var move in followUps.Keys)
+            if (move.Tracked) return true;
+        return false;
     }
 
-    private void BeginSlash(Technique technique, in DashObservation dash, bool available) {
-        if (!session.Options.Watches(technique)) return;
-        followUp = technique;
-        dashFacingRight = dash.FacingRight;
-        slash.Begin(Control.Attack, dash.Time, new(available, dash.AttackQueued));
-        session.Progress.Confirm(technique, Mark.Dash);
-    }
-
-    private void CheckProtection(int variant, bool atHit, bool atDash) {
-        session.Progress.Confirm(Through, Mark.Finish, variant);
-        if (atDash) session.Report(Through, Verdict.Good, variant == 0 ? "Protected pogo dash" : "Protected Clawline dash");
-        else if (atHit) session.Report(Through, Verdict.Almost, "Dash sooner after the hit.", compact: "Dash sooner");
-        else session.Report(Through, Verdict.Observed, "No hit protection recorded");
+    internal void FollowSlash(TechniqueState move, in ContactDash hit, Action<TechniqueState, Interval?, bool> finish) {
+        if (followUps.Count == 0) slash.Begin(hit.Dash, hit.CanAttack);
+        followUps.Add(move, finish);
     }
 
     internal void OnSwing(in AttackObservation swing) {
         if (!slash.Active) return;
-        if (swing.Direction != Swing.Side) {
+        if (!slash.TryFinish(swing, out var delay, out bool turned)) {
             WrongDirection();
             return;
         }
+        foreach (var (move, finish) in followUps) finish(move, delay, turned);
+        followUps.Clear();
+    }
 
-        bool turned = swing.FacingRight != dashFacingRight;
-        int variant = followUp == Pogo ? (turned ? 0 : 1) : -1;
-        session.Progress.Confirm(followUp, Mark.Finish, variant);
-        session.Report(followUp, followUp == Clawline ? "Clawline combo confirmed"
-            : turned ? "Turnaround slash" : "Forward slash", new(Measure.Time(Metric.Slash, slash.Delay(swing.Time))));
-        slash = default;
+    private void WrongDirection() {
+        foreach (var move in followUps.Keys)
+            move.Report(Verdict.Almost, "Slash horizontally after the dash.", compact: "Slash sideways");
+        CancelSlash();
     }
 
     internal void Expire(Tick now) {
-        if (pogo.Active && !pogo.Recent(now, 1200)) EndPogo();
-        if (clawlineDash.Expired(now)) EndClawline();
+        if ((contact ?? downAttack) is { } start && !now.Within(start, 1200)) EndPogo();
+        if (travel.Expired(now)) EndClawline();
         if (slash.Expired(now)) CancelSlash();
     }
 
     internal void EndPogo() {
-        pogo.Clear();
-        session.Progress.Cancel(Glide);
-        if (!clawlineDash.Active) session.Progress.Cancel(Through);
-        if (!slash.Active) session.Progress.Cancel(Pogo);
+        downAttack = contact = null;
+        if (!travel.Active) Pogo.End(followUps.Keys);
     }
 
     internal void EndClawline() {
         target = Target.Unknown;
-        hitEnemy = protectedAtHit = false;
-        if (!clawlineDash.Active) return;
-        clawlineDash = default;
-        session.Progress.Cancel(Travel);
-        session.Progress.Cancel(Through);
-        if (!slash.Active) session.Progress.Cancel(Clawline);
-    }
-
-    private void WrongDirection() {
-        session.Report(followUp, Verdict.Almost, "Slash horizontally after the dash.", compact: "Slash sideways");
-        CancelSlash();
+        hitEnemy = false;
+        if (!travel.Active) return;
+        travel = default;
+        Clawline.End(followUps.Keys);
     }
 
     internal void CancelSlash() {
-        if (!slash.Active) return;
-        session.Progress.Cancel(followUp);
+        foreach (var move in followUps.Keys) move.Cancel();
+        followUps.Clear();
         slash = default;
     }
 
     internal void Reset() {
-        EndPogo();
         EndClawline();
+        EndPogo();
         CancelSlash();
     }
 }

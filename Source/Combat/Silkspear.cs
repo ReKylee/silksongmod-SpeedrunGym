@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using SpeedrunGym.Attempts;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Practice;
@@ -5,213 +7,219 @@ using SpeedrunGym.Techniques;
 
 namespace SpeedrunGym.Combat;
 
-internal sealed class Silkspear(PracticeSession session) {
-    private const Technique Release = Technique.Silkspear;
-    private const Technique Wall = Technique.WallSpear;
-    private const Technique Turn = Technique.TurnaroundSpear;
-    private const Technique Land = Technique.LandingSpear;
-    private const Technique Direction = Technique.SpearDirection;
-    private const int LandingMs = 250;
+internal enum SpearWatch { Cast, Landing, Wall, Direction }
 
-    private ActionWindow cast;
-    private bool buffered;
-    private bool queueExpired;
-    private bool? neutral;
-    private bool verticalClear;
-    private Interval? delay;
+internal sealed class Silkspear {
+    private readonly List<(TechniqueState Move, SpearWatch Watch, double Window)> observers = [];
+    private Pending<SpearAttack> opening;
+    private SpearAttack? source;
+    private Tick? started, landing;
     private int? failedFrame;
-    private Tick? landing;
+    private double landingMs;
+    private bool watchDirection, watchLanding;
+    private SkillMatch result;
 
-    private Technique? technique;
-    private Tick started;
-    private bool fired;
-    private bool hit;
-    private bool cancelledAtWall;
-    private Interval? landingOffset;
+    internal SpearAttack Pogo { get; } = new();
+    internal SpearAttack Sprint { get; } = new();
+    internal event Action? Jumped, LandingExpired, Opened, OpeningCancelled, DirectionFailed, Cancelled;
+    internal event Action<bool>? Sprinting;
+    internal event Action? Started, Resolved, Contact, Recovered;
 
-    internal Watch Waiting => cast.Waiting;
-    internal bool WatchingWall => fired && session.Options.Watches(Wall);
+    internal bool Turning { get; private set; }
+    internal bool Fired { get; private set; }
+    internal bool Hit { get; private set; }
+    internal bool AtWall { get; private set; }
+    internal Interval? Offset { get; private set; }
+    internal SpearCast? Input { get; private set; }
+    internal bool WatchesOpeners => watchDirection || Pogo.Enabled || Sprint.Enabled;
+    internal bool Enabled { get; private set; }
+    internal bool WatchesSprint => Sprint.Enabled;
+    internal bool WatchesWall { get; private set; }
+    internal bool WatchingWall => Fired && WatchesWall;
+    internal bool WatchingDirection => opening.Active && watchDirection;
+    internal bool HasOpener => opening.Active;
+    internal bool SprintAttack => opening.Active && opening.Value == Sprint;
+    internal Watch Waiting => opening.Active ? opening.Value.Waiting : Watch.None;
+
+    internal void WatchCast(TechniqueState move, SpearWatch watch = SpearWatch.Cast, double windowMs = 0) {
+        observers.Add((move, watch, windowMs));
+        Cancelled += move.Cancel;
+    }
+
+    internal void Configure() {
+        Enabled = Pogo.Enabled || Sprint.Enabled;
+        WatchesWall = watchDirection = watchLanding = false;
+        landingMs = 0;
+        foreach (var (move, watch, window) in observers) {
+            if (!move.Active) continue;
+            Enabled = true;
+            WatchesWall |= watch == SpearWatch.Wall;
+            if (watch == SpearWatch.Landing) {
+                watchLanding = true;
+                landingMs = Math.Max(landingMs, window);
+            }
+            watchDirection |= watch == SpearWatch.Direction;
+        }
+        if (!watchDirection) failedFrame = null;
+        if (!watchLanding) landing = null;
+        if (opening.Active && !opening.Value.Enabled) {
+            if (watchDirection) opening.Value.Cancel();
+            else CancelOpener();
+        }
+    }
 
     internal void OnSprint(bool sprinting) {
-        if (technique == Technique.DashAttackSpear) return;
-        if (sprinting) session.Progress.Confirm(Technique.DashAttackSpear, Mark.Sprint);
-        else session.Progress.Cancel(Technique.DashAttackSpear);
+        if (!SprintAttack && source != Sprint) Sprinting?.Invoke(sprinting);
     }
 
-    internal void Open(Technique source, Tick now) {
-        ClearOpener();
-        session.Progress.Confirm(Direction, Mark.Ready);
-        if (session.Options.Watches(source)) cast.Begin(Control.QuickCast, now);
+    internal void OnSprintAttack(Tick now, bool contact) {
+        if (!contact || !SprintAttack) Open(Sprint, now);
     }
 
-    internal void Observe(Tick now, ActionSample sample, bool skillSelected, bool pastQueueLimit) {
-        cast.Observe(new ActionObservation(now, Control.QuickCast, sample));
-        if (sample.Pressed) queueExpired = false;
-        else if (buffered && pastQueueLimit) queueExpired = true;
-        buffered = skillSelected && sample.Queued && !sample.Available;
+    internal void OnSwing(Tick now) {
+        if (!SprintAttack || opening.At.Frame != now.Frame) CancelOpener();
     }
 
-    internal void Capture(Tick now, ActionSample input, bool noMovement, bool clear) {
-        neutral = noMovement;
-        verticalClear = clear;
-        if (clear) session.Progress.Confirm(Direction, Mark.Direction);
-        if (!cast.Active || !input.Available) return;
-        cast.Observe(new ActionObservation(now, Control.QuickCast, input));
-        cast.Observe(new ActionObservation(now, Control.QuickCast));
-        delay = cast.Delay(now);
-        buffered = input.Queued;
-        queueExpired = false;
+    internal void OnDownAttack(Tick now) {
+        if (!watchDirection && !Pogo.Enabled) CancelOpener();
+        else if (!opening.Active || opening.Value != Pogo || opening.At.Frame != now.Frame) Open(Pogo, now);
     }
 
-    internal void Expire(Technique source, Tick now) {
-        if (queueExpired && delay == null && cast.LiveDelay(now).HasValue)
-            session.Report(source, Verdict.Missed, "Cast later. The buffer expired.", compact: "Cast later");
-        CancelOpener(source);
+    internal void OnPogo(Tick now) {
+        if (!watchDirection && !Pogo.Enabled) return;
+        if (!opening.Active) Open(Pogo, now);
+        else if (opening.Value == Pogo) opening.Set(now, Pogo);
     }
 
-    internal void CancelOpener(Technique source) {
-        session.Progress.Cancel(source);
-        session.Progress.Cancel(Direction);
-        ClearOpener();
+    private void Open(SpearAttack attack, Tick now) {
+        CancelOpener();
+        opening.Set(now, attack);
+        attack.Begin(now);
+        Opened?.Invoke();
     }
 
-    private void ClearOpener() {
-        cast = default;
-        queueExpired = buffered = false;
-        delay = null;
-        neutral = null;
-        verticalClear = false;
+    internal void Observe(Tick now, ActionSample sample, bool selected, bool expired) =>
+        opening.Value.Observe(now, sample, selected, expired);
+
+    internal void Capture(Tick now, ActionSample input, bool neutral, bool clear) =>
+        opening.Value.Capture(now, input, neutral, clear);
+
+    internal void CancelOpener() {
+        if (!opening.Active) return;
+        opening.Value.Cancel();
+        OpeningCancelled?.Invoke();
+        opening.Clear();
+    }
+
+    internal void Expire(Tick now) {
+        if (!opening.Active || opening.Recent(now, 1200)) return;
+        opening.Value.Expire(now);
+        CancelOpener();
     }
 
     internal void DirectionalInput(Tick now) => failedFrame = now.Frame;
 
     internal void FinishFrame(Tick now) {
-        if (landing.HasValue && !now.Within(landing, LandingMs)) {
+        if (landing.HasValue && !now.Within(landing, landingMs)) {
             landing = null;
-            if (technique != Land) session.Progress.Cancel(Land);
+            if (!Offset.HasValue) LandingExpired?.Invoke();
         }
-        // A successful throw later in the same update supersedes tool selection failure.
+        // A successful cast later in the update supersedes tool selection failure.
         if (failedFrame is not { } frame || now.Frame <= frame) return;
         failedFrame = null;
-        session.Progress.Cancel(Direction);
-        session.Report(Direction, Verdict.Observed, "Release Up and Down before spearing.");
+        DirectionFailed?.Invoke();
     }
 
-    internal void Start(Tick now, Technique? source, bool turning) {
-        failedFrame = null;
+    internal void Start(Tick now, bool turning) {
         CancelThrow();
+        Expire(now);
         started = now;
-        technique = source ?? (turning ? Turn : Release);
-        if (technique == Release && landing.HasValue && now.Within(landing, LandingMs)) {
-            technique = Land;
-            landingOffset = now - landing.Value;
+        Turning = turning;
+        if (opening.Active) {
+            source = opening.Value;
+            opening.Clear();
+            Input = source.Start();
         }
-
-        if (technique == Turn) {
-            session.Progress.Confirm(Turn, Mark.Turn);
-            session.Progress.Confirm(Turn, Mark.Cast);
-        }
-        if (source is { } opener && neutral.HasValue) {
-            int variant = neutral.Value ? 0 : 1;
-            if (opener != Technique.PogoSpear || verticalClear) session.Progress.Confirm(opener, Mark.Direction, variant);
-            session.Progress.Confirm(opener, Mark.Cast, variant);
-            if (verticalClear) session.Progress.Confirm(Direction, Mark.Cast);
-        }
-        session.Progress.Confirm(Release, Mark.Cast);
-        session.Progress.Confirm(Wall, Mark.Cast);
-        cast = default;
+        if (Input is not { Clear: false }) failedFrame = null;
+        if (now.Within(landing, landingMs)) Offset = now - landing;
+        Started?.Invoke();
     }
 
     internal void OnJump() {
+        if (!watchLanding) return;
         landing = null;
-        session.Progress.Confirm(Land, Mark.Jump);
+        Jumped?.Invoke();
     }
 
     internal void OnLanding(Tick now) {
+        if (!watchLanding) return;
         landing = now;
-        if (!fired && technique == Release && now.Within(started, LandingMs)) {
-            technique = Land;
-            landingOffset = started - now;
-        }
+        if (!Fired && now.Within(started, landingMs)) Offset = started - now;
     }
+
+    internal void Match(TechniqueState move, MatchKind kind, string text, Measurements data = default) {
+        if (Fired) {
+            move.Confirm(Mark.Finish);
+            result.Offer(move, kind, Verdict.Observed, text, data);
+        }
+        else result.Offer(move, kind, Verdict.Missed, "Let the spear release before cancelling.");
+    }
+
+    internal void WallResult(TechniqueState move, Verdict verdict, string text) =>
+        result.Offer(move, MatchKind.Contact, verdict, text);
 
     internal void OnRelease() {
-        if (technique is not { } move || fired) return;
-        fired = true;
-        session.Progress.Confirm(Release, Mark.Finish);
-        if (move is Technique.PogoSpear or Technique.DashAttackSpear) {
-            if (neutral.HasValue) {
-                session.Progress.Confirm(move, Mark.Finish, neutral.Value ? 0 : 1);
-                if (verticalClear) session.Progress.Confirm(Direction, Mark.Finish);
-            }
-            // Damage can interrupt recovery after a successful release.
-            if (session.Options.Tracks(move)) ReportCast(move);
-            ClearOpener();
-        }
-        else if (move == Land || move == Turn) session.Progress.Confirm(move, Mark.Finish);
-    }
-
-    private void ReportCast(Technique move) {
-        if (!neutral.HasValue) {
-            session.Report(move, Verdict.Observed, "Spear released");
-            return;
-        }
-
-        string text = neutral.Value ? "Low spear" : "Rising spear";
-        if (buffered) text += " buffered";
-        session.Report(move, text, new(Measure.Time(Metric.CastDelay, delay),
-            new Measure(Metric.CastDirection, neutral.Value ? 0 : 1)));
+        if (!started.HasValue || Fired) return;
+        Fired = true;
+        Resolved?.Invoke();
+        // Damage can interrupt recovery after the spear has already left Hornet's hand.
+        source?.Release(Input);
     }
 
     internal void OnHit() {
-        if (!WatchingWall) return;
-        hit = true;
-        if (cancelledAtWall) session.Progress.Confirm(Wall, Mark.Finish);
+        if (!WatchingWall || Hit) return;
+        Hit = true;
+        Contact?.Invoke();
     }
 
     internal void OnWall() {
-        if (!WatchingWall) return;
-        cancelledAtWall = true;
-        if (hit) session.Progress.Confirm(Wall, Mark.Finish);
+        if (!WatchingWall || AtWall) return;
+        AtWall = true;
+        Contact?.Invoke();
     }
 
     internal void Recover() {
-        if (technique is not { } move) return;
-        if (!fired) {
-            session.Report(session.Options.Tracks(move) ? move : Release, Verdict.Missed, "Let the spear release before cancelling.");
+        if (!started.HasValue) return;
+        if (Fired) {
+            // Follow-ups publish on release. A later wall contact can still be useful.
+            if (source?.Tracked == true) result = default;
+            Recovered?.Invoke();
         }
-        else if (cancelledAtWall && session.Options.Tracks(Wall)) {
-            session.Report(Wall, hit ? Verdict.Good : Verdict.Almost,
-                hit ? "Wall cancel confirmed" : "Line up a target before the wall.");
-        }
-        else if (!session.Options.Tracks(move) || move == Release)
-            session.Report(Release, Verdict.Observed, "Spear released");
-        else if (move == Turn)
-            session.Report(Turn, Verdict.Observed, "Cast during the turn");
-        else if (move == Land)
-            session.Report(Land, Verdict.Observed, "Cast near landing", new(Measure.Time(Metric.LandingOffset, landingOffset)));
+        else if (source?.Tracked == true) source.Miss();
+        else Resolved?.Invoke();
+        result.Publish();
         CancelThrow();
     }
 
     internal void CancelThrow() {
-        if (technique is not { } move) return;
-        session.Progress.Cancel(move);
-        session.Progress.Cancel(Release);
-        session.Progress.Cancel(Wall);
-        if (move is Technique.DashAttackSpear or Technique.PogoSpear) session.Progress.Cancel(Direction);
-        technique = null;
-        fired = hit = cancelledAtWall = false;
-        landingOffset = null;
+        if (!started.HasValue) return;
+        started = null;
+        Fired = Turning = Hit = AtWall = false;
+        if (!opening.Active) source?.Cancel();
+        source = null;
+        Input = null;
+        Offset = null;
+        result = default;
+        Cancelled?.Invoke();
     }
 
     internal void Reset() {
         CancelThrow();
-        ClearOpener();
-        session.Progress.Cancel(Land);
-        session.Progress.Cancel(Direction);
-        session.Progress.Cancel(Technique.PogoSpear);
-        session.Progress.Cancel(Technique.DashAttackSpear);
-        failedFrame = null;
+        CancelOpener();
         landing = null;
+        failedFrame = null;
+        LandingExpired?.Invoke();
+        Sprint.Cancel();
+        Pogo.Cancel();
     }
 }

@@ -36,10 +36,10 @@ internal sealed class TechniqueBrowser {
         internal float Position = 1;
     }
 
-    private sealed class Section(RectTransform root, Image icon, Definition first) {
+    private sealed class Section(RectTransform root, Image icon, Technique first) {
         internal readonly RectTransform Root = root;
         internal readonly Image Icon = icon;
-        internal readonly Definition First = first;
+        internal readonly Technique First = first;
         internal readonly List<Item> Items = [];
     }
 
@@ -79,7 +79,7 @@ internal sealed class TechniqueBrowser {
         list = new ScrollPane(sidebar, "List", 6);
         list.Root.Fill(top: 136);
         none = controls.Art.Text(list.Content, "", 18, Silver, TextAnchor.MiddleCenter);
-        foreach (var item in Catalog.All) {
+        foreach (var item in Technique.All) {
             var section = sections.Find(s => s.First.Category == item.Category && s.First.Group == item.Group);
             if (section == null) {
                 var group = Column(list.Content, item.Group, 2);
@@ -163,7 +163,7 @@ internal sealed class TechniqueBrowser {
             int start = visible.Count;
             foreach (var item in section.Items) {
                 bool match = Matches(item.Data.SearchText, terms);
-                bool on = settings[item.Data.Key].Enabled.Value;
+                bool on = settings[item.Data].Enabled.Value;
                 if (match) total++;
                 if (match && on) tracked++;
                 bool include = match && (!page.Tracked || on);
@@ -203,7 +203,7 @@ internal sealed class TechniqueBrowser {
 
     private void Select(Item? selected) {
         page.Current = selected;
-        foreach (var row in visible) row.Style(row == selected, settings[row.Data.Key].Enabled.Value, session.Progress.Selected);
+        foreach (var row in visible) row.Style(row == selected, settings[row.Data].Enabled.Value, session.Progress.Selected);
         entry.Bind(selected?.Data, width);
         entry.SetArt(icons);
     }
@@ -217,12 +217,12 @@ internal sealed class TechniqueBrowser {
     private sealed class Item {
         internal readonly RectTransform Root;
         internal readonly Button Track;
-        internal readonly Definition Data;
+        internal readonly Technique Data;
         private readonly Text name;
         private readonly Image active, pin, tick;
         private readonly JournalArt uiArt;
 
-        internal Item(TechniqueBrowser owner, RectTransform parent, Definition definition) {
+        internal Item(TechniqueBrowser owner, RectTransform parent, Technique definition) {
             Data = definition;
             var ui = owner.controls;
             uiArt = ui.Art;
@@ -235,10 +235,10 @@ internal sealed class TechniqueBrowser {
             name.rectTransform.Fill(16, 0, 6);
             ui.Symbol(Root, "Pin", Motif.Star, () => {
                 var current = owner.session.Progress.Selected;
-                owner.Pin(current?.Technique == Data.Key ? current : Data.Inputs[0]);
+                owner.Pin(current?.Technique == Data ? current : Data.Inputs[0]);
             }, out pin, true).Size(46, 54);
             Track = ui.Symbol(Root, "Track", Motif.Empty, () => {
-                var setting = owner.settings[Data.Key].Enabled;
+                var setting = owner.settings[Data].Enabled;
                 setting.Value = !setting.Value;
                 owner.Refresh(this);
             }, out tick, true);
@@ -255,6 +255,6 @@ internal sealed class TechniqueBrowser {
         }
 
         internal void ShowPin(Sequence? current) =>
-            pin.color = current?.Technique == Data.Key ? Gold : new Color(.70f, .75f, .80f, .5f);
+            pin.color = current?.Technique == Data ? Gold : new Color(.70f, .75f, .80f, .5f);
     }
 }
