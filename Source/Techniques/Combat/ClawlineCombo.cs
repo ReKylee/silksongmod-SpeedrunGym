@@ -1,6 +1,8 @@
 using SpeedrunGym.Attempts;
+using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
 using static SpeedrunGym.Practice.Resource;
 using static SpeedrunGym.Practice.Sequences.DashSequences;
 
@@ -18,7 +20,8 @@ internal static class ClawlineCombo {
                 CombatClip("Lace 2", "clawline-combo.gif"))
             .Sequence(timeoutMs: 1200);
         claw.From(clawline)
-            .Then(session.Inputs.DownDash)
+            .Then(session.Inputs.DownDash, Ability.DownDash,
+                Press(session.Inputs.Down), With(session.Inputs.Dash))
             .SlashAfterDash(session, SlashDelay, SlashCue)
             .Finish("Clawline combo confirmed");
     }

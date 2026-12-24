@@ -20,18 +20,18 @@ internal static class TransitionDash {
         var dash = input.Dash;
         var carried = entry.When(session.Entered, Hold(input.Dash)).If(sprinting => sprinting);
         var entered = entry.Start(session.Entered, Note("room edge")).Await(input.Dash.Timing);
-        var released = entry.When(dash.Released).If(_ => entry.Running);
+        var released = entry.When(dash.Released, Release(dash)).If(_ => entry.Running);
         entered.Do(sprinting => {
             if (sprinting && !dash.Held) released.Receive(entry.Now);
         });
-        entry.Then(input.Dash.Performed).If(dash => dash.Grounded)
+        entry.Then(input.Dash.Performed, Press(input.Dash)).If(dash => dash.Grounded)
             .Time(DashSequences.DashDelay, "Press Dash sooner as the room opens.")
             .Do(_ => {
                 if (entry.Delay is { Milliseconds: > 400 }) Miss();
                 else entry.Complete("Dashed on entry");
             });
-        entry.CancelOn(input.Jump.Performed);
-        entry.CancelOn(input.Attack.Performed);
+        entry.CancelOn(input.Jump.Performed, Press(input.Jump));
+        entry.CancelOn(input.Attack.Performed, Press(input.Attack));
         entry.CancelOn(session.Interrupted);
         entry.TimedOut = Miss;
 

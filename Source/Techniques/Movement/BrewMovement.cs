@@ -19,12 +19,12 @@ internal static class BrewMovement {
                 MovementGuide("flea-brew--trans-brews"),
                 MovementClip("Brew during a transition", "trans-brew.gif"))
             .Sequence(requires: Ability.FleaBrew, timeoutMs: 1200);
-        var dash = brew.When(input.ForwardDash).If(_ => !brew.Running);
-        brew.When(input.Jump.Performed).If(_ => brew.Has(dash));
+        var dash = brew.When(input.ForwardDash, Press(input.Dash)).If(_ => !brew.Running);
+        brew.When(input.Jump.Performed, Press(input.Jump)).If(_ => brew.Has(dash));
         brew.Start(session.Brewing, Press(input.QuickCast, "Brew"));
         var drink = brew.Then(session.Drank, Note("drink"))
             .Do(_ => brew.Publish(Verdict.Good, "Airborne brew completed", brew.Samples));
-        brew.When(input.ForwardDash).If(_ => brew.Has(drink)).Do(_ => brew.Confirm());
+        brew.When(input.ForwardDash, Press(input.Dash)).If(_ => brew.Has(drink)).Do(_ => brew.Confirm());
         brew.CancelOn(session.Landed);
     }
 }

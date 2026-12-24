@@ -16,8 +16,8 @@ internal static class SawtoothDoubleJump {
             .Target("Deal damage with the double jump.")
             .Sequence(requires: Ability.Circlet | Ability.DoubleJump);
 
-        var takeoff = jump.When(input.Jump.Performed).Until(session.Landed);
-        jump.When(input.Jump.Released).If(_ => jump.Has(takeoff));
+        var takeoff = jump.When(input.Jump.Performed, Press(input.Jump)).Until(session.Landed);
+        jump.When(input.Jump.Released, Release(input.Jump)).If(_ => jump.Has(takeoff));
         jump.Start(session.Circlet.StrikeStarted, Press(input.Jump, "near target"))
             .If(hit => hit.DoubleJump).Until(session.Circlet.StrikeRejected);
         circlet.DirectHit(jump, doubleJump: true);

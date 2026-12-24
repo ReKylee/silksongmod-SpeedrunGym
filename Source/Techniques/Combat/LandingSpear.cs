@@ -26,7 +26,7 @@ internal static class LandingSpear {
                 Video(23, 29))
             .Sequence(requires: Ability.Silkspear, timeoutMs: landingMs);
 
-        landing.When(input.Jump.Performed);
+        landing.When(input.Jump.Performed, Press(input.Jump));
         landing.Start(session.Landed, Note("land"))
             .When(casts.Released, With(input.QuickCast)).If(NearLanding);
         landing.On(casts.CastEnded, cast => {

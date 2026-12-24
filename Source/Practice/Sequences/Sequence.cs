@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SpeedrunGym.Attempts;
+using SpeedrunGym.Events;
 using SpeedrunGym.Gameplay;
 using SpeedrunGym.Inputs;
 
@@ -13,6 +14,7 @@ internal sealed class Sequence : ISequence {
     private readonly PracticeSession session;
     private readonly List<Step> steps = [];
     private readonly HashSet<Signal> signals = [];
+    private readonly HashSet<Control> observedControls = [];
     private readonly int timeoutMs;
     private readonly Ability prerequisites;
     private Sequence? source;
@@ -52,7 +54,17 @@ internal sealed class Sequence : ISequence {
         prerequisites = requires;
     }
 
-    internal void On<T>(Signal<T> signal, Action<T> handler, bool continuation = false) {
+    internal void On<T>(Signal<T> signal, Action<T> handler) => Listen(signal, handler, continuation: false);
+
+    internal void On<T>(Signal<T> signal, Action<T> handler, bool continuation) =>
+        Listen(signal, handler, continuation);
+
+    internal void On<T>(Signal<T> signal, Action<T> handler, Prompt prompt, params Prompt[] prompts) {
+        AddControls(prompt, prompts);
+        Listen(signal, handler, continuation: false);
+    }
+
+    private void Listen<T>(Signal<T> signal, Action<T> handler, bool continuation) {
         signals.Add(signal);
         signal.Listen(value => {
             if (Connected) handler(value);
@@ -60,6 +72,9 @@ internal sealed class Sequence : ISequence {
     }
 
     internal void CancelOn<T>(Signal<T> signal) => On(signal, _ => CancelBranch());
+
+    internal void CancelOn<T>(Signal<T> signal, Prompt prompt, params Prompt[] prompts) =>
+        On(signal, _ => CancelBranch(), prompt, prompts);
 
     internal void CancelBranch() {
         Cancel();
@@ -87,7 +102,7 @@ internal sealed class Sequence : ISequence {
             participation = next;
         }
         if (!active) return;
-        foreach (var signal in signals) Include(signal.Prompts);
+        foreach (var control in observedControls) controls.Add(control);
         foreach (var step in steps) Include(step.Prompts);
 
         void Include(Prompt[] prompts) {
@@ -96,7 +111,17 @@ internal sealed class Sequence : ISequence {
         }
     }
 
-    internal Step<T> Start<T>(Signal<T> signal, params Prompt[] prompts) => Listen(signal, prompts, Stage.Start);
+    private void AddControls(Prompt first, Prompt[] rest) {
+        if (first.Key != null) observedControls.Add(first.Key);
+        foreach (var prompt in rest)
+            if (prompt.Key != null) observedControls.Add(prompt.Key);
+    }
+
+    internal Step<T> Start<T>(Signal<T> signal, params Prompt[] prompts) =>
+        Listen(signal, prompts, Stage.Start, Ability.None);
+
+    internal Step<T> Start<T>(Signal<T> signal, Ability requires, params Prompt[] prompts) =>
+        Listen(signal, prompts, Stage.Start, requires);
 
     internal Step<T> From<T>(Step<T> prefix, params (Step Step, Prompt[] Prompts)[] cues) {
         var parent = prefix.Sequence;
@@ -131,11 +156,10 @@ internal sealed class Sequence : ISequence {
 
     internal void Note(string text) => Add(new Step([Prompt.Note(text)], steps.Count, Requires));
 
-    internal Step<T> Listen<T>(Signal<T> signal, Prompt[] prompts, Stage stage) {
-        if (prompts.Length == 0) prompts = signal.Prompts;
+    internal Step<T> Listen<T>(Signal<T> signal, Prompt[] prompts, Stage stage, Ability signalRequires) {
         var requires = Requires;
         if (stage != Stage.Optional) {
-            requires |= signal.Requires;
+            requires |= signalRequires;
             foreach (var prompt in prompts)
                 if (prompt.Key != null) requires |= prompt.Key.Requires;
         }

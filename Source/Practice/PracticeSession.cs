@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SpeedrunGym.Attempts;
+using SpeedrunGym.Events;
 using SpeedrunGym.Gameplay;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Practice.Sequences;

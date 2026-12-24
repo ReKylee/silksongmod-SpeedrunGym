@@ -1,5 +1,6 @@
 using System;
 using SpeedrunGym.Attempts;
+using SpeedrunGym.Events;
 using SpeedrunGym.Gameplay;
 using SpeedrunGym.Inputs;
 
@@ -65,7 +66,7 @@ internal sealed class Step<T>(Sequence sequence, Stage stage, ulong previous, Pr
     internal void Finish(string message, string? compact = null) => Do(_ => sequence.Complete(message, compact));
 
     // Either half may arrive first. Retain the timed observation until its partner arrives.
-    internal Step<T> Together<TOther>(Signal<TOther> other) {
+    internal Step<T> Together<TOther>(Signal<TOther> other, Prompt prompt, params Prompt[] prompts) {
         T held = default!;
         pair = value => {
             if (HasValue) return;
@@ -78,7 +79,7 @@ internal sealed class Step<T>(Sequence sequence, Stage stage, ulong previous, Pr
             if (!sequence.Ready(previous)) return;
             partner = sequence.Attempt;
             if (received == partner) Accept(held);
-        });
+        }, prompt, prompts);
         return this;
     }
 

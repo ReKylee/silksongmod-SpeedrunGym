@@ -14,7 +14,8 @@ internal static class SilkCapacity {
             .Target("Spend silk before the next hit at full capacity.")
             .Sequence(requires: Ability.Skill, timeoutMs: 800);
         silk.Note("full spool");
-        silk.Start(session.SilkSpent, Press(input.QuickCast)).Then(input.Attack.Performed).Do(_ => silk.Confirm());
+        silk.Start(session.SilkSpent, Press(input.QuickCast))
+            .Then(input.Attack.Performed, Press(input.Attack)).Do(_ => silk.Confirm());
         silk.On(session.SilkWasted, _ => silk.Report(Verdict.Observed, "Full spool. Cast before the next hit."));
     }
 }

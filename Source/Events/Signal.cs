@@ -1,11 +1,8 @@
 using System;
-using SpeedrunGym.Inputs;
 
-namespace SpeedrunGym.Gameplay;
+namespace SpeedrunGym.Events;
 
-internal abstract class Signal(Prompt[] prompts) {
-    internal Prompt[] Prompts => prompts;
-    internal Ability Requires { get; private protected set; }
+internal abstract class Signal {
     private int observers, tracking;
     internal bool Observed => observers > 0;
     internal bool Tracked => tracking > 0;
@@ -16,13 +13,13 @@ internal abstract class Signal(Prompt[] prompts) {
     }
 }
 
-internal sealed class Signal<T>(params Prompt[] prompts) : Signal(prompts) {
+internal sealed class Signal<T> : Signal {
     private Action<T>? handlers;
     internal event Action? Settled;
 
-    internal (Signal<T> Match, Signal<T> Other) Split(Predicate<T> match, Ability requires = Ability.None, params Prompt[] cues) {
-        var matched = new Signal<T>(cues.Length == 0 ? Prompts : cues) { Requires = Requires | requires };
-        var other = new Signal<T>(Prompts) { Requires = Requires };
+    internal (Signal<T> Match, Signal<T> Other) Split(Predicate<T> match) {
+        var matched = new Signal<T>();
+        var other = new Signal<T>();
         Observe(value => (match(value) ? matched : other).Emit(value));
         return (matched, other);
     }

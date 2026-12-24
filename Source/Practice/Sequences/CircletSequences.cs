@@ -19,7 +19,7 @@ internal sealed class CircletSequences {
     internal CircletSequences(PracticeSession session) {
         Session = session;
         var cloak = session.Sequence(requires: Cloak);
-        Jump = cloak.When(session.Inputs.Jump.Performed);
+        Jump = cloak.When(session.Inputs.Jump.Performed, Press(session.Inputs.Jump));
         OpenCloak = cloak.Start(session.Circlet.StrikeStarted, Hold(session.Inputs.Jump))
             .If(hit => !hit.DoubleJump)
             .Until(session.Landed)

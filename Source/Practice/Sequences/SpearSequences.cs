@@ -36,7 +36,10 @@ internal sealed class SpearSequences {
         sequence.On(casts.OpeningCancelled, source => {
             if (source == origin) sequence.CancelBranch();
         });
-        var opening = sequence.Start(casts.CastOpening, origin == CastOrigin.Pogo ? Session.Inputs.Pogo.Prompts : [Press(Session.Inputs.Attack)]).If(source => source == origin);
+        var prompts = origin == CastOrigin.Pogo
+            ? new[] { Press(Session.Inputs.Down), With(Session.Inputs.Attack) }
+            : [Press(Session.Inputs.Attack)];
+        var opening = sequence.Start(casts.CastOpening, prompts).If(source => source == origin);
         Variation(technique.Sequence("low", "Low"), opening, origin, low: true);
         Variation(technique.Sequence("rising", "Rising"), opening, origin, low: false);
     }

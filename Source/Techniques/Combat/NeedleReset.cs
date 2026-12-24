@@ -28,14 +28,14 @@ internal static class NeedleReset {
         void Define(Sequence sequence, bool airborne) {
             double deadline = 0;
             bool resetEarly = false, late = false;
-            if (airborne) sequence.When(input.Jump.Performed);
-            sequence.Start(input.Needle).If(swing => swing.Airborne == airborne)
+            if (airborne) sequence.When(input.Jump.Performed, Press(input.Jump));
+            sequence.Start(input.Needle, Press(input.Attack)).If(swing => swing.Airborne == airborne)
                 .Do(swing => {
                     deadline = swing.Time.Seconds + swing.Cooldown;
                     sequence.Technique!.Hint = "Swing registered. Waiting for an air dash.";
                 });
             if (!airborne) sequence.Then(input.Jump.Performed, Press(input.Jump, "short"));
-            var dash = sequence.Then(input.Dash.Performed)
+            var dash = sequence.Then(input.Dash.Performed, Press(input.Dash))
                 .If(move => {
                     if (move.Airborne && !input.Attack.Timing.Active) return true;
                     sequence.Cancel();
@@ -46,7 +46,7 @@ internal static class NeedleReset {
                     if (move.Cooldown > 0) deadline = move.Time.Seconds + move.Cooldown;
                     sequence.Technique!.Hint = "Air dash registered. Waiting for the next swing.";
                 }).Await(input.Attack.Timing);
-            dash.Then(input.Attack.Performed).Time(SecondSlash, SecondSlashCue)
+            dash.Then(input.Attack.Performed, Press(input.Attack)).Time(SecondSlash, SecondSlashCue)
                 .Do(swing => {
                     if (resetEarly || swing.Time.Seconds < deadline) sequence.Complete("Reset confirmed", "Reset");
                     else if (late) sequence.Report(Verdict.Almost, "Dash sooner after the first attack.", compact: "Dash sooner");
@@ -54,8 +54,8 @@ internal static class NeedleReset {
                 });
             if (!airborne) sequence.Note("repeat");
             sequence.CancelOn(session.Interrupted);
-            sequence.CancelOn(input.Harpoon.Performed);
-            sequence.CancelOn(input.SprintAttack);
+            sequence.CancelOn(input.Harpoon.Performed, Press(input.Harpoon));
+            sequence.CancelOn(input.SprintAttack, Press(input.Attack));
             sequence.TimedOut = () => {
                 if (sequence.Has(dash)) sequence.Report(sequence.Requested ? Verdict.Missed : Verdict.Almost,
                     sequence.Requested ? "Repress Attack after the dash." : "Attack again after the dash.", compact: "Attack again");

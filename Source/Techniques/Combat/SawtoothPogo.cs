@@ -1,6 +1,7 @@
 using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
 using static SpeedrunGym.Practice.Sequences.CircletSequences;
 
 namespace SpeedrunGym.Techniques.Combat;
@@ -15,7 +16,8 @@ internal static class SawtoothPogo {
             .Sequence();
 
         var strike = pogo.From(circlet.OpenCloak)
-            .Then(strikes.StrikePogo, circlet.Session.Inputs.Pogo.Prompts).If(hit => !hit.DoubleJump);
+            .Then(strikes.StrikePogo, Press(circlet.Session.Inputs.Down), With(circlet.Session.Inputs.Attack))
+            .If(hit => !hit.DoubleJump);
         pogo.On(strikes.StrikeEnded, hit => {
             if (hit.DoubleJump) return;
             if (!pogo.Has(strike)) {

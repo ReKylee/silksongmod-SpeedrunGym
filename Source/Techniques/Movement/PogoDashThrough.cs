@@ -28,8 +28,8 @@ internal static class PogoDashThrough {
         void Finish(Sequence sequence, Step<bool> hit, string message) {
             bool protectedAtHit = false;
             hit.Do(protection => protectedAtHit = protection)
-                .Until(input.DownDash)
-                .Then(input.ForwardDash)
+                .Until(input.DownDash, Press(input.Down), With(input.Dash))
+                .Then(input.ForwardDash, Press(input.Dash))
                 .Do(dash => {
                     if (dash.Protected) sequence.Report(Verdict.Good, message);
                     else if (protectedAtHit) sequence.Report(Verdict.Almost, "Dash sooner after the hit.", compact: "Dash sooner");

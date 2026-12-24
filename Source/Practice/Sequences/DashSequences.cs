@@ -14,7 +14,7 @@ internal static class DashSequences {
 
     internal static Step<Tick> SprintLeadIn(this Sequence sequence, PracticeSession session) {
         var input = session.Inputs;
-        var sprint = sequence.When(input.SprintStarted);
+        var sprint = sequence.When(input.SprintStarted, Hold(input.Dash));
         sequence.On(input.SprintStopped, _ => {
             if (!sequence.Running) sequence.Cancel();
         });
@@ -25,12 +25,12 @@ internal static class DashSequences {
         var input = session.Inputs;
         var sequence = session.Sequence(timeoutMs: 1200);
         var sprint = sequence.SprintLeadIn(session);
-        sequence.Start(input.SprintAttack).Do(sprint.Receive).Await(input.Dash.Timing);
-        sequence.When(input.Dash.Released).If(_ => sequence.Running || sequence.Has(sprint));
+        sequence.Start(input.SprintAttack, Press(input.Attack)).Do(sprint.Receive).Await(input.Dash.Timing);
+        sequence.When(input.Dash.Released, Release(input.Dash)).If(_ => sequence.Running || sequence.Has(sprint));
         sequence.CancelOn(session.Interrupted);
         var cancel = sequence.Then(input.ForwardDash, Press(input.Dash, "tap"));
-        sequence.On(input.Jump.Performed, _ => sequence.Cancel());
-        sequence.On(input.DownDash, _ => sequence.Cancel());
+        sequence.On(input.Jump.Performed, _ => sequence.Cancel(), Press(input.Jump));
+        sequence.On(input.DownDash, _ => sequence.Cancel(), Press(input.Down), With(input.Dash));
 
         // A sprint hit can lift the hero before the cancel.
         var combo = session.Sequence().From(cancel)
@@ -41,16 +41,16 @@ internal static class DashSequences {
     internal static Step<bool> PogoContact(this PracticeSession session) {
         var input = session.Inputs;
         var sequence = session.Sequence(timeoutMs: 1200);
-        sequence.When(input.Jump.Performed);
-        sequence.When(input.Pogo);
+        sequence.When(input.Jump.Performed, Press(input.Jump));
+        sequence.When(input.Pogo, Press(input.Down), With(input.Attack));
         sequence.CancelOn(session.Interrupted);
         sequence.CancelOn(session.Landed);
-        sequence.CancelOn(input.Harpoon.Performed);
+        sequence.CancelOn(input.Harpoon.Performed, Press(input.Harpoon));
         return sequence.Start(session.PogoHit, Note("hit"));
     }
 
     internal static Step<Tick> Clawline(this PracticeSession session) =>
-        session.Sequence().Start(session.Inputs.Harpoon.Performed)
+        session.Sequence().Start(session.Inputs.Harpoon.Performed, Press(session.Inputs.Harpoon))
             .Until(session.Interrupted)
             .Until(session.Landed);
 
@@ -61,13 +61,14 @@ internal static class DashSequences {
         bool facing = false;
         if (turn.HasValue) dash.Do(move => facing = move.FacingRight);
         var slash = dash.Await(input.Attack.Timing)
-            .Then(input.SideSlash, turn == true ? [Press(input.Move, "turn"), With(input.Attack)] : [])
+            .Then(input.SideSlash, turn == true
+                ? [Press(input.Move, "turn"), With(input.Attack)] : [Press(input.Attack)])
             .If(MatchesFacing)
             .Time(metric, correction);
         sequence.On(input.VerticalSlash, swing => {
             if (sequence.Has(dash) && !sequence.Has(slash) && MatchesFacing(swing))
                 sequence.Report(Verdict.Almost, "Slash horizontally after the dash.", compact: "Slash sideways");
-        });
+        }, Press(input.Attack));
         return slash;
 
         bool MatchesFacing(Swing swing) {

@@ -2,6 +2,7 @@ using System;
 using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
 using static SpeedrunGym.Practice.Resource;
 using static SpeedrunGym.Practice.Sequences.DashSequences;
 
@@ -23,7 +24,7 @@ internal static class DashSlashReset {
         second.Do(_ => {
             if (!awaitingJump()) pair.Complete("Both swings registered");
         });
-        pair.CancelOn(input.Jump.Performed);
+        pair.CancelOn(input.Jump.Performed, Press(input.Jump));
         pair.TimedOut = () => {
             if (pair.Has(second)) pair.Complete("Both swings registered");
         };

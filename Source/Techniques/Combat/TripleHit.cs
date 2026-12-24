@@ -18,8 +18,9 @@ internal static class TripleHit {
             .Sequence(timeoutMs: DashSequences.ComboWindowMs);
         var cancel = triple.From(cancelDash).Await(input.Attack.Timing);
         var middle = cancel.Then(input.SideSlash, Press(input.Jump, "short"), With(input.Attack))
-            .Together(input.Jump.Performed).Time(new Metric("Middle slash"), "Swing sooner as you jump.");
-        var air = middle.Then(input.ForwardDash).If(dash => dash.Airborne);
+            .Together(input.Jump.Performed, Press(input.Jump))
+            .Time(new Metric("Middle slash"), "Swing sooner as you jump.");
+        var air = middle.Then(input.ForwardDash, Press(input.Dash)).If(dash => dash.Airborne);
         air.SlashAfterDash(session, new Metric("Final slash"), "Slash sooner after the air dash.")
             .Finish("Three swings registered", "Triple hit");
         triple.TimedOut = () => {

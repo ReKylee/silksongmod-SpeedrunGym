@@ -1,6 +1,7 @@
 using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
+using static SpeedrunGym.Inputs.Prompt;
 using static SpeedrunGym.Practice.Resource;
 
 namespace SpeedrunGym.Techniques.Movement;
@@ -22,12 +23,13 @@ internal static class PogoDash {
                 Video(20, 33))
             .Sequence(requires: Ability.Downspike, timeoutMs: 1500);
 
-        sequence.When(input.SprintStarted);
-        sequence.Start(input.Jump.Performed).If(jump => jump.Sprint).Await(input.DownAttack);
-        sequence.When(input.Dash.Released).If(_ => sequence.Running);
-        var pogo = sequence.Then(input.Pogo)
+        sequence.When(input.SprintStarted, Hold(input.Dash));
+        sequence.Start(input.Jump.Performed, Press(input.Jump)).If(jump => jump.Sprint).Await(input.DownAttack);
+        sequence.When(input.Dash.Released, Release(input.Dash)).If(_ => sequence.Running);
+        var pogo = sequence.Then(input.Pogo, Press(input.Down), With(input.Attack))
             .Time(new Metric("Pogo"), "Start the pogo sooner.").Await(input.Dash.Timing);
-        sequence.Then(input.Dash.Performed).Time(DashSequences.DashDelay, "Repress Sprint as the pogo ends.").Finish("Pogo dash chained");
+        sequence.Then(input.Dash.Performed, Press(input.Dash))
+            .Time(DashSequences.DashDelay, "Repress Sprint as the pogo ends.").Finish("Pogo dash chained");
         sequence.CancelOn(session.Interrupted);
         sequence.On(session.Landed, _ => {
             if (sequence.Has(pogo)) sequence.SetTimeout(400);

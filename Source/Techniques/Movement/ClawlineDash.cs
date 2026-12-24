@@ -22,7 +22,7 @@ internal static class ClawlineDash {
             .Sequence(timeoutMs: 1200);
         claw.From(clawline).Await(input.Dash.Timing)
             .Until(session.ClawlineHit)
-            .Then(input.ForwardDash)
+            .Then(input.ForwardDash, Press(input.Dash))
             .Time(DashSequences.DashDelay, "Dash sooner after Clawline.")
             .Finish("Clawline dash confirmed");
         claw.Note("pogo dashes");

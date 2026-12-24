@@ -1,4 +1,5 @@
 using SpeedrunGym.Attempts;
+using SpeedrunGym.Events;
 using SpeedrunGym.Gameplay;
 
 namespace SpeedrunGym.Inputs;
@@ -31,13 +32,11 @@ internal sealed class PracticeInputs {
     internal Signal<DashMove> ForwardDash { get; }
 
     internal PracticeInputs() {
-        SprintStarted = new(Prompt.Hold(Dash));
-        SprintAttack = new(Prompt.Press(Attack));
-        (Pogo, Needle) = Attack.Performed.Split(swing => swing.Downward, Ability.None,
-            Prompt.Press(Down), Prompt.With(Attack));
+        SprintStarted = new();
+        SprintAttack = new();
+        (Pogo, Needle) = Attack.Performed.Split(swing => swing.Downward);
         (SideSlash, VerticalSlash) = Attack.Performed.Split(swing => swing.Sideways);
-        (DownDash, ForwardDash) = Dash.Performed.Split(dash => dash.Downward, Ability.DownDash,
-            Prompt.Press(Down), Prompt.With(Dash));
+        (DownDash, ForwardDash) = Dash.Performed.Split(dash => dash.Downward);
     }
 }
 
@@ -54,7 +53,7 @@ internal sealed class Control<T> : Control {
     internal Signal<T> Performed { get; }
 
     internal Control(string actionName, string? label = null, Ability requires = Ability.None)
-        : base(actionName, label, requires) => Performed = new(Prompt.Press(this));
+        : base(actionName, label, requires) => Performed = new();
 }
 
 internal class Control {
@@ -75,8 +74,8 @@ internal class Control {
         ActionName = actionName;
         Label = label ?? actionName!;
         Requires = requires;
-        Pressed = new(Prompt.Press(this));
-        Released = new(Prompt.Release(this));
+        Pressed = new();
+        Released = new();
     }
 
     internal ControlState At(int now) => frame == now ? state : new(Held);

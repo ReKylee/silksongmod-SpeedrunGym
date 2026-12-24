@@ -21,15 +21,16 @@ internal static class JumpDash {
         Define(jumpDash.Sequence("together", "Together", timeoutMs: 1500), true);
 
         void Define(Sequence sequence, bool together) {
-            sequence.Start(input.Jump.Performed).If(jump => !jump.Sprint && jump.Together == together).Await(input.Dash.Timing);
+            sequence.Start(input.Jump.Performed, Press(input.Jump))
+                .If(jump => !jump.Sprint && jump.Together == together).Await(input.Dash.Timing);
             sequence.Then(input.Dash.Performed, together ? With(input.Dash) : Press(input.Dash)).If(dash => dash.Airborne)
                 .Time(DashSequences.DashDelay, "Dash sooner after jumping.")
                 .Finish("Jump dash confirmed");
             sequence.Note("land");
             sequence.Note("repeat");
-            sequence.CancelOn(input.Attack.Performed);
+            sequence.CancelOn(input.Attack.Performed, Press(input.Attack));
             sequence.CancelOn(session.Interrupted);
-            sequence.CancelOn(input.Harpoon.Performed);
+            sequence.CancelOn(input.Harpoon.Performed, Press(input.Harpoon));
             sequence.On(session.Landed, _ => Miss());
             sequence.TimedOut = Miss;
 

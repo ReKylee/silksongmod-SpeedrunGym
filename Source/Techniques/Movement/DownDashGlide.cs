@@ -2,6 +2,7 @@ using SpeedrunGym.Gameplay;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Practice.Sequences;
 using static SpeedrunGym.Practice.Resource;
+using static SpeedrunGym.Inputs.Prompt;
 
 namespace SpeedrunGym.Techniques.Movement;
 
@@ -19,7 +20,7 @@ internal static class DownDashGlide {
                 MovementClip("Down dash", "ddg-slow.gif", "Slow motion"))
             .Sequence(timeoutMs: 1200);
         glide.From(pogoHit)
-            .Then(input.DownDash)
+            .Then(input.DownDash, Ability.DownDash, Press(input.Down), With(input.Dash))
             .Duration().Finish("Down dash after pogo");
     }
 }
