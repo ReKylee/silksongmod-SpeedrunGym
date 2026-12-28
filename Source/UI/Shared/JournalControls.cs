@@ -14,7 +14,7 @@ namespace SpeedrunGym.Journal;
 internal sealed class JournalControls(JournalArt art) {
     private readonly List<Text> headings = [];
     private readonly List<Image> pointers = [];
-    private readonly List<Image> handles = [];
+    private readonly List<Image> ornaments = [];
     internal JournalArt Art => art;
 
     internal void Refresh() {
@@ -24,7 +24,10 @@ internal sealed class JournalControls(JournalArt art) {
             pointer.sprite = art.Selector;
             pointer.rectTransform.sizeDelta = Vector2.one * (pointer.sprite == art[Motif.Star] ? 20 : 44);
         }
-        foreach (var handle in handles) handle.sprite = art.Thumb;
+        foreach (var ornament in ornaments) {
+            ornament.sprite = art.BottomFleur;
+            ornament.enabled = ornament.sprite;
+        }
     }
 
     internal Text Heading(RectTransform parent, string text, int size = 24, TextAnchor align = TextAnchor.MiddleCenter) {
@@ -33,11 +36,29 @@ internal sealed class JournalControls(JournalArt art) {
         return heading;
     }
 
+    internal static RectTransform Rule(RectTransform parent) {
+        var line = Box(parent, "Divider");
+        line.Paint(null, new Color(.86f, .82f, .72f, .32f));
+        return line;
+    }
+
+    internal RectTransform DecoratedRule(RectTransform parent) {
+        var divider = Rule(parent);
+        var ornament = Box(divider, "Fleur").Paint(art.BottomFleur, Ivory);
+        ornament.rectTransform.At(Center, 0, 0, 148, 21);
+        ornament.enabled = ornament.sprite;
+        ornaments.Add(ornament);
+        return divider;
+    }
+
     internal RectTransform Section(RectTransform parent, string name, string? note = null) {
-        var body = Column(parent, name, 10, 20);
-        body.Frame(art[Motif.Panel]);
-        Heading(body, name, 24, TextAnchor.MiddleLeft).Size(height: 36);
-        if (note != null) art.Text(body, note, 17, Silver);
+        var body = Column(parent, name, 6);
+        var header = Row(body, "Section", 18, alignment: TextAnchor.MiddleLeft);
+        header.Size(height: 48);
+        var heading = Heading(header, name, 29, TextAnchor.MiddleLeft);
+        heading.color = Gold;
+        Rule(header).Size(0, 2, 1);
+        if (note != null) art.Text(body, note, 20, Silver);
         return body;
     }
 
@@ -51,6 +72,14 @@ internal sealed class JournalControls(JournalArt art) {
             disabledColor = Color.gray,
             colorMultiplier = 1f, fadeDuration = .08f
         };
+    }
+
+    internal RectTransform HeaderAction(RectTransform parent, string title, Action click, bool right, out Text label) {
+        var row = Row(parent, title, 10, alignment: right ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft);
+        row.At(right ? Vector2.one : Vector2.up, right ? -34 : 34, -54, right ? 174 : 326, 64);
+        label = Heading(row, title, 25);
+        MakeButton(row, label, click, plain: true);
+        return row;
     }
 
     internal Button ActionButton(RectTransform parent, string title, Action click, out Text label, bool plain = false) {
@@ -91,9 +120,10 @@ internal sealed class JournalControls(JournalArt art) {
         var filling = Box(rail, "Fill");
         filling.Fill();
         filling.Paint(null, Gold);
-        var knob = Box(rail, "Handle").Paint(art.Thumb, Color.white);
-        knob.rectTransform.sizeDelta = Vector2.one * 30;
-        handles.Add(knob);
+        var knob = Box(rail, "Handle").Paint(null, Ivory);
+        knob.rectTransform.sizeDelta = new Vector2(6, 18);
+        var shadow = knob.gameObject.AddComponent<Shadow>();
+        shadow.effectDistance = new Vector2(2, -2);
         slider.minValue = min;
         slider.maxValue = max;
         slider.handleRect = knob.rectTransform;
@@ -103,7 +133,7 @@ internal sealed class JournalControls(JournalArt art) {
         return slider;
     }
 
-    internal TabButton Tab(RectTransform parent, string name, Action click, int size = 22) {
+    internal TabButton Tab(RectTransform parent, string name, Action click, int size = 27) {
         var root = Box(parent, name);
         var caption = Heading(root, name, size);
         caption.rectTransform.Fill(25, 0, 25);
@@ -132,8 +162,8 @@ internal sealed class TabButton(Button button, RectTransform cursors) {
     internal void Select(bool active) {
         cursors.SetVisible(active);
         var colors = button.colors;
-        colors.normalColor = active ? Gold : Silver;
-        colors.selectedColor = active ? Gold : Ivory;
+        colors.normalColor = active ? Color.white : new Color(.82f, .86f, .93f);
+        colors.selectedColor = active ? Color.white : Gold;
         button.colors = colors;
     }
 }

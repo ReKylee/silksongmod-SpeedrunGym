@@ -20,7 +20,7 @@ internal sealed class SequenceList {
     private readonly List<Variation> rows = [];
 
     internal SequenceList(RectTransform parent, JournalControls controls, Action<Sequence> pin) {
-        root = Column(parent, "Variations", 8);
+        root = Column(parent, "Variations", 18);
         this.controls = controls;
         this.pin = pin;
     }
@@ -50,8 +50,8 @@ internal sealed class SequenceList {
             Root = Row(parent, "Variation", 4);
             button = ui.Symbol(Root, "Pin variation", Motif.Star, () => pin(sequence), out star, true);
             button.Size(36, 42);
-            caption = ui.Art.Text(Root, "", 17, Gold);
-            caption.Size(124, 54);
+            caption = ui.Art.Text(Root, "", 19, Ivory);
+            caption.Size(116, 54);
             strip = new PromptStrip(Root, ui.Art, compact: false);
             strip.Root.Size(grow: 1);
         }

@@ -36,14 +36,13 @@ internal sealed partial class PracticeJournal {
 
         bool typing = current?.Category != null && browser.Search.isFocused;
         if (JournalKeys.BackPressed) {
-            if (options.Open) options.Close();
-            else if (typing) {
+            if (typing) {
                 browser.Search.DeactivateInputField();
                 current!.Tab.Button.Select();
             } else Close();
             return;
         }
-        if (!typing && !options.Open) {
+        if (!typing) {
             if (ShortcutEditor.Pressed(settings.MenuShortcut.Value)) {
                 Close();
                 return;
@@ -52,14 +51,17 @@ internal sealed partial class PracticeJournal {
             if (change != 0) {
                 int index = (chapters.IndexOf(current!) + change + chapters.Count) % chapters.Count;
                 Select(chapters[index]);
-            }
+            } else if (current?.Category != null) browser.HandleFilterShortcuts();
         }
 
         if (Screen.width != width || Screen.height != height) {
             Resize();
             Select(current!);
         }
-        if (current?.Category != null && device.Changed()) browser.RefreshBindings();
+        if (device.Changed()) {
+            RefreshMenuGlyphs();
+            if (current?.Category != null) browser.RefreshBindings();
+        }
         if (Input.GetKeyDown(KeyCode.Tab))
             MoveFocus(Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift));
 
@@ -72,7 +74,6 @@ internal sealed partial class PracticeJournal {
 
     private void Select(Chapter next) {
         shortcuts.Cancel();
-        options.Close();
         if (current != null && current.Page.gameObject.activeInHierarchy) {
             Remember();
             current.Tab.Select(false);
@@ -81,11 +82,10 @@ internal sealed partial class PracticeJournal {
         current = next;
         next.Tab.Select(true);
         next.Page.SetVisible(true);
+        if (device.Changed()) RefreshMenuGlyphs();
         if (next.Category is { } category) {
-            device.Changed();
             browser.Open(category, window.sizeDelta.x - 68);
         } else {
-            device.Dispose();
             preferences.Refresh();
         }
         LayoutRebuilder.ForceRebuildLayoutImmediate(window);
@@ -102,8 +102,7 @@ internal sealed partial class PracticeJournal {
 
     private void MoveFocus(bool reverse) {
         order.Clear();
-        var root = options.Open ? options.Root : window;
-        root.GetComponentsInChildren(false, order);
+        window.GetComponentsInChildren(false, order);
         int index = order.FindIndex(control => control.gameObject == input.Selected);
         if (index < 0 && reverse) index = 0;
         for (int i = 0; i < order.Count; i++) {

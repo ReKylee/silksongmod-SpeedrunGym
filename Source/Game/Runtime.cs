@@ -6,14 +6,14 @@ namespace SpeedrunGym.Game;
 
 internal static class Runtime {
     /// <summary>
-    /// Checks whether <paramref name="hero"/> is active and free to practice.
-    /// Room transitions have their own rules for keeping the input strip visible.
+    /// Hit-stop and hazard recovery interrupt movement, but the player is still in the room.
+    /// Only techniques that span a doorway keep their pin through a room transition.
     /// </summary>
-    internal static bool Playable([NotNullWhen(true)] HeroController? hero) =>
-        hero && hero!.isActiveAndEnabled && hero.cState is {
-            dead: false, hazardDeath: false, hazardRespawning: false, transitioning: false,
-            isPaused: false, isInCutsceneMovement: false, recoiling: false, recoilFrozen: false
-        };
+    internal static bool ShowHud([NotNullWhen(true)] HeroController? hero, bool crossesRooms = false) {
+        if (!hero || hero!.cState is not { dead: false, isPaused: false } state) return false;
+        if (state.hazardDeath || state.hazardRespawning) return true;
+        return hero.isActiveAndEnabled && (state.transitioning ? crossesRooms : !state.isInCutsceneMovement);
+    }
 }
 
 internal static class Log {

@@ -54,19 +54,22 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         } catch (Exception error) {
             Log.Error("Could not start Speedrun Gym Plus", error);
             Stop();
+            return;
         }
+
+        try { art = new JournalArt(); }
+        catch (Exception error) { Log.Error("Could not load practice artwork", error); }
     }
 
     private void Start() {
         if (!active) return;
         saves = SaveStates.Listen(() => ResetRoom(false));
+        if (art == null) return;
         try {
-            art = new JournalArt();
             hud = new PracticeHud(settings, art);
             training.Recorded += hud.Show;
         } catch (Exception error) { Log.Error("Could not open the practice display", error); }
 
-        if (art == null) return;
         try { journal = new PracticeJournal(settings, training, art, tools, Editing); }
         catch (Exception error) { DisableJournal(error); }
     }
@@ -163,7 +166,10 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
     }
 
     private void SceneChanged(Scene previous, Scene current) {
-        try { journal?.BindPauseMenu(); }
+        try {
+            art?.Refresh();
+            journal?.BindPauseMenu();
+        }
         catch (Exception error) { DisableJournal(error); }
     }
 
@@ -172,6 +178,11 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         height.Reset();
         hud?.Clear();
         tools.Leave();
+    }
+
+    // Unity can destroy the journal canvas before the plugin during shutdown.
+    private void OnApplicationQuit() {
+        if (active) Stop();
     }
 
     private void OnDestroy() {

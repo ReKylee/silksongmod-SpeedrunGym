@@ -30,6 +30,7 @@ internal static class Widgets {
     internal static RectTransform Layer(string name, int order, bool interactive = false) {
         var root = Box(null, name);
         var canvas = root.gameObject.AddComponent<Canvas>();
+        canvas.pixelPerfect = true;
         canvas.sortingOrder = order;
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         var scale = root.gameObject.AddComponent<CanvasScaler>();
@@ -125,6 +126,18 @@ internal static class Widgets {
             image.raycastTarget = interactive;
             image.preserveAspect = sprite;
             return image;
+        }
+
+        /// <summary>
+        /// The game's journal backboard fades at the edges. Keep the text in its dark center.
+        /// </summary>
+        internal Image Backboard(float opacity = .8f) {
+            var shade = Box(rect, "Shadow");
+            shade.anchorMin = new Vector2(-.2f, 0);
+            shade.anchorMax = new Vector2(1.2f, 1);
+            shade.offsetMin = new Vector2(0, -32);
+            shade.offsetMax = new Vector2(0, 32);
+            return shade.Paint(null, new Color(0, 0, 0, opacity));
         }
 
         internal Image Frame(Sprite sprite, bool interactive = false, float opacity = 1) {

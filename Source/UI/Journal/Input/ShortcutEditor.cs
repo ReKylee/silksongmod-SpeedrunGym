@@ -9,7 +9,7 @@ namespace SpeedrunGym.Journal;
 /// Captures a keyboard chord after the player selects a binding. Both the opening
 /// and committing frames belong to the editor so the new shortcut cannot fire immediately.
 /// </summary>
-internal sealed class ShortcutEditor(Text footer) {
+internal sealed class ShortcutEditor {
     private static readonly KeyCode[] Modifiers = [
         KeyCode.LeftAlt, KeyCode.RightAlt, KeyCode.LeftControl, KeyCode.RightControl,
         KeyCode.LeftShift, KeyCode.RightShift, KeyCode.LeftCommand, KeyCode.RightCommand
@@ -27,8 +27,7 @@ internal sealed class ShortcutEditor(Text footer) {
         changedFrame = Time.frameCount;
         target = shortcut;
         caption = button;
-        caption.text = "Press a shortcut";
-        footer.text = "Press a key or chord        Esc   Cancel";
+        caption.text = "Press keys now (Esc to cancel)";
     }
 
     internal void Capture() {
@@ -47,15 +46,11 @@ internal sealed class ShortcutEditor(Text footer) {
     }
 
     internal void Cancel() {
-        if (target != null) {
-            changedFrame = Time.frameCount;
-            caption!.text = Describe(target.Value);
-            caption = null;
-            target = null;
-        }
-        footer.text = JournalKeys.UsingController
-            ? "D-pad   Move        Bumpers   Change chapter        Confirm   Select        Back   Close"
-            : "Tab   Next control        Space   Select        Esc   Close";
+        if (target == null) return;
+        changedFrame = Time.frameCount;
+        caption!.text = Describe(target.Value);
+        caption = null;
+        target = null;
     }
 
     internal static bool Pressed(KeyboardShortcut binding) {

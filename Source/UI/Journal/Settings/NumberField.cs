@@ -10,6 +10,9 @@ namespace SpeedrunGym.Journal;
 /// leaves the stored value and the edit callback untouched.
 /// </summary>
 internal sealed class NumberField {
+    // Keep the slider close to the center of the other settings so vertical
+    // controller navigation lands on it instead of skipping to the next row.
+    internal const int ValueWidth = 280;
     private readonly Slider slider;
     private readonly Text value;
     private readonly string unit;
@@ -19,13 +22,20 @@ internal sealed class NumberField {
         string unit, Action<float> edit, bool compact = false) {
         this.unit = unit;
         Root = Row(parent, label, compact ? 8 : 12);
-        controls.Art.Text(Root, label).Size(compact ? 152 : 180, compact ? 40 : 42);
-        slider = controls.Slider(Root, min, max, amount => {
+        var name = controls.Art.Text(Root, label, compact ? 21 : 23);
+        var field = Root;
+        if (compact) name.Size(178, 40);
+        else {
+            name.Size(0, 42, 1);
+            field = Row(Root, "Amount", 4);
+            field.Size(ValueWidth);
+        }
+        slider = controls.Slider(field, min, max, amount => {
             edit(amount);
             Show(amount);
         });
-        value = controls.Art.Text(Root, "", 17, Gold, TextAnchor.MiddleRight);
-        value.Size(compact ? 86 : 74, compact ? 40 : 42);
+        value = controls.Art.Text(field, "", 21, Gold, TextAnchor.MiddleRight);
+        value.Size(compact ? 86 : 62, compact ? 40 : 42);
     }
 
     internal void Show(float amount) {

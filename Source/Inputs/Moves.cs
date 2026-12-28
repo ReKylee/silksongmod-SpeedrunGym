@@ -35,7 +35,8 @@ internal static class Moves {
     internal static readonly Hook<Dash> Dash = Timed<Dash>(Control.Sprint.Timing);
     internal static readonly Hook<Sprint> Sprint = Timed<Sprint>(Control.Sprint.Timing, hold: true);
     internal static readonly Hook<Clawline> Clawline = new(Control.Clawline.Press);
-    internal static readonly Move<ClawlineHit> ClawlineHit = new(ClawlineHitHook.ClawlineConnected(), new Prompt(null, "hit"));
+    private static readonly Prompt Hit = new(null, "Hit") { EffectFrame = "impact_slashes_050000" };
+    internal static readonly Move<ClawlineHit> ClawlineHit = new(ClawlineHitHook.ClawlineConnected(), Hit);
     internal static readonly Hook<Float> Float = new(Control.Jump.Hold);
     internal static readonly Hook<Bind> Bind = new(Control.Bind.Hold);
 
@@ -77,7 +78,7 @@ internal static class Moves {
     // Pogo Spear works even on a miss. Use PogoHit when contact matters.
     internal static readonly Pattern<Slash> Pogo = Downward(Slash, slash => slash.Direction);
     internal static readonly Hook<PogoHit> PogoHit = new(
-        [.. Jump.Prompts, .. Pogo.Prompts, new(null, "hit")]);
+        [.. Jump.Prompts, .. Pogo.Prompts, Hit]);
     internal static readonly Pattern<Slash> Dive = Pogo.Where(slash => slash.Downspike);
 
     internal static Pattern<Cast> Cast(Skill skill) => Casts.Where(cast => cast.Skill == skill);

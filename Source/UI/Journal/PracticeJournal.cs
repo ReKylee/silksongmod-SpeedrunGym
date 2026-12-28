@@ -24,15 +24,15 @@ internal sealed partial class PracticeJournal : IDisposable {
     private readonly RectTransform canvas = Layer(Title, 30000, interactive: true);
     private readonly RectTransform overlay, window;
     private readonly CanvasScaler scaler;
+    private readonly JournalBackdrop backdrop;
     private readonly JournalControls controls;
     private readonly JournalInput input;
     private readonly ShortcutEditor shortcuts;
     private readonly Button launcher;
-    private readonly Text tracking, launcherCaption;
-    private readonly Image crest, launcherGlyph;
-    private readonly Illustrations icons;
+    private readonly Text tracking, launcherCaption, escape;
+    private readonly Image crest, trackingMark;
+    private readonly GlyphImage launcherGlyph, backGlyph, previousChapter, nextChapter;
     private readonly PromptDevice device = new();
-    private readonly OptionPicker options;
     private readonly SettingsPages preferences;
     private readonly TechniqueBrowser browser;
     private readonly List<Chapter> chapters = [];
@@ -50,49 +50,60 @@ internal sealed partial class PracticeJournal : IDisposable {
         this.settings = settings;
         this.visibilityChanged = visibilityChanged;
         controls = new JournalControls(art);
-        icons = new Illustrations(art);
         try {
             scaler = canvas.GetComponent<CanvasScaler>();
             launcher = controls.ActionButton(canvas, Title, Open, out launcherCaption);
             launcher.navigation = new Navigation { mode = Navigation.Mode.None };
             ((RectTransform)launcher.transform).At(Vector2.up, 22, -22, 232, 48);
-            launcherGlyph = Box(launcher.transform, "Controller shortcut").Paint(null, Ivory);
+            launcherGlyph = art.Glyph(launcher.transform, "Controller shortcut", Ivory);
             launcherGlyph.rectTransform.At(Left, 10, 0, 26, 26);
             launcherGlyph.SetVisible(false);
 
             overlay = Box(canvas, "Journal");
             overlay.Fill();
-            overlay.Paint(null, new Color(.015f, .022f, .024f, .78f), true);
+            overlay.Paint(null, new Color(.023f, .032f, .056f), true);
+            backdrop = new JournalBackdrop(overlay);
             overlay.SetVisible(false);
             window = Box(overlay, "Journal frame");
-            window.Frame(art[Motif.Window], true, .96f);
             crest = Box(window, "Crest").Paint(art.Crest, Ivory);
-            crest.rectTransform.At(Top, 0, -8, 344, 42);
-            controls.Heading(window, Title, 34).rectTransform.TopRow(44, 48, 248);
-            var toggle = controls.ActionButton(window, "Tracking", ToggleTracking, out tracking);
-            ((RectTransform)toggle.transform).At(Vector2.up, 32, -34, 202, 50);
-            var close = controls.Symbol(window, "Close", Motif.Close, Close, out _);
-            ((RectTransform)close.transform).At(Vector2.one, -32, -34, 52, 50);
+            crest.rectTransform.At(Top, 0, -1, 288, 56);
+            controls.Heading(window, Title, 49).rectTransform.TopRow(54, 64, 248);
+            var toggle = controls.HeaderAction(window, "Tracking", ToggleTracking, false, out tracking);
+            trackingMark = Box(toggle, "Tracking state").Paint(art[Motif.Checked], Jade);
+            trackingMark.transform.SetAsFirstSibling();
+            trackingMark.Size(38, 38);
 
-            var footer = art.Text(window, "", 17, Silver, TextAnchor.MiddleCenter);
-            footer.rectTransform.At(Bottom, 0, 12, 960, 42);
-            shortcuts = new ShortcutEditor(footer);
+            var close = controls.HeaderAction(window, "Back", Close, true, out _);
+            backGlyph = art.Glyph(close, "Back shortcut", Ivory);
+            backGlyph.Size(64, 48);
+            escape = art.Text(backGlyph.rectTransform, "Esc", 19, Ivory, TextAnchor.MiddleCenter);
+            escape.rectTransform.Fill();
+
+            shortcuts = new ShortcutEditor();
             input = new JournalInput(canvas, shortcuts);
-            options = new OptionPicker(overlay, controls);
-            preferences = new SettingsPages(controls, settings, options, shortcuts);
+            preferences = new SettingsPages(controls, settings, shortcuts);
 
             var bar = Row(window, "Chapters", 4);
-            bar.TopRow(100, 56, 30);
+            bar.TopRow(136, 56, 32);
+            previousChapter = ChapterGlyph("Previous chapter");
+            controls.DecoratedRule(window).TopRow(209, 2, 34);
             var pages = Box(window, "Pages");
-            pages.Fill(34, 170, 34, 62);
-            browser = new TechniqueBrowser(pages, settings, training, controls, icons);
+            pages.Fill(34, 239, 34, 24);
+            browser = new TechniqueBrowser(pages, settings, training, controls);
             CreateChapters(bar, pages, tools);
+            nextChapter = ChapterGlyph("Next chapter");
+
+            GlyphImage ChapterGlyph(string name) {
+                var glyph = art.Glyph(bar, name, Silver);
+                glyph.Size(59, 38);
+                return glyph;
+            }
+
             BindPauseMenu();
             settings.Enabled.SettingChanged += TrackingChanged;
         } catch {
             if (manager) manager!.GamePausedChange -= Pause;
             input?.Dispose();
-            icons.Dispose();
             Object.Destroy(canvas.gameObject);
             throw;
         }
@@ -140,10 +151,30 @@ internal sealed partial class PracticeJournal : IDisposable {
         var actions = InputHandler.SilentInstance?.inputActions;
         var skin = actions != null && JournalKeys.UsingController && ui && ui.uiButtonSkins
             ? ui.uiButtonSkins.GetButtonSkinFor(actions.MenuExtra) : null;
-        launcherGlyph.sprite = skin?.sprite;
-        launcherGlyph.preserveAspect = true;
+        launcherGlyph.Bind(skin?.sprite);
         launcherGlyph.SetVisible(launcherGlyph.sprite);
         launcherCaption.rectTransform.Fill(launcherGlyph.sprite ? 40 : 8, 0, 8);
+    }
+
+    private void RefreshMenuGlyphs() {
+        var ui = UIManager._instance;
+        var skins = ui ? ui.uiButtonSkins : null;
+        bool controller = JournalKeys.UsingController;
+        if (controller) SetGlyph(backGlyph, JournalKeys.Back);
+        else {
+            backGlyph.Bind(skins ? skins!.rectangleKey : null);
+            backGlyph.enabled = backGlyph.sprite;
+            backGlyph.SetVisible(true);
+        }
+        escape.enabled = !controller;
+        SetGlyph(previousChapter, JournalKeys.PreviousChapter);
+        SetGlyph(nextChapter, JournalKeys.NextChapter);
+
+        void SetGlyph(GlyphImage glyph, InControl.PlayerAction? action) {
+            glyph.Bind(controller && skins && action != null ? skins!.GetButtonSkinFor(action)?.sprite : null);
+            glyph.enabled = glyph.sprite;
+            glyph.SetVisible(glyph.sprite);
+        }
     }
 
     private void ToggleTracking() => settings.Enabled.Value = !settings.Enabled.Value;
@@ -155,8 +186,10 @@ internal sealed partial class PracticeJournal : IDisposable {
     }
 
     private void RefreshTracking() {
-        tracking.color = settings.Enabled.Value ? Jade : Amber;
-        tracking.text = settings.Enabled.Value ? "Tracking on" : "Tracking paused";
+        bool active = settings.Enabled.Value;
+        trackingMark.sprite = controls.Art[active ? Motif.Checked : Motif.Empty];
+        trackingMark.color = active ? Jade : Amber;
+        tracking.text = active ? "Tracking on" : "Tracking paused";
     }
 
     private void Open() {
@@ -169,10 +202,11 @@ internal sealed partial class PracticeJournal : IDisposable {
             visibilityChanged(true);
             launcher.SetVisible(false);
             overlay.SetVisible(true);
+            backdrop.Capture();
             Resize();
             RefreshTracking();
             Select(current ?? chapters[0]);
-            icons.Request(browser.RefreshArt);
+            controls.Art.Icons.Request(browser.RefreshArt);
         } catch {
             Close();
             throw;
@@ -185,15 +219,15 @@ internal sealed partial class PracticeJournal : IDisposable {
         float aspect = width / (float)Mathf.Max(1, height);
         scaler.matchWidthOrHeight = aspect < 1.25f ? 0 : 1;
         float available = aspect < 1.25f ? 1920 : aspect * 1080;
-        window.At(Center, 0, 0, Mathf.Min(1540, available - 48), 990);
+        window.At(Center, 0, 0, Mathf.Min(1760, available - 48), 1024);
     }
 
     internal void Close() {
         if (!IsOpen) return;
         IsOpen = false;
         try {
+            backdrop.Clear();
             shortcuts.Cancel();
-            options.Close();
             Remember();
             device.Dispose();
             focused = null;
@@ -216,7 +250,6 @@ internal sealed partial class PracticeJournal : IDisposable {
             input.Dispose();
             device.Dispose();
             if (canvas) Object.Destroy(canvas.gameObject);
-            icons.Dispose();
         }
     }
 }

@@ -22,7 +22,7 @@ internal sealed class EntryPane {
     private readonly TabButton practice, performance;
     private readonly Text title, description, goal, status;
     private readonly RectTransform instructions;
-    private readonly Image illustration;
+    private readonly GlyphImage illustration;
     private readonly SequenceList sequences;
     private readonly References links;
     private readonly TimingMargins margins;
@@ -38,30 +38,39 @@ internal sealed class EntryPane {
         this.training = training;
         var art = controls.Art;
         Root = Box(parent, "Technique");
-        Root.Frame(art[Motif.Panel]);
-        illustration = Box(Root, "Ability").Paint(art[Motif.Wings], Ivory);
-        illustration.rectTransform.At(Vector2.up, 26, -18, 76, 76);
-        title = controls.Heading(Root, "", 30, TextAnchor.MiddleLeft);
-        title.rectTransform.TopRow(10, 58);
-        title.rectTransform.offsetMin += new Vector2(118, 0);
-        title.rectTransform.offsetMax -= new Vector2(24, 0);
-        title.Fit(21, 30);
+        var spine = JournalControls.Rule(Root);
+        spine.anchorMin = Vector2.zero;
+        spine.anchorMax = Vector2.up;
+        spine.offsetMin = new Vector2(0, 8);
+        spine.offsetMax = new Vector2(2, -8);
+        foreach (var end in new[] { Top, Bottom }) {
+            var tip = Box(spine, "Tip").Paint(null, Gold).rectTransform;
+            tip.At(end, 0, 0, 7, 7);
+            tip.localRotation = Quaternion.Euler(0, 0, 45);
+        }
 
-        var tabs = Row(Root, "Views", 10, alignment: TextAnchor.MiddleLeft);
-        tabs.TopRow(64, 44, 92);
-        practice = controls.Tab(tabs, "Practice", () => Switch(false), 19);
-        performance = controls.Tab(tabs, "Performance", () => Switch(true), 19);
-        practice.Button.Size(160, 44);
-        performance.Button.Size(204, 44);
-        body = new ScrollPane(Root, "Entry", 16);
-        body.Root.Fill(26, 122, 12, 22);
-        instructions = Column(body.Content, "Practice", 12);
+        var tabs = Row(Root, "Views", 40);
+        tabs.TopRow(0, 44);
+        practice = controls.Tab(tabs, "Practice", () => Switch(false), 25);
+        performance = controls.Tab(tabs, "Performance", () => Switch(true), 25);
+        practice.Button.Size(186, 44);
+        performance.Button.Size(248, 44);
+        var heading = Row(Root, "Technique title", 18);
+        heading.TopRow(55, 96, 32);
+        illustration = art.Illustration(heading, "Ability", 184, 90);
+        title = controls.Heading(heading, "", 50);
+        title.Fit(22, 50);
+        title.Size(height: 89);
+
+        body = new ScrollPane(Root, "Entry", 20);
+        body.Root.Fill(30, 168, 10, 12);
+        instructions = Column(body.Content, "Practice", 36);
+        description = art.Text(instructions, "", 24, Ivory, TextAnchor.MiddleCenter);
         sequences = new SequenceList(instructions, controls, sequence => {
             if (current != null) pin(new Selection(current, sequence));
         });
-        description = art.Text(instructions, "", 20, Ivory, TextAnchor.MiddleCenter);
-        goal = art.Text(instructions, "", 18, Silver, TextAnchor.MiddleCenter);
-        status = art.Text(instructions, "", 17, Gold, TextAnchor.MiddleCenter);
+        goal = art.Text(instructions, "", 22, Silver, TextAnchor.MiddleCenter);
+        status = art.Text(instructions, "", 20, Gold, TextAnchor.MiddleCenter);
 
         margins = new TimingMargins(body.Content, controls, UpdateMargins);
         results = new HistoryView(body.Content, controls, Clear, () => Switch(true));
@@ -74,7 +83,7 @@ internal sealed class EntryPane {
         current = entry;
         Root.SetVisible(entry != null);
         if (entry == null) return;
-        contentWidth = width - 54;
+        contentWidth = width - 56;
         title.text = entry.Name;
         description.text = entry.Description;
         goal.text = entry.Target;
@@ -83,7 +92,7 @@ internal sealed class EntryPane {
         status.SetVisible(status.text.Length > 0);
         RefreshBindings();
         margins.Bind(settings[entry]);
-        links.Bind(entry.Resources);
+        links.Bind(entry.Resources, contentWidth);
         Show();
     }
 
@@ -93,7 +102,7 @@ internal sealed class EntryPane {
     }
 
     internal void SetArt(Illustrations icons) {
-        if (current != null) illustration.sprite = icons.Get(current.Icon);
+        if (current != null) icons.Draw(illustration, current.Icon);
     }
 
     internal void RefreshBindings() {

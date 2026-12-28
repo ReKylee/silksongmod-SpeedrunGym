@@ -19,8 +19,8 @@ internal sealed class TimingMargins {
 
     internal TimingMargins(RectTransform parent, JournalControls controls, Action changed) {
         this.changed = changed;
-        root = Row(parent, "Margins", 18, 12);
-        root.Frame(controls.Art[Motif.Readout]);
+        root = Row(parent, "Margins", 18);
+        root.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().padding = new UnityEngine.RectOffset(84, 84, 4, 4);
         var fields = Column(root, "Timing", 4);
         fields.Size(0, grow: 1);
         input = new NumberField(fields, controls, "Input margin", 0, 250, " ms", value => {
@@ -31,7 +31,7 @@ internal sealed class TimingMargins {
             current.LandingMarginMs!.Value = value;
             changed();
         }, compact: true);
-        controls.Symbol(root, "Restore default margins", Motif.Reset, Reset, out _).Size(46, 44);
+        controls.Symbol(root, "Restore default margins", Motif.Reset, Reset, out _, plain: true).Size(46, 44);
     }
 
     internal void Bind(TechniqueSettings settings) {

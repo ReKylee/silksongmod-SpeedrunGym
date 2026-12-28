@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 using SpeedrunGym.Game;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Sequences;
@@ -16,6 +17,9 @@ internal sealed class FeedbackStack {
     private const int Inset = 28;
     private const int Gap = 6;
     private readonly Settings settings;
+    private readonly JournalArt art;
+    private readonly Image backdrop;
+    private Card? newestCorner;
     private readonly Card[] results = new Card[Capacity];
     private readonly Card notice;
     private readonly List<Card> active = new(Capacity + 1);
@@ -28,8 +32,12 @@ internal sealed class FeedbackStack {
 
     internal FeedbackStack(RectTransform parent, JournalArt art, Settings settings) {
         this.settings = settings;
+        this.art = art;
         placement = settings.Placement.Value;
         lastThree = settings.LastThree.Value;
+        var corner = Box(parent, "Corner feedback");
+        backdrop = corner.Backboard(.88f);
+        corner.SetVisible(false);
         notice = new Card(parent, art);
         for (int i = 0; i < results.Length; i++) results[i] = new Card(parent, art);
     }
@@ -95,6 +103,7 @@ internal sealed class FeedbackStack {
                 active.RemoveAt(i);
             } else if (card.Age > lifetime * .8f) {
                 card.Fade.alpha = (lifetime - card.Age) / (lifetime * .2f);
+                if (card == newestCorner) backdrop.canvasRenderer.SetAlpha(card.Fade.alpha);
             }
         }
         if (count != active.Count) Layout();
@@ -103,8 +112,7 @@ internal sealed class FeedbackStack {
     internal void Clear() {
         foreach (var card in active) card.Hide();
         active.Clear();
-        HasAnchors = false;
-        cornerHeight = 0;
+        Layout();
     }
 
     private void SyncSettings() {
@@ -119,6 +127,7 @@ internal sealed class FeedbackStack {
 
     private void Layout() {
         cornerHeight = 0;
+        newestCorner = null;
         HasAnchors = false;
         int remaining = lastThree ? Capacity : 1;
         for (int i = active.Count - 1; i >= 0; --i) {
@@ -128,10 +137,19 @@ internal sealed class FeedbackStack {
             bool show = InCorner(card) && (card == notice || remaining > 0);
             corner.SetVisible(show);
             if (!show) continue;
+            newestCorner ??= card;
             if (card != notice) remaining--;
             corner.anchoredPosition = new Vector2(-Inset, -Inset - cornerHeight);
-            cornerHeight += corner.sizeDelta.y + Gap;
+            cornerHeight += corner.sizeDelta.y;
         }
+
+        // All corner results share one backdrop. It fades with the last visible result.
+        var panel = (RectTransform)backdrop.transform.parent;
+        panel.SetVisible(newestCorner != null);
+        if (newestCorner == null) return;
+        backdrop.sprite = art.Backboard;
+        panel.At(Vector2.one, -Inset, -Inset, ResultTile.Width, cornerHeight);
+        backdrop.canvasRenderer.SetAlpha(newestCorner.Fade.alpha);
     }
 
     /// <summary>
@@ -152,7 +170,8 @@ internal sealed class FeedbackStack {
         float x = Mathf.Clamp(origin.x, screen.xMin + Inset + half.x, screen.xMax - Inset - half.x);
         float floor = screen.yMin + Inset + half.y;
         float ceiling = screen.yMax - Inset - half.y;
-        if (x + half.x + Gap > screen.xMax - Inset - ResultTile.Width) ceiling -= cornerHeight;
+        if (cornerHeight > 0 && x + half.x + Gap > screen.xMax - Inset - ResultTile.Width)
+            ceiling -= cornerHeight + Gap;
         if (floor > ceiling) return false;
 
         float start = Mathf.Clamp(origin.y + card.Offset, floor, ceiling);
@@ -191,7 +210,7 @@ internal sealed class FeedbackStack {
             layer.Fill();
             Fade = layer.gameObject.AddComponent<CanvasGroup>();
             Fade.blocksRaycasts = Fade.interactable = false;
-            Corner = new ResultTile(layer, art);
+            Corner = new ResultTile(layer, art, framed: false);
             Corner.Root.anchorMin = Corner.Root.anchorMax = Corner.Root.pivot = Vector2.one;
             World = new ResultTile(layer, art);
             Hide();

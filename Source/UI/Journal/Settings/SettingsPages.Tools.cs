@@ -9,10 +9,10 @@ namespace SpeedrunGym.Journal;
 
 internal sealed partial class SettingsPages {
     internal void Tools(RectTransform parent, PracticeTools tools, Action close) {
-        var load = Art.Text(parent, "Load a save to place a dummy.", ink: Gold);
         Columns(parent, out var left, out var right);
-        var target = controls.Section(left, "Training dummy", "Place a target beside Hornet.");
-        var actions = Row(target, "Targets");
+        var target = controls.Section(left, "Training dummy");
+        var hint = Art.Text(target, "", 20, Silver);
+        var actions = Row(target, "Targets", 36, alignment: TextAnchor.MiddleLeft);
         var spawn = Command(actions, "Spawn dummy", () => {
             close();
             tools.Spawn();
@@ -20,13 +20,14 @@ internal sealed partial class SettingsPages {
         var remove = Command(actions, "Remove all", tools.DespawnAll);
         refresh.Add(() => {
             bool ready = HeroController.UnsafeInstance;
-            load.SetVisible(!ready);
+            hint.text = ready ? "Place a target beside Hornet." : "Load a save to place a dummy.";
+            hint.color = ready ? Silver : Gold;
             spawn.interactable = remove.interactable = ready;
         });
 
         Choice(target, "Contact damage", settings.ContactDamage, new("Off", DummyContactDamage.Off),
             new("Hit effects", DummyContactDamage.EffectOnly), new("Normal damage", DummyContactDamage.Damage));
-        Art.Text(target, "Hit effects make Hornet flinch without losing health.", 16, Silver);
+        Art.Text(target, "Hit effects make Hornet flinch without losing health.", 20, Silver);
         Toggle(target, "Allow knockback", settings.TakeKnockback);
         var craw = controls.Section(left, "Greymoor craw", "Choose when the first craw dives.");
         Choice(craw, "Dive timing", settings.Craw, new("Normal", CrawMode.Normal), new("First flap", CrawMode.Early),
@@ -34,8 +35,8 @@ internal sealed partial class SettingsPages {
 
         var tint = controls.Section(right, "Enemy visibility");
         Toggle(tint, "Tint unhittable enemies", settings.TintEnabled);
-        var chip = Box(tint, "Tint");
-        chip.Size(height: 38);
+        var chip = Box(Field(tint, "Tint preview"), "Tint");
+        chip.Size(NumberField.ValueWidth, 28);
         var swatch = chip.Paint(null, settings.TintColor.Value);
         refresh.Add(() => swatch.color = settings.TintColor.Value);
         ColorChannel(tint, swatch, "Red", 0);

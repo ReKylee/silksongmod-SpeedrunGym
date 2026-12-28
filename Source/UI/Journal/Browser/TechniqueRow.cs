@@ -9,11 +9,13 @@ using static SpeedrunGym.Display.Widgets;
 namespace SpeedrunGym.Journal;
 
 internal sealed class TechniqueRow {
-    private static readonly Color Unpinned = new(.70f, .75f, .80f, .5f);
+    internal const int ToggleWidth = 108;
+    private const int Height = 52;
+    private static readonly Color Inactive = new(.70f, .75f, .80f, .55f);
     private readonly JournalArt art;
     private readonly string searchText;
     private readonly Text title;
-    private readonly Image active, star, tick;
+    private readonly Image highlight, cursor, star, tick;
     internal readonly Technique Entry;
     internal readonly RectTransform Root;
     internal readonly Button Track;
@@ -24,14 +26,20 @@ internal sealed class TechniqueRow {
         searchText = entry.SearchText;
         art = controls.Art;
         Root = Row(parent, entry.Name, 0);
-        Root.Size(height: 60);
-        active = Root.Frame(art[Motif.Button], opacity: .8f);
-        controls.ActionButton(Root, entry.Name, () => select(this), out title, true).Size(0, 60, 1);
+        Root.Size(height: Height);
+        highlight = Root.Paint(null, new Color(Gold.r, Gold.g, Gold.b, .07f));
+        highlight.enabled = false;
+        controls.ActionButton(Root, entry.Name, () => select(this), out title, true).Size(0, Height, 1);
         title.alignment = TextAnchor.MiddleLeft;
-        title.rectTransform.Fill(16, 0, 6);
-        controls.Symbol(Root, "Pin", Motif.Star, () => pin(entry), out star, true).Size(46, 54);
+        title.Fit(15, 23);
+        title.rectTransform.Fill(42, 0, 4);
+        cursor = Box(title.transform, "Selected").Paint(art.Selector, Ivory);
+        cursor.rectTransform.At(Left, -42, 0, 42, 42);
+        cursor.enabled = false;
+        controls.Symbol(Root, "Pin", Motif.Star, () => pin(entry), out star, true).Size(ToggleWidth, Height);
         Track = controls.Symbol(Root, "Track", Motif.Empty, () => track(this), out tick, true);
-        Track.Size(58, 54);
+        Track.Size(ToggleWidth, Height);
+        star.rectTransform.sizeDelta = tick.rectTransform.sizeDelta = new Vector2(30, 30);
     }
 
     internal bool Matches(string[] terms) {
@@ -40,14 +48,18 @@ internal sealed class TechniqueRow {
         return true;
     }
 
-    internal void Style(bool selected, bool tracking, bool pinned) {
-        active.enabled = selected;
+    internal void Highlight(bool selected) {
+        highlight.enabled = selected;
+        cursor.sprite = art.Selector;
+        cursor.enabled = selected;
         title.fontStyle = selected ? FontStyle.Bold : FontStyle.Normal;
         title.color = selected ? Gold : Ivory;
-        tick.sprite = art[tracking ? Motif.Checked : Motif.Empty];
-        tick.color = tracking ? Jade : Silver;
-        ShowPin(pinned);
     }
 
-    internal void ShowPin(bool pinned) => star.color = pinned ? Gold : Unpinned;
+    internal void ShowTracking(bool tracking) {
+        tick.sprite = art[tracking ? Motif.Checked : Motif.Empty];
+        tick.color = tracking ? Jade : Inactive;
+    }
+
+    internal void ShowPin(bool pinned) => star.color = pinned ? Gold : Inactive;
 }

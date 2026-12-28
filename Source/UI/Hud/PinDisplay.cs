@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.UI;
 using SpeedrunGym.Game;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Techniques;
@@ -13,36 +14,39 @@ namespace SpeedrunGym.Display;
 internal sealed class PinDisplay : IDisposable {
     private readonly Settings settings;
     private readonly JournalArt art;
-    private readonly RectTransform root;
-    private readonly UnityEngine.UI.Text caption;
-    private readonly UnityEngine.UI.Image frame;
+    private readonly RectTransform root, canvas;
+    private readonly Text caption;
+    private readonly Image frame;
     private readonly PromptStrip strip;
     private readonly PromptDevice device = new();
     private Selection? current;
     private Layout layout;
 
-    private readonly record struct Layout(StripPosition Position, bool AboveSpeed, float Opacity);
+    private readonly record struct Layout(StripPosition Position, bool AboveSpeed, float Opacity, float Width);
 
     internal PinDisplay(RectTransform canvas, JournalArt art, Settings settings) {
         this.art = art;
+        this.canvas = canvas;
         this.settings = settings;
         root = Column(canvas, "Pinned inputs", 4, 10);
-        frame = root.Frame(art[Motif.Readout]);
-        var fit = root.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>();
-        fit.verticalFit = fit.horizontalFit = UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
+        frame = root.Backboard();
+        frame.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        var fit = root.gameObject.AddComponent<ContentSizeFitter>();
+        fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         caption = art.Text(root, "", 20, Gold, TextAnchor.MiddleCenter);
-        caption.gameObject.AddComponent<UnityEngine.UI.Shadow>();
+        caption.gameObject.AddComponent<Shadow>();
         strip = new PromptStrip(root, art, true);
         root.SetVisible(false);
     }
 
     internal void Update(HeroController? hero, int done, float direction, bool speedVisible) {
-        if (settings.Pinned is not { } pin || !CanDisplay(hero, pin.Technique)) {
+        if (settings.Pinned is not { } pin || !Runtime.ShowHud(hero, pin.Technique.CrossesRooms)) {
             Hide();
             return;
         }
 
-        if (device.Changed() || current != pin) {
+        bool rebind = device.Changed() || current != pin;
+        if (rebind) {
             if (current == null) art.Refresh();
             caption.font = art.Heading;
             caption.text = ResultText.Title(pin.Technique.ShortName, pin.Sequence);
@@ -55,22 +59,15 @@ internal sealed class PinDisplay : IDisposable {
             StripPosition.BottomRight => settings.SpeedPosition.Value == SpeedometerPosition.BottomRight,
             _ => false
         });
-        var next = new Layout(position, overlaps, settings.BackgroundOpacity.Value);
-        if (current == null || layout != next) Place(next);
+        var next = new Layout(position, overlaps, settings.BackgroundOpacity.Value, canvas.rect.width);
+        if (rebind || layout != next) Place(next);
         current = pin;
         strip.Highlight(done, direction);
     }
 
-    private static bool CanDisplay(HeroController? hero, Technique owner) {
-        if (Runtime.Playable(hero)) return true;
-        // These moves span a doorway, including the frames when the game takes control.
-        if (!hero || !hero!.isActiveAndEnabled ||
-            hero.cState is not { transitioning: true, dead: false, isPaused: false }) return false;
-        return owner.CrossesRooms;
-    }
-
     private void Place(Layout next) {
         layout = next;
+        root.SetVisible(true);
         var bottom = next.AboveSpeed ? SpeedPanel.TopEdge + 12 : 24;
         var (anchor, offset) = next.Position switch {
             StripPosition.BottomCenter => (Bottom, new Vector2(0, 20)),
@@ -79,10 +76,26 @@ internal sealed class PinDisplay : IDisposable {
             _ => (Top, new Vector2(0, -20))
         };
         root.anchorMin = root.anchorMax = root.pivot = anchor;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(root);
+        float width = Mathf.Min(next.Width - 56, LayoutUtility.GetPreferredWidth(root));
+        if (anchor == Top) {
+            // Keep long pins between the health masks and corner feedback. On narrow
+            // displays the whole row fits below the masks instead.
+            const int masks = 690;
+            const int results = ResultTile.Width + 40;
+            float gap = next.Width - masks - results;
+            if (gap < LayoutUtility.GetMinWidth(root)) offset.y = -222;
+            else {
+                width = Mathf.Min(width, gap);
+                offset.x = Mathf.Max(0, masks - (next.Width - width) / 2);
+            }
+        }
+
+        root.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
         root.anchoredPosition = offset;
+        frame.sprite = art.Backboard;
         frame.enabled = next.Opacity > 0;
-        frame.color = new Color(1, 1, 1, next.Opacity * .01f);
-        root.SetVisible(true);
+        frame.color = new Color(0, 0, 0, next.Opacity * .01f);
     }
 
     internal void Hide() {

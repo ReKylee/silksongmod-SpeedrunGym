@@ -8,6 +8,7 @@ namespace SpeedrunGym.Inputs;
 /// <see cref="Together"/> joins instructions that the player performs at the same time.
 /// </summary>
 internal readonly record struct Prompt(Control? Key, string? Caption = null, string Verb = "", bool Together = false) {
+    internal string? EffectFrame { get; init; }
     internal string Label => Caption ?? Key?.Label ?? "";
 
     // A fresh instruction belongs to the end of its declaring pattern. Once assigned,

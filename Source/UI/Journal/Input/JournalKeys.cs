@@ -23,15 +23,12 @@ internal sealed class JournalKeys : BaseInput {
     internal static bool OpenPressed => Pressed(Actions?.MenuExtra)
         && UIManager._instance && UIManager._instance.menuState == GlobalEnums.MainMenuState.PAUSE_MENU;
 
-    internal static bool BackPressed => Input.GetKeyDown(KeyCode.Escape) || Pressed(Actions?.MenuCancel);
+    internal static PlayerAction? Back => Actions?.MenuCancel;
+    internal static bool BackPressed => Input.GetKeyDown(KeyCode.Escape) || Pressed(Back);
 
-    internal static int ChapterChange {
-        get {
-            var actions = Actions;
-            if (Pressed(actions?.PaneRight)) return 1;
-            return Pressed(actions?.PaneLeft) ? -1 : 0;
-        }
-    }
+    internal static PlayerAction? PreviousChapter => Actions?.PaneLeft;
+    internal static PlayerAction? NextChapter => Actions?.PaneRight;
+    internal static int ChapterChange => Pressed(NextChapter) ? 1 : Pressed(PreviousChapter) ? -1 : 0;
 
     private static bool Pressed(PlayerAction? action) => action is { WasPressed: true, LastInputTypeIsDevice: true };
 

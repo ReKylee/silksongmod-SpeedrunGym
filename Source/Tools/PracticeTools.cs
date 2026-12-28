@@ -46,16 +46,20 @@ internal sealed class PracticeTools : IDisposable {
     /// The HUD can also sample the latest velocity after the game handles input.
     /// </summary>
     internal SpeedReading Speed(HeroController? hero) {
-        if (!settings.SpeedEnabled.Value || hero == null || !Runtime.Playable(hero) || Time.timeScale <= 0) return default;
-        var body = hero.Body;
-        if (!body || !body.simulated) return default;
+        if (!settings.SpeedEnabled.Value || !Runtime.ShowHud(hero)) return default;
 
-        var velocity = body.linearVelocity;
+        // Damage can freeze physics or move Hornet to a respawn point. Neither sets a speed record.
+        var state = hero.cState;
+        var body = hero.Body;
+        bool moving = Time.timeScale > 0 && body && body.simulated && !state.hazardDeath && !state.hazardRespawning;
+        var velocity = moving ? body!.linearVelocity : Vector2.zero;
         float total = velocity.magnitude;
         if (!float.IsFinite(total)) return default;
         float horizontal = Mathf.Abs(velocity.x);
-        horizontalPeak = Mathf.Max(horizontalPeak, horizontal);
-        totalPeak = Mathf.Max(totalPeak, total);
+        if (!state.recoiling && !state.recoilFrozen) {
+            horizontalPeak = Mathf.Max(horizontalPeak, horizontal);
+            totalPeak = Mathf.Max(totalPeak, total);
+        }
         return settings.SpeedMode.Value == SpeedMeasurement.Horizontal
             ? new SpeedReading(horizontal, horizontalPeak)
             : new SpeedReading(total, totalPeak);

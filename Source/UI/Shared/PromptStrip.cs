@@ -122,14 +122,14 @@ internal sealed class PromptStrip {
             }
             for (int i = count; i < inputs.Count; i++) inputs[i].Hide();
 
-            bool passive = prompts[first].Key == null;
+            bool textOnly = width == 0;
             caption.text = text;
-            caption.alignment = passive ? TextAnchor.MiddleCenter : TextAnchor.UpperCenter;
-            caption.rectTransform.TopRow(passive ? 0 : KeyHeight + 5, passive ? KeyHeight : 39);
+            caption.alignment = textOnly ? TextAnchor.MiddleCenter : TextAnchor.UpperCenter;
+            caption.rectTransform.TopRow(textOnly ? 0 : KeyHeight + 5, textOnly ? KeyHeight : 39);
             float label = Mathf.Ceil(caption.preferredWidth) + 8;
             size.minWidth = Mathf.Max(minimum, label * .48f);
             size.preferredWidth = Mathf.Max(width, label);
-            size.preferredHeight = passive ? KeyHeight : KeyHeight + 44;
+            size.preferredHeight = textOnly ? KeyHeight : KeyHeight + 44;
         }
 
         private static string Describe(Prompt prompt, string? lastVerb) {
@@ -167,6 +167,7 @@ internal sealed class PromptStrip {
         private readonly int height;
         private Keycap? primary;
         private Keycap? secondary;
+        private GlyphImage? cue;
 
         internal PromptCell(RectTransform parent, JournalArt art, bool compact, int height, bool joined) {
             this.art = art;
@@ -198,7 +199,7 @@ internal sealed class PromptStrip {
             Position = prompt.Position == 0 ? int.MaxValue : prompt.Position;
             root.SetVisible(true);
             plus?.SetVisible(true);
-            size.preferredWidth = ShowBinding(prompt.Key);
+            size.preferredWidth = ShowGlyph(prompt);
             size.minWidth = Mathf.Min(size.preferredWidth, height + 12);
             if (check) check!.transform.SetAsLastSibling();
         }
@@ -208,9 +209,21 @@ internal sealed class PromptStrip {
             plus?.SetVisible(false);
         }
 
-        private float ShowBinding(Control? key) {
+        private float ShowGlyph(Prompt prompt) {
+            var key = prompt.Key;
             primary?.Face.SetVisible(key != null);
             secondary?.Face.SetVisible(key is Control.Axis);
+            if (prompt.EffectFrame is { } frame && art.Icons.Impact(frame) is { } slash) {
+                if (cue == null) {
+                    cue = art.Illustration(root, "Contact", height, height);
+                    cue.rectTransform.localRotation = Quaternion.Euler(0, 0, -38);
+                    cue.rectTransform.localScale = Vector3.one * 1.3f;
+                }
+                cue.transform.parent.SetVisible(true);
+                cue.Illustrate(slash);
+                return height;
+            }
+            if (cue) cue!.transform.parent.SetVisible(false);
             if (key == null) return 0;
 
             primary ??= new Keycap(root, art, check != null);
@@ -231,11 +244,10 @@ internal sealed class PromptStrip {
 
     private sealed class Keycap {
         private readonly Text caption;
-        internal readonly Image Face;
+        internal readonly GlyphImage Face;
 
         internal Keycap(RectTransform parent, JournalArt art, bool compact) {
-            Face = Box(parent, "Binding").Paint(null, Color.white);
-            Face.preserveAspect = true;
+            Face = art.Glyph(parent, "Binding", Color.white);
             caption = art.Text(Face.rectTransform, "", 22, Ivory, TextAnchor.MiddleCenter);
             caption.rectTransform.Fill(3, 0, 3);
             caption.Fit(10, 22);
@@ -247,7 +259,7 @@ internal sealed class PromptStrip {
 
         internal float Set(Control.Key key, float start, float end, int height) {
             var (sprite, text) = PromptDevice.Binding(key);
-            Face.sprite = sprite;
+            Face.Bind(sprite);
             Face.enabled = sprite;
             var rect = Face.rectTransform;
             rect.anchorMin = new Vector2(start, 1);
