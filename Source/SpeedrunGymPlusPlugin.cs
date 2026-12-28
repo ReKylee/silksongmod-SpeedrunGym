@@ -30,7 +30,7 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
     private IDisposable? saves;
     private GameManager? manager;
     private bool active;
-    private bool editing, changed, autosave, trackingChanged;
+    private bool editing, changed, autosave, practiceChanged;
     private int menuFrame = -1;
 
     private bool Paused => journal is { BlocksGameInput: true } || manager && manager!.isPaused;
@@ -42,10 +42,8 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
             tools = new PracticeTools(this, settings);
             height = new HeightGuide(settings);
             training = new Training(settings, height);
-            height.StepGain += gain => hud?.Notice("Jump height", $"{gain:+0.000;-0.000;0.000} units vs regular jump");
             // Clear old cards before the same doorway can finish a Trans-Brew.
             GameManager.SceneTransitionBegan += LeavingRoom;
-            // Register takeoff measurements before techniques that use the same launch.
             Configure();
             MenuInput.Process = ProcessMenu;
             hooks.PatchAll(typeof(SpeedrunGymPlusPlugin).Assembly);
@@ -67,16 +65,15 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         BindPause();
         saves = SaveStates.Listen(() => ResetRoom(false));
         if (art == null) return;
-        try {
-            hud = new PracticeHud(settings, art);
-            training.Recorded += hud.Show;
-        } catch (Exception error) { Log.Error("Could not open the practice display", error); }
+        try { hud = new PracticeHud(settings, art, training); }
+        catch (Exception error) { Log.Error("Could not open the practice display", error); }
 
         try { journal = new PracticeJournal(settings, training, art, tools, Editing); }
         catch (Exception error) { DisableJournal(error); }
     }
 
     private void Configure() {
+        practiceChanged = false;
         height.Configure();
         training.Configure();
         if (!settings.Enabled.Value) hud?.Clear();
@@ -94,24 +91,28 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         // Pending inputs stay visible while inspecting the journal.
         if (active && !(manager && manager!.isPaused)) ResumePractice();
         Config.SaveOnConfigSet = autosave;
+        if (active && practiceChanged) Configure();
+        SaveChanges();
+    }
+
+    // A write failure must leave both the current settings and the journal usable.
+    // Keep edits dirty so closing the journal again or quitting retries the write.
+    private void SaveChanges() {
         if (!changed) return;
-        changed = false;
-        Config.Save();
-        if (active) ApplySettings();
+        try {
+            Config.Save();
+            changed = false;
+        } catch (Exception error) {
+            Log.Error("Could not save practice settings", error);
+        }
     }
 
     private void SettingChanged(object sender, SettingChangedEventArgs args) {
         var entry = args.ChangedSetting;
         tools.Changed(entry);
-        trackingChanged |= settings.AffectsTracking(entry);
+        practiceChanged |= settings.AffectsPractice(entry);
         if (editing) changed = true;
-        else if (trackingChanged || entry == settings.PinId || entry == settings.PinEnabled) ApplySettings();
-    }
-
-    private void ApplySettings() {
-        if (trackingChanged) Configure();
-        else training.SelectPin();
-        trackingChanged = false;
+        else if (practiceChanged) Configure();
     }
 
     // InputHandler can run before this component. Process each shortcut at most once per frame.
@@ -138,8 +139,8 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         try {
             if (Pressed(settings.TogglePin.Value)) settings.PinEnabled.Value = !settings.PinEnabled.Value;
             else if (Pressed(settings.NextPin.Value)) settings.CyclePin();
-            else if (Pressed(settings.ClearShortcut.Value)) tools.DespawnAll();
-            else if (Pressed(settings.SpawnShortcut.Value)) tools.Spawn();
+            else if (Pressed(settings.ClearShortcut.Value)) tools.Targets.DespawnAll();
+            else if (Pressed(settings.SpawnShortcut.Value)) tools.Targets.Spawn();
         } catch (Exception error) { Log.Error(error); }
     }
 
@@ -153,10 +154,11 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         bool paused = Paused || hero && hero.cState is { isPaused: true };
         try {
             if (!paused && StateMachine.Pending) StateMachine.Tick(Time.timeAsDouble);
-            if (settings.TintEnabled.Value) tools.Tint.Update();
+            training.Gains.Flush();
+            if (!paused && settings.TintEnabled.Value) tools.Tint.Update();
             var ruler = height.Update(hero);
             var speed = paused ? default : tools.Speed(hero);
-            hud?.Update(hero, paused, ruler, speed, training.Done, training.Direction);
+            hud?.Update(hero, paused, ruler, speed);
         } catch (Exception error) { Log.Error(error); }
     }
 
@@ -210,9 +212,12 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
     private void ResetRoom(bool changingRoom) {
         // Real doorways can finish a technique. A savestate replaces the timeline,
         // so reconnect the streams that remember a previous cast, lift or contact.
+        height.Reset(disconnect: !changingRoom);
         if (changingRoom) training.Reset(changingRoom: true);
-        else training.Configure();
-        height.Reset();
+        else {
+            training.Configure(reconnect: true);
+            height.Configure();
+        }
         ResetInputs();
         hud?.Clear();
         tools.Leave(changingRoom);
@@ -239,10 +244,11 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         Cleanup(() => hooks.UnpatchSelf());
         Cleanup(() => journal?.Dispose());
         Cleanup(() => Editing(false));
+        SaveChanges();
+        Cleanup(() => hud?.Dispose());
         Cleanup(() => training?.Dispose());
         Cleanup(() => height?.Dispose());
         Cleanup(() => tools?.Dispose());
-        Cleanup(() => hud?.Dispose());
         Cleanup(() => art?.Dispose());
         Log.Source = null;
     }
@@ -252,7 +258,7 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         catch (Exception error) { Log.Error(error); }
     }
 
-    [HarmonyPatch(typeof(InputHandler), nameof(InputHandler.Update))]
+    [HarmonyPatch(typeof(InputHandler), "Update")]
     private static class MenuInput {
         internal static Func<bool>? Process;
 

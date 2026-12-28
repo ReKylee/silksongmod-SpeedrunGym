@@ -85,8 +85,9 @@ internal sealed class JournalArt : IDisposable {
             var board = cameras.hudCamera.transform.Find("In-game/Inventory/Journal/Return Action/Backboard");
             if (board && board.TryGetComponent<SpriteRenderer>(out var renderer)) Backboard = renderer.sprite;
         }
-        var ui = UIManager._instance;
-        var page = ui ? (ui.optionsMenuScreen ? ui.optionsMenuScreen : ui.pauseMenuScreen) : null;
+        var ui = GameManager.UnsafeInstance?.ui;
+        var pause = ui ? ui!.pauseMenuScreen : null;
+        var page = ui && ui!.optionsMenuScreen ? ui.optionsMenuScreen : pause;
         MenuSelectable? button = page ? page!.backButton : null;
         if (!button && page) button = page!.defaultHighlight as MenuSelectable;
         var title = page ? page!.transform.Find("Title") : null;
@@ -94,10 +95,10 @@ internal sealed class JournalArt : IDisposable {
         if (!label && button) label = button!.GetComponentInChildren<Text>(true);
         Heading = label && label!.font ? label.font : DefaultHeading;
         Selector = FindArt(button ? button!.leftCursor : null) ?? this[Motif.Star];
-        Crest = FindArt(ui && ui.pauseMenuScreen ? ui.pauseMenuScreen.topFleur : null)
-            ?? FindArt(page ? page!.topFleur : null) ?? FindArt(ui ? ui.saveProfileTopFleur : null) ?? this[Motif.Wings];
+        Crest = FindArt(pause ? pause!.topFleur : null)
+            ?? FindArt(page ? page!.topFleur : null) ?? FindArt(ui ? ui!.saveProfileTopFleur : null) ?? this[Motif.Wings];
         BottomFleur = FindArt(page ? page!.bottomFleur : null)
-            ?? FindArt(ui && ui.pauseMenuScreen ? ui.pauseMenuScreen.bottomFleur : null);
+            ?? FindArt(pause ? pause!.bottomFleur : null);
     }
 
     private static Sprite? FindArt(Component? root) {

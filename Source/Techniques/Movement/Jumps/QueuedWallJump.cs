@@ -53,6 +53,11 @@ internal static class QueuedWallJump {
         [new(Sequence)],
         "Queue Jump while approaching the wall. Use Wall cling to time a jump from contact.",
         "Jump as soon as the wall comes within reach.") {
-        DefaultMarginMs = 60f
+        DefaultMarginMs = 60f,
+        AvailabilityWarning = static () => (Game.Availability.HasCloak, Game.Availability.CloaklessQueue) switch {
+            (false, false) => "Queued walljumps require Drifter's Cloak on this version.",
+            (false, null) => "Without Drifter's Cloak, only confirmed walljumps can be measured.",
+            _ => null
+        }
     };
 }

@@ -132,11 +132,12 @@ internal sealed class RulerView {
     }
 
     private bool Place(in Projection view, Vector3 pose, float baseY, in RulerSnapshot jump) {
-        if (pinned && jump.Pinned && viewport == view.Bounds) return true;
+        bool sameLaunch = jump.Takeoff == drawn.Takeoff && jump.Right == drawn.Right;
+        if (pinned && jump.Pinned && sameLaunch && viewport == view.Bounds) return true;
         if (!view.Locate(pose, out var at) || !view.Locate(pose + Vector3.up, out var above)) return false;
         float scale = above.y - at.y;
         if (!(scale > 0) || !float.IsFinite(scale)) return false;
-        if (unit <= 0 || !jump.Takeoff.HasValue || jump.Takeoff != drawn.Takeoff) right = jump.Right;
+        if (unit <= 0 || !jump.Takeoff.HasValue || !sameLaunch) right = jump.Right;
         pinned = jump.Pinned;
         viewport = view.Bounds;
         // A pair of screen projections can differ by a fraction of a pixel as the camera pans.

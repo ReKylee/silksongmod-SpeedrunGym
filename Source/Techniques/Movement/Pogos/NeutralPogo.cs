@@ -6,6 +6,7 @@ using static SpeedrunGym.Sequences.Feedback;
 using static SpeedrunGym.Sequences.Pattern;
 using static SpeedrunGym.Inputs.Moves;
 using static SpeedrunGym.Techniques.Resource;
+using Control = SpeedrunGym.Game.Control;
 
 namespace SpeedrunGym.Techniques.Movement;
 
@@ -16,14 +17,14 @@ internal static class NeutralPogo {
     private const float AlignmentMarginMs = 40;
     private const string BufferJump = "Buffer Jump just before landing.";
 
-    private static readonly Pattern<IReadOnlyList<Game.GameAction>> FollowUp = AnyOrder(
-        Jump.Before(Landing, Dash) with {
+    private static readonly Pattern<IReadOnlyList<Game.GameAction>> FollowUp = AnyOrder([
+        Jump with {
             Missing = new Correction("No jump followed the landing.", BufferJump)
         },
         Control.Move.Pressed with {
             Missing = new Correction("No new movement input followed the landing.", "Press Left or Right again after landing.")
         }
-    ) with {
+    ], until: [Landing, Dash]) with {
         FinishWithin = TimeSpan.FromMilliseconds(350),
         Prompts = [Control.Move.Resume],
         Missing = new Correction("No jump or new movement input followed the landing.",
@@ -33,8 +34,8 @@ internal static class NeutralPogo {
     internal static readonly Pattern<Match> Sequence = (
         from launch in Jump
         where !launch.Sprinting
-        from dive in Dive.Before(Landing, Dash)
-        from landing in Landing.Before(PogoContact, Dash) with {
+        from dive in PogoDash.DiveFromJump
+        from landing in Landing.Before(PogoContact, Dash, FlightInterrupted) with {
             Prompts = [Control.Move.Release, Control.Jump.Buffer, .. Landing.Prompts],
             Feedback = Touchdown
         }
@@ -81,6 +82,7 @@ internal static class NeutralPogo {
         "End the pogo on landing and jump again immediately.") {
         Name = "Neutral Pogos",
         Aliases = "Pogo NILs Pogo lag canceling",
+        AvailabilityWarning = PogoDash.DownspikeWarning,
         DefaultMarginMs = 60f,
         DefaultLandingMarginMs = AlignmentMarginMs,
         Resources = [

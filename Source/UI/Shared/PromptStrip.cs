@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using SpeedrunGym.Game;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Techniques;
 using static SpeedrunGym.Display.Widgets;
@@ -53,9 +54,7 @@ internal sealed class PromptStrip {
     /// </param>
     internal void Highlight(int done, float direction) {
         if (highlighted == (done, direction)) return;
-        // Two walljumps can finish on opposite sides before the first highlight fades.
-        int previous = highlighted.Done == done ? 0 : highlighted.Done;
-        for (int i = 0; i < used; i++) groups[i].Highlight(previous, done, direction);
+        for (int i = 0; i < used; i++) groups[i].Highlight(highlighted.Done, done, direction);
         highlighted = (done, direction);
     }
 
@@ -154,7 +153,8 @@ internal sealed class PromptStrip {
                 var cell = inputs[i];
                 bool reached = cell.Position <= done;
                 complete &= reached;
-                if (reached != (cell.Position <= previous)) cell.Confirm(reached, direction);
+                // A retry can start before the last highlight fades. Only preserve earlier directions while advancing.
+                if (done <= previous || reached && cell.Position > previous) cell.Confirm(reached, direction);
             }
             caption.color = complete ? Jade : Ivory;
         }

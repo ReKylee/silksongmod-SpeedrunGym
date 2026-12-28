@@ -4,6 +4,7 @@ using SpeedrunGym.Inputs;
 using SpeedrunGym.Sequences;
 using static SpeedrunGym.Sequences.Feedback;
 using static SpeedrunGym.Inputs.Moves;
+using Control = SpeedrunGym.Game.Control;
 
 namespace SpeedrunGym.Techniques.Combat;
 
@@ -25,11 +26,15 @@ internal static class SawtoothRetrigger {
     // One end can confirm a successful reopen and the cooldown rejection of its successor.
     private static readonly Move<Ending> Retry = new(End.Events.Where(end => end.Slash.BlockedRetry != null));
 
+    // Check the activation before the pin confirms the cloak. Damage arrives at the end.
+    private static readonly Pattern<Game.Circlet> Cloak = Circlet.Where(start => !start.DoubleJump);
+    private static readonly Pattern<Game.CircletEnd> Hit = End.Select(end => end.Slash) with { Prompts = [] };
+
     private static readonly Pattern<Game.CircletEnd> Reopen =
-        from next in Circlet
-        from hit in End with { Prompts = [] }
-        where !next.DoubleJump && ReferenceEquals(next, hit.Slash.Start)
-        select hit.Slash;
+        from next in Cloak
+        from hit in Hit
+        where ReferenceEquals(next, hit.Start)
+        select hit;
 
     private static readonly Pattern<(Ending Previous, Game.CircletEnd Hit)> AfterEnd =
         from previous in End.Where(end => end.Release != null)
@@ -66,8 +71,10 @@ internal static class SawtoothRetrigger {
             Prompts = [.. Circlet.Prompts, .. CircletEnd.Prompts]
         }
         from release in Control.Jump.Released.Before(Circlet)
-        from hit in Reopen
-        where hit.Start.Within(Window, after: end.Slash)
+        from next in Cloak
+        where next.Within(Window, after: end.Slash)
+        from hit in Hit
+        where ReferenceEquals(next, hit.Start)
         select new Match(end.Slash, release, hit)
     ).RepeatFrom(End) with { Feedback = Describe };
 

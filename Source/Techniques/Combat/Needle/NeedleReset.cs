@@ -29,7 +29,7 @@ internal static class NeedleReset {
             Prompts = [.. AirDashSlash.Sequence.Prompts, new(null, "repeat")]
         }
         select (First: start.Slash, start.Jump, finish.Dash, Last: finish.Slash)
-    ) with {
+    ).RepeatFrom(Slash) with {
         Timeout = ResetWindow,
         Feedback = move => Reset(move.First, move.Dash, move.Last)
     };

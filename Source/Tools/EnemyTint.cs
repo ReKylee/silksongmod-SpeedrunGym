@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using HarmonyLib;
 using SpeedrunGym.Game;
@@ -11,22 +12,26 @@ namespace SpeedrunGym.Tools;
 internal sealed class EnemyTint(Settings settings) {
     private readonly int attackLayer = LayerMask.NameToLayer("Attack");
     private readonly Dictionary<HealthManager, Enemy> enemies = [];
+    private readonly List<IHitResponder> responders = [];
     private bool tracking;
 
     [HarmonyPatch]
     private static class PoolCallbacks {
+        internal static event Action<HealthManager>? Enabled, Disabled;
+
         [HarmonyPostfix, HarmonyPatch(typeof(HealthManager), "OnEnable")]
-        private static void Spawned(HealthManager __instance) {
-            var tint = PracticeTools.Active?.Tint;
-            if (tint is { tracking: true } && __instance.isActiveAndEnabled)
-                tint.enemies.TryAdd(__instance, new Enemy());
-        }
+        private static void Spawned(HealthManager __instance) => Enabled?.Invoke(__instance);
 
         [HarmonyPostfix, HarmonyPatch(typeof(HealthManager), "OnDisable")]
-        private static void Despawned(HealthManager __instance) {
-            if (PracticeTools.Active?.Tint.enemies.Remove(__instance, out var enemy) == true)
-                enemy.Restore();
-        }
+        private static void Despawned(HealthManager __instance) => Disabled?.Invoke(__instance);
+    }
+
+    private void Track(HealthManager health) {
+        if (health && health.isActiveAndEnabled) enemies.TryAdd(health, new Enemy(responders));
+    }
+
+    private void Untrack(HealthManager health) {
+        if (enemies.Remove(health, out var enemy)) enemy.Restore();
     }
 
     /// <summary>
@@ -35,14 +40,15 @@ internal sealed class EnemyTint(Settings settings) {
     internal void Update() {
         var color = settings.TintColor.Value;
         if (!settings.TintEnabled.Value || color.a <= 0 || attackLayer < 0) {
-            if (tracking) Reset();
+            Reset();
             return;
         }
 
         if (!tracking) {
-            foreach (var health in HealthManager.EnumerateActiveEnemies())
-                if (health) enemies.TryAdd(health, new Enemy());
+            PoolCallbacks.Enabled += Track;
+            PoolCallbacks.Disabled += Untrack;
             tracking = true;
+            foreach (var health in HealthManager.EnumerateActiveEnemies()) Track(health);
         }
 
         var tint = new Mix(new Color(color.r, color.g, color.b), Mathf.Clamp01(color.a));
@@ -52,9 +58,12 @@ internal sealed class EnemyTint(Settings settings) {
     }
 
     internal void Reset() {
+        if (!tracking) return;
+        PoolCallbacks.Enabled -= Track;
+        PoolCallbacks.Disabled -= Untrack;
+        tracking = false;
         foreach (var enemy in enemies.Values) enemy.Restore();
         enemies.Clear();
-        tracking = false;
     }
 
     private readonly record struct Mix(Color Color, float Amount) {
@@ -66,7 +75,7 @@ internal sealed class EnemyTint(Settings settings) {
         }
     }
 
-    private sealed class Enemy {
+    private sealed class Enemy(List<IHitResponder> responders) {
         private readonly List<Collider2D> colliders = [];
         private SpriteFlash? flash;
         private float nextRefresh;
@@ -112,12 +121,21 @@ internal sealed class EnemyTint(Settings settings) {
             }
 
             health.GetComponentsInChildren(true, colliders);
-            for (int i = colliders.Count - 1; i >= 0; i--) {
-                // A nested rigidbody receives hits independently of the parent's health pool.
-                var body = colliders[i].attachedRigidbody;
-                if (body && body.gameObject != health.gameObject && body.transform.IsChildOf(health.transform))
-                    colliders.RemoveAt(i);
+            for (int i = colliders.Count - 1; i >= 0; i--)
+                if (!Hits(health, colliders[i].gameObject)) colliders.RemoveAt(i);
+        }
+
+        // Children can block hits travelling up the hierarchy or forward damage to this health pool.
+        private bool Hits(HealthManager health, GameObject target) {
+            if (target == health.gameObject) return true;
+            try {
+                HitTaker.GetHitResponders(responders, target, null);
+                foreach (var responder in responders)
+                    if (responder is HealthManager receiver && (receiver == health || receiver.SendDamageTo == health))
+                        return true;
+                return false;
             }
+            finally { responders.Clear(); }
         }
 
         private bool Hittable(HealthManager health, int attackLayer) {

@@ -1,3 +1,4 @@
+using System;
 using HarmonyLib;
 using HutongGames.PlayMaker.Actions;
 using SpeedrunGym.Game;
@@ -17,15 +18,17 @@ internal sealed class CrawEncounter(Settings settings) {
     }
 
     [HarmonyPatch(typeof(SendRandomEventV4), nameof(SendRandomEventV4.OnEnter))]
-    private static class DiveChoice {
+    internal static class DiveChoice {
+        internal static Func<SendRandomEventV4, bool>? Choose;
+
         [HarmonyPrefix]
         private static bool BeforeChoice(SendRandomEventV4 __instance, bool __runOriginal) {
             if (!__runOriginal || __instance.State.Name != "Flap Move" || __instance.Fsm.Name != "Behaviour") return true;
-            return PracticeTools.Active?.Craw.ChooseDive(__instance) != true;
+            return Choose?.Invoke(__instance) != true;
         }
     }
 
-    private bool ChooseDive(SendRandomEventV4 choice) {
+    internal bool ChooseDive(SendRandomEventV4 choice) {
         var mode = settings.Craw.Value;
         if (mode == CrawMode.Normal || choice.activeBool is { IsNone: false, Value: false }) return false;
         var crow = choice.Owner;

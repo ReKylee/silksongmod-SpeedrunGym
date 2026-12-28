@@ -6,9 +6,13 @@ using static SpeedrunGym.Inputs.Moves;
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class AirDashSlash {
+    // A low reset can land before the swing. Only a new action replaces the combo.
+    internal static Pattern<Game.Slash> FollowUp(Pattern<Game.Slash> swing) =>
+        swing.Until(Dash, Jump, Relaunch, SprintAttack, Casts, Bind, Float);
+
     internal static readonly Pattern<(Game.Dash Dash, Game.Slash Slash)> Sequence = (
         from dash in ForwardAirDash.Before(Landing)
-        from slash in Slash with {
+        from slash in FollowUp(Slash) with {
             Missing = new Correction("No swing after the air dash.", "Attack again after the dash.")
         }
         select (dash, slash)

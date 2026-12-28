@@ -24,12 +24,20 @@ internal readonly record struct Progress<T>(int Done, int? Total, T? Match = def
 internal delegate void Connect<out T>(StateMachine machine, Node start, Node end, TimeSpan timeout, Func<T, bool> accept);
 
 /// <summary>
-/// The journal needs progress and feedback. Only pattern composition needs the capture type.
+/// A catalog mixes patterns with different results. Pass each update to its listener
+/// with the original capture type, including matches that do not produce a grade.
+/// </summary>
+internal interface IProgressListener {
+    IDisposable Listen<T>(Observable<Progress<T>> updates);
+}
+
+/// <summary>
+/// The common operations on a pattern whose result type is known only at subscription.
 /// </summary>
 internal interface IPattern {
     int? Length { get; }
     IEnumerable<Prompt> Prompts { get; }
-    Observable<Progress<Unit>> Track(StateMachine machine);
+    IDisposable Subscribe(StateMachine machine, IProgressListener listener);
 }
 
 // Covariance lets different event types cancel the same wait without losing their guards.
@@ -58,6 +66,12 @@ internal record Pattern<T> : IPattern<T> {
     /// Feedback for this capture only. Replacing it leaves child patterns intact.
     /// </summary>
     internal Func<T, Feedback[]>? Feedback { get; init; }
+
+    /// <summary>
+    /// When this is the whole sequence, a repeated opening action normally starts a new attempt.
+    /// Keep the first capture when the game can repeat the callback during the same action.
+    /// </summary>
+    internal bool RestartOnOpener { get; init; } = true;
 
     /// <summary>
     /// Offer this correction if the player reaches this wait but never completes it.
@@ -124,8 +138,8 @@ internal record Pattern<T> : IPattern<T> {
         }) { Prompts = Prompts };
 
     /// <summary>
-    /// Let the same action finish one attempt and start the next. In a final group
-    /// the shared action may arrive before the other inputs.
+    /// Let the same action finish one attempt and start the next. The opener survives
+    /// a rejected pair or a timeout waiting for the rest of the final group.
     /// </summary>
     internal Pattern<T> RepeatFrom<TAction>(Move<TAction> action) where TAction : GameEvent => this with {
         Bind = (machine, start, end, timeout, accept) => {
@@ -163,8 +177,8 @@ internal record Pattern<T> : IPattern<T> {
     internal Observable<Progress<T>> Compile(bool feedback = true) =>
         new StateMachine(Length, feedback).Compile(this);
 
-    Observable<Progress<Unit>> IPattern.Track(StateMachine machine) =>
-        machine.Compile(Select(_ => Unit.Default));
+    IDisposable IPattern.Subscribe(StateMachine machine, IProgressListener listener) =>
+        listener.Listen(machine.Compile(this));
 }
 
 internal static class Pattern {
@@ -203,21 +217,38 @@ internal static class Pattern {
 
     extension<T>(IPattern<T> expected) where T : GameEvent {
         /// <summary>
-        /// Capture the expected event. If any boundary matches first, cancel the pending attempt.
+        /// Capture the expected event. A boundary that arrives first triggers any missing-input feedback.
         /// </summary>
         internal Pattern<T> Before(IPattern<GameEvent> boundary, params IPattern<GameEvent>[] others) =>
-            new(1, (machine, start, end, timeout, accept) => {
-                expected.SingleAction(machine, start, end, timeout, accept);
-                machine.CancelOn(start, boundary.SingleAction, timeout);
-                foreach (var other in others)
-                    machine.CancelOn(start, other.SingleAction, timeout);
-            }) { Prompts = expected.Prompts };
+            WaitFor(expected, boundary, others, silent: false);
+
+        /// <summary>
+        /// Stop waiting without a missed-input result when another action supersedes the attempt.
+        /// </summary>
+        internal Pattern<T> Until(IPattern<GameEvent> boundary, params IPattern<GameEvent>[] others) =>
+            WaitFor(expected, boundary, others, silent: true);
     }
+
+    private static Pattern<T> WaitFor<T>(IPattern<T> expected, IPattern<GameEvent> boundary,
+        IPattern<GameEvent>[] others, bool silent) =>
+        new(1, (machine, start, end, timeout, accept) => {
+            expected.SingleAction(machine, start, end, timeout, accept);
+            machine.CancelOn(start, boundary.SingleAction, timeout, silent);
+            foreach (var other in others)
+                machine.CancelOn(start, other.SingleAction, timeout, silent);
+        }) { Prompts = expected.Prompts };
 
     /// <summary>
     /// Match each action once on successive ticks. The result preserves actual callback order.
     /// </summary>
-    internal static Pattern<IReadOnlyList<GameAction>> AnyOrder(params ReadOnlySpan<IPattern<GameAction>> actions) {
+    internal static Pattern<IReadOnlyList<GameAction>> AnyOrder(params ReadOnlySpan<IPattern<GameAction>> actions) =>
+        AnyOrder(actions, []);
+
+    /// <summary>
+    /// The actions in <paramref name="until"/> supersede the entire group, including filled slots.
+    /// </summary>
+    internal static Pattern<IReadOnlyList<GameAction>> AnyOrder(ReadOnlySpan<IPattern<GameAction>> actions,
+        IPattern<GameEvent>[] until) {
         if (actions.Length < 2)
             throw new ArgumentException("A group needs at least two actions.", nameof(actions));
 
@@ -236,6 +267,8 @@ internal static class Pattern {
                 return accept(match);
             }
 
+            foreach (var boundary in until)
+                machine.CancelOn(group, boundary.SingleAction, timeout, silent: true);
             foreach (var member in members) group.Bind(machine, member, Capture);
             group.Attach(machine, start);
             machine.Cleared += () => Array.Clear(order, 0, order.Length);
@@ -282,9 +315,4 @@ internal static class Pattern {
         IPattern<GameAction> { Length: 1 } => 1,
         _ => throw new ArgumentException("Only player actions can form a chord.", nameof(pattern))
     };
-
-    extension<T>(Observable<Progress<T>> progress) {
-        internal Observable<T> Completed() =>
-            progress.Where(update => update.IsComplete).Select(update => update.Match!);
-    }
 }

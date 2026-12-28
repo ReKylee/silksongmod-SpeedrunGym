@@ -1,3 +1,4 @@
+using SpeedrunGym.Game;
 using UnityEngine;
 
 namespace SpeedrunGym.Movement;
@@ -30,15 +31,11 @@ internal readonly record struct DownspikeProfile(HeroControllerConfig Crest, flo
     }
 
     /// <summary>
-    /// Distance covered by one full thrust. The game applies a tick at time zero and again
-    /// when the timer equals the configured duration, so use the same float accumulation.
+    /// Distance covered by one full thrust, using the same timing as the landing grade.
     /// </summary>
     internal HeightReference? Target(float marginMs) {
-        if (!(Duration > 0 && Tick > 0 && Duration / Tick <= 4096 && Speed > 0) ||
-            !float.IsFinite(Tick) || !float.IsFinite(Speed)) return null;
-        float elapsed = 0;
-        do elapsed += Tick;
-        while (elapsed <= Duration);
+        if (!(Speed > 0) || !float.IsFinite(Speed) ||
+            Landing.FullThrustTime(Duration, Tick) is not { } elapsed) return null;
         return new HeightReference(Speed * elapsed, Speed * marginMs * .001f);
     }
 }

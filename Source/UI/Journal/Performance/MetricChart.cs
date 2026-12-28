@@ -73,7 +73,6 @@ internal sealed class MetricChart {
             Height => " units",
             _ => ""
         };
-        median.text = $"Median {series.Median:0.##}{unit}";
         SetScale(series, summary, max, unit);
     }
 
@@ -87,7 +86,11 @@ internal sealed class MetricChart {
         high.text = $"{max:0.#}{unit}";
         zero.text = signed ? "0" : "";
         low.text = $"{min:0.#}{unit}";
-        band.text = series.MarginMs is { } ms ? $"{series.InMargin} of {series.GradedCount} within {ms:0.#} ms"
+        // Keep the extra precision when rounding could put the median on the other side of the target.
+        median.text = series.MarginMs is { } limit && Math.Abs(Math.Abs(series.Median) - limit) < .005
+            ? $"Median {series.Median:0.#####}{unit}"
+            : $"Median {series.Median:0.##}{unit}";
+        band.text = series.MarginMs is { } ms ? $"{series.InMargin} of {series.GradedCount} within {ms:0.####} ms"
             : series.Count == 1 ? "1 sample" : $"{series.Count} samples";
         plot.Series(series, summary.Count, min, max);
     }

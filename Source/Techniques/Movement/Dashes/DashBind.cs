@@ -9,7 +9,7 @@ internal static class DashBind {
     internal static readonly Pattern<(Game.Dash Dash, Game.Bind Bind)> Sequence = (
         from dash in ForwardAirDash
         where !dash.Binding
-        from bind in Bind.Before(Landing)
+        from bind in Bind.Before(Landing, Jump, Relaunch, Attack)
         where bind.Airborne
         select (dash, bind)
     ) with {

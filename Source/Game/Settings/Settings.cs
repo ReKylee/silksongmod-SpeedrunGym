@@ -3,7 +3,6 @@ using System.Linq;
 using BepInEx.Configuration;
 using SpeedrunGym.Movement;
 using SpeedrunGym.Techniques;
-using SpeedrunGym.Techniques.Movement;
 using UnityEngine;
 
 namespace SpeedrunGym.Game;
@@ -15,25 +14,29 @@ internal enum SpeedometerPosition { BottomRight, BottomLeft }
 internal enum DummyContactDamage { Off, EffectOnly, Damage }
 internal enum CrawMode { Normal, Early, Late1, Late2 }
 
-internal readonly record struct Selection(Technique Technique, Sequence Sequence) {
-    internal string Key => Sequence.Label.Length == 0 ? Technique.Id : $"{Technique.Id}/{Sequence.Label}";
-}
-
 internal sealed class Settings(ConfigFile file) {
-    private static Technique DefaultTechnique => PogoDash.Definition;
     private const string Feedback = "Feedback";
     private const string Pins = "Pinned inputs";
     private const string Height = "Practice - Height";
     private const string Dummy = "Practice - Dummy";
 
-    private readonly Dictionary<string, TechniqueSettings> techniques = Catalog.All.ToDictionary(
-        entry => entry.Id, entry => new TechniqueSettings(file, entry, entry == DefaultTechnique));
+    private readonly Dictionary<Technique, TechniqueSettings> techniques = Catalog.All.ToDictionary(
+        entry => entry, entry => new TechniqueSettings(file, entry));
 
-    internal TechniqueSettings this[Technique entry] => techniques[entry.Id];
+    internal TechniqueSettings this[Technique entry] => techniques[entry];
 
-    internal bool AffectsTracking(ConfigEntryBase entry) =>
-        entry == Enabled || entry.Definition.Section == Height ||
-        entry.Definition.Section.StartsWith(TechniqueSettings.SectionPrefix, System.StringComparison.Ordinal);
+    /// <summary>
+    /// Identifies edits that change which actions practice observes or how it grades them.
+    /// Display-only changes leave attempts in progress alone.
+    /// </summary>
+    internal bool AffectsPractice(ConfigEntryBase entry) {
+        if (entry == Enabled || entry == PinId || entry == PinEnabled || entry == ShowObserved ||
+            entry == StepHeight || entry == WallHeight || entry == GroundGuide || entry == SprintGuide ||
+            entry == PogoGuide || entry == ShowCloak) return true;
+        foreach (var options in techniques.Values)
+            if (options.Contains(entry)) return true;
+        return false;
+    }
 
     internal ConfigEntry<bool> Enabled { get; } = file.Bind("Tracking", "Enabled", true);
     internal ConfigEntry<KeyboardShortcut> MenuShortcut { get; } =
@@ -104,19 +107,13 @@ internal sealed class Settings(ConfigFile file) {
         var key = PinId.Value;
         if (cachedKey != key) {
             cachedKey = key;
-            selected = Resolve(key);
+            selected = Catalog.Resolve(key);
         }
-        if (selected == null && PinEnabled.Value) selected = Next(null);
+        if (selected == null && PinEnabled.Value) selected = Catalog.Next(null, IsTracked);
         return selected;
     }
 
-    private static Selection? Resolve(string key) {
-        if (string.IsNullOrEmpty(key)) return null;
-        if (key == "brew-movement") key = TransBrew.Definition.Id;
-        foreach (var pin in Choices())
-            if (pin.Technique.Id == key || pin.Key == key) return pin;
-        return null;
-    }
+    private bool IsTracked(Technique technique) => this[technique].Enabled.Value;
 
     internal void SelectPin(Selection pin) {
         bool show = Pinned != pin;
@@ -125,7 +122,7 @@ internal sealed class Settings(ConfigFile file) {
     }
 
     internal void CyclePin() {
-        Remember(Next(ReadPin()));
+        Remember(Catalog.Next(ReadPin(), IsTracked));
         PinEnabled.Value = true;
     }
 
@@ -133,25 +130,5 @@ internal sealed class Settings(ConfigFile file) {
         selected = pin;
         cachedKey = pin.Key;
         PinId.Value = cachedKey;
-    }
-
-    internal static IEnumerable<Selection> Choices() {
-        foreach (var entry in Catalog.All)
-            foreach (var sequence in entry.Sequences)
-                yield return new Selection(entry, sequence);
-    }
-
-    private Selection Next(Selection? current) {
-        Selection? first = null;
-        bool pastCurrent = current == null;
-        foreach (var pin in Choices()) {
-            if (this[pin.Technique].Enabled.Value) {
-                if (pastCurrent) return pin;
-                first ??= pin;
-            }
-            if (pin == current) pastCurrent = true;
-        }
-        if ((first ?? current) is { } choice) return choice;
-        return new Selection(DefaultTechnique, DefaultTechnique.Sequences[0]);
     }
 }

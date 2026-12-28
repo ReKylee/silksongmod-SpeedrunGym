@@ -2,6 +2,7 @@ using SpeedrunGym.Inputs;
 using SpeedrunGym.Sequences;
 using static SpeedrunGym.Sequences.Feedback;
 using static SpeedrunGym.Inputs.Moves;
+using Control = SpeedrunGym.Game.Control;
 
 namespace SpeedrunGym.Techniques.Combat;
 
@@ -23,7 +24,13 @@ internal static class Silkspear {
         from release in Fire
         select new Match(windup, release);
 
-    internal static Pattern<After<T>> AfterAttack<T>(Pattern<T> attack, IPattern<Game.GameAction> replacedBy,
+    internal static Pattern<After<Game.Slash>> AfterPogo(Pattern<Game.SpearWindup> windup) =>
+        AfterAttack(Pogo, replacedBy: SprintAttack, windup);
+
+    internal static Pattern<After<Game.SprintAttack>> AfterSprintAttack(Pattern<Game.SpearWindup> windup) =>
+        AfterAttack(SprintAttack, replacedBy: Slash, windup);
+
+    private static Pattern<After<T>> AfterAttack<T>(Pattern<T> attack, IPattern<Game.GameAction> replacedBy,
         Pattern<Game.SpearWindup> windup) where T : Game.GameAction {
         var cast = From(windup.Before(Dash, Clawline, Casts, replacedBy));
         return (

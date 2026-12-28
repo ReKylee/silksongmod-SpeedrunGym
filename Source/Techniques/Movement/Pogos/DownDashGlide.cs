@@ -8,8 +8,8 @@ namespace SpeedrunGym.Techniques.Movement;
 internal static class DownDashGlide {
     internal static readonly Pattern<(Game.PogoHit Hit, Game.Dash Dash, Game.DownDashEnd End)> Sequence = (
         from hit in PogoContact
-        from dash in DownDash.Before(Landing, Slash, Clawline)
-        from end in DownDashEnd.Before(Dash, Slash, Clawline, Jump)
+        from dash in DownDash.Before(Landing, Jump, FlightInterrupted)
+        from end in DownDashEnd.Before(Dash, Jump, FlightInterrupted)
         select (hit, dash, end)
     ) with {
         Feedback = move => {

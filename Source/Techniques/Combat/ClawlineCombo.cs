@@ -9,7 +9,7 @@ namespace SpeedrunGym.Techniques.Combat;
 internal static class ClawlineCombo {
     internal static readonly Pattern<(Game.Clawline Launch, Game.Dash Dash, Game.Slash Slash)> Sequence = (
         from exit in ClawlineDash.Downward
-        from slash in Slash with {
+        from slash in AirDashSlash.FollowUp(Slash) with {
             Missing = new Correction("No swing after the down dash.", "Slash horizontally after the dash.")
         }
         select (exit.Launch, exit.Dash, Slash: slash)

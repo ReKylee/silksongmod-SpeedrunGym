@@ -1,22 +1,15 @@
 using System;
 using System.Collections.Generic;
 using R3;
-using SpeedrunGym.Inputs;
+using InControl;
 
 namespace SpeedrunGym.Game;
-
-/// <summary>
-/// The game clock and Unity frame at one input edge or change in readiness.
-/// </summary>
-internal readonly record struct InputSample(double Time) {
-    internal int Frame { get; } = UnityEngine.Time.frameCount;
-}
 
 /// <summary>
 /// One measurement per control, shared by all the actions it can produce.
 /// Only a pending transition that needs timing puts a control in the input update.
 /// </summary>
-internal sealed class InputTiming(Control.Key button, Func<InputUpdate, bool> ready,
+internal sealed class InputTiming(Func<HeroActions, PlayerAction> resolve, Func<InputUpdate, bool> ready,
     Func<InputUpdate, bool>? canHold = null) {
     private static readonly List<InputTiming> active = [];
     private int waiters;
@@ -24,7 +17,6 @@ internal sealed class InputTiming(Control.Key button, Func<InputUpdate, bool> re
     private InputSample? pressedAt;
     private bool queueOpened;
 
-    internal Control.Key Button => button;
     internal bool Active => waiters != 0;
     internal bool WaitingForQueue => Active && !queueOpened;
     internal static bool AnyActive => active.Count != 0;
@@ -60,7 +52,7 @@ internal sealed class InputTiming(Control.Key button, Func<InputUpdate, bool> re
     }
 
     private void Sample(InputUpdate update, HeroActions actions) {
-        var control = button.Resolve(actions);
+        var control = resolve(actions);
         Sample(update.Time, update.AcceptsInput && ready(update),
             control.IsPressed && (canHold?.Invoke(update) ?? true), control.WasPressed);
     }

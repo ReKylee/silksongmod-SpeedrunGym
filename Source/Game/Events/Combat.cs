@@ -23,7 +23,9 @@ internal sealed record Cast(double Time, ulong InputTick, Skill Skill, bool Full
 
 internal sealed record SilkHit(double Time, bool FullSpool, bool SkillEquipped) : GameEvent(Time);
 
-internal sealed record SpearWindup(double Time, bool Turning, bool HorizontalHeld, bool VerticalHeld) : InputEvent(Time);
+internal sealed record SpearWindup(double Time, bool Turning, bool HorizontalHeld, bool VerticalHeld) : InputEvent(Time) {
+    internal bool Grounded { get; init; }
+}
 
 /// <summary>
 /// Quick Cast chose an Up or Down tool slot, including an empty one, without starting Silkspear.

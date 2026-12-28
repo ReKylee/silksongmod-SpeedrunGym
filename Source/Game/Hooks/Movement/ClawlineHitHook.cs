@@ -1,21 +1,24 @@
 using R3;
+using InControl;
 using UnityEngine;
 
 namespace SpeedrunGym.Game.Hooks;
 
 internal static class ClawlineHitHook {
-    internal static Observable<ClawlineHit> ClawlineConnected() => HeroEvents.ForHero(hero => {
+    internal static readonly Observable<GameEvent?> Events = HeroEvents.ForHero(hero => {
         // Walls and tinks also enter Enemy Bounce. Hooks leave it through Hook Bounce.
         bool hitEnemy = false;
         return HeroEvents.States(hero, h => h.harpoonDashFSM)
-            .Where(state => {
+            .Select(state => {
                 bool bounced = hitEnemy && state.Name == "Bounce Up";
                 hitEnemy = state.Name == "Enemy Bounce" &&
                     (state.Fsm.LastTransition?.EventName == "HIT ENEMY" ||
                      state.Fsm.PreviousActiveState?.Name is "Tag Enemy Steal" or "Do Enemy Damage");
-                return bounced;
-            })
-            .Select(_ => new ClawlineHit(Time.timeAsDouble, IsProtected(hero)));
+                if (bounced) return (GameEvent)new ClawlineHit(Time.timeAsDouble, IsProtected(hero));
+                // Both paths launch Clawline, including on builds without isHarpoonDashing.
+                return state.Name is "Dash" or "Dash To Enemy"
+                    ? new Clawline(Time.timeAsDouble, InputManager.CurrentTick) : null;
+            });
     });
 
     internal static bool IsProtected(HeroController hero) {

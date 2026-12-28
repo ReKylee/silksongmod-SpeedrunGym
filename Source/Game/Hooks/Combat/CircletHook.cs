@@ -5,11 +5,17 @@ using R3;
 using HutongGames.PlayMaker;
 using HutongGames.PlayMaker.Actions;
 using UnityEngine;
-using SpeedrunGym.Inputs;
 
 namespace SpeedrunGym.Game.Hooks;
 
 internal static class CircletHook {
+    internal static readonly Hook<Circlet> Started = new(ReleaseIfIdle);
+    internal static readonly Hook<CircletEnd> Ended = new(ReleaseIfIdle);
+
+    private static void ReleaseIfIdle() {
+        if (!Started.HasObservers && !Ended.HasObservers) Reset();
+    }
+
     // The cloak can spawn a second slash one frame before the cooldown check rejects it.
     private static readonly Dictionary<Fsm, Effect> effects = new();
 
@@ -41,7 +47,7 @@ internal static class CircletHook {
     private static class Patches {
         [HarmonyPostfix, HarmonyPatch(typeof(SetTag), nameof(SetTag.OnEnter))]
         private static void Tagged(SetTag __instance, bool __runOriginal) {
-            if (!__runOriginal || !Moves.Circlet.HasObservers && !Moves.CircletEnd.HasObservers) return;
+            if (!__runOriginal || !Started.HasObservers && !Ended.HasObservers) return;
             var fsm = __instance.Fsm;
             if (fsm.Name != "brolly_spike_cooldown_check" || __instance.tag.Value != "Brolly Spike Slash") return;
 
@@ -52,11 +58,11 @@ internal static class CircletHook {
                 var effect = new Effect(start, hero);
                 if (!effects.TryAdd(fsm, effect)) return;
                 hero.FlippedSprite += effect.OnTurn;
-                effect.Swings = Moves.Slash.Events.Subscribe(effect,
+                effect.Swings = SlashHook.Swung.Events.Subscribe(effect,
                     static (swing, active) => active.Swing ??= swing,
                     static (error, _) => Log.Error(error),
                     static (completion, _) => Log.Completed(completion));
-                Moves.Circlet.Raise(start);
+                Started.Raise(start);
             }
             else if (__instance.State.Name == "Check" && effects.TryGetValue(fsm, out var active))
                 active.Confirmed = true;
@@ -78,7 +84,7 @@ internal static class CircletHook {
                             pair.Value.BlockedRetry ??= end;
                 }
             }
-            if (effect.Confirmed) Moves.CircletEnd.Raise(end);
+            if (effect.Confirmed) Ended.Raise(end);
         }
 
         // HealthManager can route several hurtboxes to one health pool.
@@ -95,10 +101,22 @@ internal static class CircletHook {
 
         [HarmonyPostfix, HarmonyPatch(typeof(HealthManager), "TakeDamage", typeof(HitInstance))]
         private static void AfterHit(in HitInstance hitInstance, Health? __state, bool __runOriginal) {
-            if (!__runOriginal || __state is not { } hp || !hitInstance.Source) return;
-            int damage = hp.Before - hp.Owner.hp;
+            if (__runOriginal && __state is { } hp)
+                RecordHit(hitInstance, hp.Owner, hp.Before - hp.Owner.hp);
+        }
+
+        // HealthManager.Hit sends a guarded strike here and returns without calling TakeDamage.
+        // Record it before the tink callbacks can disable the slash.
+        [HarmonyPrefix, HarmonyPatch(typeof(HealthManager), "Invincible", typeof(HitInstance))]
+        private static void BeforeBlock(HealthManager __instance, in HitInstance hitInstance, bool __runOriginal) {
+            if (__runOriginal && effects.Count != 0)
+                RecordHit(hitInstance, __instance, damage: 0);
+        }
+
+        private static void RecordHit(in HitInstance hitInstance, HealthManager owner, int damage) {
+            if (!hitInstance.Source) return;
             var source = hitInstance.Source.transform;
-            int target = hp.Owner.GetInstanceID();
+            int target = owner.GetInstanceID();
             foreach (var pair in effects) {
                 var effect = pair.Value;
                 Strike strike;

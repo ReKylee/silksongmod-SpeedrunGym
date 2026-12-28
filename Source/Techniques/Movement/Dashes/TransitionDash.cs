@@ -29,7 +29,7 @@ internal static class TransitionDash {
         "Release Sprint as you leave through the side of a room. Press it again as the next room opens.",
         "Dash as soon as control returns.") {
         Aliases = "Dash out of transitions",
-        CrossesRooms = true,
+        Rooms = RoomScope.OnEntry,
         DefaultMarginMs = 60f,
         Resources = [Video(26, 38)]
     };

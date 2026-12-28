@@ -3,6 +3,7 @@ using SpeedrunGym.Sequences;
 using SpeedrunGym.Techniques.Combat;
 using static SpeedrunGym.Sequences.Feedback;
 using static SpeedrunGym.Inputs.Moves;
+using Control = SpeedrunGym.Game.Control;
 
 namespace SpeedrunGym.Techniques.InputTiming;
 
@@ -18,18 +19,14 @@ internal static class SpearDirection {
             };
 
     internal static readonly Pattern<Silkspear.After<Game.Slash>> AfterPogo =
-        CheckDirection(Pogo, replacedBy: SprintAttack);
+        Silkspear.AfterPogo(Windup) with { Feedback = CheckDirection };
 
     internal static readonly Pattern<Silkspear.After<Game.SprintAttack>> AfterSprintAttack =
-        CheckDirection(SprintAttack, replacedBy: Slash);
+        Silkspear.AfterSprintAttack(Windup) with { Feedback = CheckDirection };
 
-    private static Pattern<Silkspear.After<T>> CheckDirection<T>(Pattern<T> opener, IPattern<Game.GameAction> replacedBy)
-        where T : Game.GameAction =>
-        Silkspear.AfterAttack(opener, replacedBy, Windup) with {
-            Feedback = move => move.Spear.Windup.VerticalHeld
-                ? [new Correction("Up or Down held at cast start.", ReleaseDirections)]
-                : []
-        };
+    private static Feedback[] CheckDirection<T>(Silkspear.After<T> move) => move.Spear.Windup.VerticalHeld
+        ? [new Correction("Up or Down held at cast start.", ReleaseDirections)]
+        : [];
 
     internal static readonly Technique Definition = new(
         "spear-direction", "Silkspear direction", Category.InputTiming, "Skill inputs", "Silk Spear",

@@ -4,29 +4,28 @@ using SpeedrunGym.Sequences;
 using static SpeedrunGym.Sequences.Feedback;
 using static SpeedrunGym.Inputs.Moves;
 using static SpeedrunGym.Techniques.Resource;
-using Rise = (SpeedrunGym.Game.Jump Launch, SpeedrunGym.Game.Apex Peak);
+using Control = SpeedrunGym.Game.Control;
 
 namespace SpeedrunGym.Techniques.Movement;
 
 internal static class LazymanJump {
-    internal static readonly Pattern<Rise> Sequence = Finish(StepJump.Buffered);
-    internal static readonly Pattern<Rise> OnSprintRelease = Finish(StepJump.Simultaneous);
+    internal static readonly Pattern<JumpRise> Sequence = Finish(StepJump.Buffered);
+    internal static readonly Pattern<JumpRise> OnSprintRelease = Finish(StepJump.Simultaneous);
 
-    private static Pattern<Rise> Finish(Pattern<Game.Jump> opening) => (
+    private static Pattern<JumpRise> Finish(Pattern<Game.Jump> opening) => (
         from launch in opening
         from peak in SprintJump.Peak.Before(Control.Jump.Released)
-        select (launch, peak)
+        select new JumpRise(launch, peak)
     ) with {
-        Timeout = StepJump.RiseWindow,
+        Timeout = JumpRise.Window,
         Prompts = opening.Prompts.Select(prompt =>
             prompt.Key == Control.Jump ? prompt with { Verb = "buffer and hold" } : prompt),
         Feedback = Describe
     };
 
-    private static Feedback[] Describe(Rise move) {
-        float rise = move.Peak.RiseFrom(move.Launch);
-        var gain = SprintJump.Gain(rise);
-        if (rise <= SprintJump.FullHeightMaximum)
+    private static Feedback[] Describe(JumpRise move) {
+        var gain = SprintJump.Gain(move);
+        if (!move.AboveFullHeight)
             return [gain, new Correction("No extra height.", "Buffer Jump closer to the end of the dash.")];
         return [gain];
     }

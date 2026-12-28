@@ -33,8 +33,8 @@ internal abstract record Feedback {
     /// show the full interval under its own name.
     /// </summary>
     internal static Duration Delay(GameEvent from, GameEvent to, string name, string advice, string interval) =>
-        to.DelayAfter(from) is { } delay
-            ? new Duration(name, delay, advice) { Frames = to.DelayFramesAfter(from) }
+        to is InputEvent action && action.DelayAfter(from) is { } delay
+            ? new Duration(name, delay, advice) { Frames = action.DelayFramesAfter(from) }
             : new Duration(interval, from, to);
 
     internal sealed record ButtonState(string Name, bool Held) : Feedback;

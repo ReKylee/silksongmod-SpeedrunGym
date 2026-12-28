@@ -62,7 +62,8 @@ internal sealed class EntryPane {
         title.Fit(22, 50);
         title.Size(height: 89);
 
-        body = new ScrollPane(Root, "Entry", 20);
+        // The last charts can extend below every focusable control in the entry.
+        body = new ScrollPane(Root, "Entry", 20, focusScrollbar: true);
         body.Root.Fill(30, 168, 10, 12);
         instructions = Column(body.Content, "Practice", 36);
         description = art.Text(instructions, "", 24, Ivory, TextAnchor.MiddleCenter);
@@ -88,7 +89,7 @@ internal sealed class EntryPane {
         description.text = entry.Description;
         goal.text = entry.Target;
         goal.SetVisible(entry.Target.Length > 0);
-        status.text = Availability.Reason(entry) ?? "";
+        status.text = entry.AvailabilityWarning?.Invoke() ?? "";
         status.SetVisible(status.text.Length > 0);
         RefreshBindings();
         margins.Bind(settings[entry]);

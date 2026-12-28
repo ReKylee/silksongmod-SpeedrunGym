@@ -4,6 +4,7 @@ using SpeedrunGym.Sequences;
 using static SpeedrunGym.Sequences.Feedback;
 using static SpeedrunGym.Inputs.Moves;
 using static SpeedrunGym.Techniques.Resource;
+using Control = SpeedrunGym.Game.Control;
 
 namespace SpeedrunGym.Techniques.Movement;
 
@@ -13,7 +14,7 @@ internal static class DashNailDash {
     // SprintAttack includes the opening dash. A hit can lift the hero before the cancel.
     private static Pattern<(Game.SprintAttack Attack, Game.Dash Cancel)> CancelWith(Pattern<Game.Dash> dash) =>
         from attack in SprintAttack
-        from cancel in dash
+        from cancel in dash.Before(Jump, Relaunch, Slash, Casts, Bind)
         select (attack, cancel);
 
     internal static readonly Pattern<(Game.SprintAttack Attack, Game.Dash Cancel)> Sequence =

@@ -4,7 +4,6 @@ using HarmonyLib;
 using HutongGames.PlayMaker;
 using InControl;
 using UnityEngine;
-using SpeedrunGym.Inputs;
 
 namespace SpeedrunGym.Game.Hooks;
 
@@ -14,22 +13,24 @@ internal static class AirSprintSlashHook {
     // CanAttack still checks the old swing's cooldown, which Sprint can bypass.
     [HarmonyPostfix]
     private static void AfterQueueCheck(HeroActionButton heroAction, bool consume, bool __result, bool __runOriginal) {
-        if (!__runOriginal || heroAction != HeroActionButton.ATTACK || !consume || !Moves.SlashTiming.Active) return;
+        if (!__runOriginal || heroAction != HeroActionButton.ATTACK || !consume || !Control.Attack.Timing.Active) return;
         if (FsmExecutionStack.ExecutingFsm is { ActiveStateName: "Air Sprint L" or "Air Sprint R" or "Air Sprint Loop" } fsm
             && fsm == HeroController.UnsafeInstance?.sprintFSM?.Fsm)
-            Moves.SlashTiming.QueueChecked(Time.timeAsDouble, __result);
+            Control.Attack.Timing.QueueChecked(Time.timeAsDouble, __result);
     }
 }
 
 [HarmonyPatch(typeof(HeroController), "Attack", typeof(AttackDirection))]
 internal static class SlashHook {
+    internal static readonly Hook<Slash> Swung = new();
+
     private readonly record struct SwingStart(bool Airborne, TimeSpan CooldownSkipped, bool Queued);
 
     [HarmonyPrefix]
     private static void BeforeAttack(HeroController __instance, float ___wandererDashComboWindowTimer,
         float ___attack_cooldown, bool ___startWithAttack, out SwingStart? __state) {
         __state = null;
-        if (!Moves.Slash.HasObservers) return;
+        if (!Swung.HasObservers) return;
 
         // Attack sets the attacking flag even when it redirects to the Wanderer sprint combo.
         if (___wandererDashComboWindowTimer > 0 && __instance.playerData.CurrentCrestID == "Wanderer") return;
@@ -58,8 +59,8 @@ internal static class SlashHook {
             AttackDirection.downward => Direction.Down,
             _ => facing
         };
-        Moves.SkillTiming.Reset();
-        Moves.Slash.Raise(new Slash(Time.timeAsDouble, InputManager.CurrentTick, direction,
+        Control.Skill.Timing.Reset();
+        Swung.Raise(new Slash(Time.timeAsDouble, InputManager.CurrentTick, direction,
             start.Airborne, state.attackCount, start.CooldownSkipped, state.downSpikeAntic) {
             Facing = facing,
             InputDelay = start.Queued ? TimeSpan.Zero : null,

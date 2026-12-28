@@ -31,9 +31,9 @@ internal sealed class ShortcutEditor {
         caption.text = "Press keys now (Esc to cancel)";
     }
 
-    internal void Capture() {
+    internal void Capture(bool cancel) {
         if (target == null || changedFrame == Time.frameCount) return;
-        if (JournalKeys.BackPressed) {
+        if (cancel) {
             Cancel();
             return;
         }

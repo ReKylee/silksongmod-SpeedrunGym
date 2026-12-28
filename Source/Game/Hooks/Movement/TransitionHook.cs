@@ -9,12 +9,15 @@ internal static class TransitionHook {
     private static readonly Subject<GameManager> entries = new();
     private static readonly Subject<HeroController> inputAccepted = new();
 
-    // TransitionPoint sets the leave direction for gate crossings. Loading a save also raises this event.
-    internal static Observable<RoomExit> RoomExited() =>
+    private static readonly Observable<SceneLoad> leaving =
         Observable.FromEvent<GameManager.SceneTransitionBeganDelegate, SceneLoad>(
             notify => notify.Invoke,
             handler => GameManager.SceneTransitionBegan += handler,
             handler => GameManager.SceneTransitionBegan -= handler)
+        .Share();
+
+    // TransitionPoint sets the leave direction for gate crossings. Loading a save also raises this event.
+    internal static Observable<RoomExit> RoomExited() => leaving
         .Where(load => load.SceneLoadInfo is {
             IsFirstLevelForPlayer: false,
             HeroLeaveDirection: not null and not GatePosition.unknown
@@ -34,7 +37,7 @@ internal static class TransitionHook {
         if (hero.acceptingInput) return Observable.Return(new RoomEntry(enteredAt, enteredAt));
 
         // Sprinting can defer control until after the room loads. A new entry replaces this wait.
-        return inputAccepted.Where(controller => controller == hero).Take(1)
+        return inputAccepted.Where(controller => controller == hero).Take(1).TakeUntil(leaving)
             .Select(_ => new RoomEntry(Time.timeAsDouble, enteredAt));
     }).Switch().Share();
 

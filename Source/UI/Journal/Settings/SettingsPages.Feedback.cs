@@ -58,9 +58,9 @@ internal sealed partial class SettingsPages {
 
     private void Preview(RectTransform parent) {
         var entry = PogoDash.Definition;
-        var margin = settings[entry].MarginMs!;
+        var margin = settings[entry].MarginMs;
         Feedback[] example = [
-            new Duration("Dash delay", TimeSpan.FromMilliseconds(100), "Repress Sprint as the pogo ends.") { Frames = 6 }
+            new Duration(PogoDash.DashDelay, TimeSpan.FromMilliseconds(100), PogoDash.ResumeAdvice) { Frames = 6 }
         ];
         var report = new List<Feedback>(2);
         var corner = PreviewTile(parent, compact: false);
@@ -68,9 +68,9 @@ internal sealed partial class SettingsPages {
         Art.Text(parent, "World cues stay where you performed the move.", 20, Silver);
 
         refresh.Add(() => {
-            if (!parent.gameObject.activeInHierarchy) return;
+            if (!parent.gameObject.activeInHierarchy || GameTime.Margin(margin?.Value) is not { } target) return;
             report.Clear();
-            Append(report, example, TimeSpan.FromMilliseconds(margin.Value));
+            Append(report, example, target);
             var sample = new Result(entry, entry.Sequences[0], Grade(report), report);
             corner(settings.Placement.Value == ToastPlacement.World ? null : sample);
             world(settings.Placement.Value == ToastPlacement.TopRight ? null : sample);
@@ -84,12 +84,8 @@ internal sealed partial class SettingsPages {
         return sample => {
             row.SetVisible(sample != null);
             if (sample == null) return;
-            var entry = sample.Technique;
-            if (compact)
-                tile.Glance(sample.Outcome, ResultText.Compact(sample) ?? entry.ShortName, entry.ShortName);
-            else
-                tile.Show(sample.Outcome, entry.Name, ResultText.Message(sample),
-                    ResultText.Details(sample, settings.ShowTiming.Value, settings.ShowFrames.Value));
+            if (compact) tile.Glance(sample);
+            else tile.Show(sample, settings.ShowTiming.Value, settings.ShowFrames.Value);
             size.preferredWidth = tile.Root.sizeDelta.x;
             size.preferredHeight = tile.Root.sizeDelta.y;
         };

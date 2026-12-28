@@ -15,51 +15,50 @@ namespace SpeedrunGym.Display;
 internal sealed class PracticeHud : IDisposable {
     private readonly RectTransform canvas = Widgets.Layer("Practice feedback", 100);
     private readonly Settings settings;
+    private readonly Training training;
     private readonly FeedbackStack cards;
     private readonly RulerView ruler;
-    private readonly PinDisplay pin;
+    private PinDisplay Pin { get; }
     private readonly SpeedPanel speedometer;
     private RulerSnapshot flight;
     private Camera? camera;
     private float nextCameraCheck;
 
-    internal PracticeHud(Settings settings, JournalArt art) {
+    internal PracticeHud(Settings settings, JournalArt art, Training training) {
         this.settings = settings;
+        this.training = training;
         try {
             cards = new FeedbackStack(canvas, art, settings);
             ruler = new RulerView(canvas, art);
-            pin = new PinDisplay(canvas, art, settings);
+            Pin = new PinDisplay(canvas, art, settings);
             speedometer = new SpeedPanel(canvas, art);
             Canvas.preWillRenderCanvases += PlaceOverlays;
+            training.PinProgress += Pin.Highlight;
+            training.Gains.StepGain += cards.ShowGain;
+            training.History.Recorded += Show;
         } catch {
             Object.Destroy(canvas.gameObject);
             throw;
         }
     }
 
-    internal void Show(Result result) {
+    private void Show(Result result) {
         if (result.Outcome == Outcome.Success && !settings.ShowGood.Value) return;
         if (result.Outcome == Outcome.Observed && !settings.ShowObserved.Value) return;
-        cards.Show(result);
-    }
-
-    internal void Notice(string title, string message) {
-        if (settings.ShowObserved.Value) cards.Notice(title, message);
+        try { cards.Show(result); }
+        catch (Exception error) { Log.Error("Could not show practice feedback", error); }
     }
 
     /// <summary>
-    /// Refreshes the HUD after the hero moves. Pass the pinned sequence's completed
-    /// action count in <paramref name="done"/> and its horizontal input in <paramref name="direction"/>.
     /// The ruler and world cues wait for the camera's final position before drawing.
     /// </summary>
-    internal void Update(HeroController? hero, bool paused, RulerSnapshot snapshot, SpeedReading speed,
-        int done, float direction) {
+    internal void Update(HeroController? hero, bool paused, RulerSnapshot snapshot, SpeedReading speed) {
         if (flight.Visible && !snapshot.Visible) ruler.Hide();
         flight = snapshot;
         cards.Advance(paused);
         speedometer.Show(paused ? default : speed, settings);
-        if (paused) pin.Hide();
-        else pin.Update(hero, done, direction, speed.Visible);
+        if (paused) Pin.Hide();
+        else Pin.Update(hero, speed.Visible);
     }
 
     private void PlaceOverlays() {
@@ -88,32 +87,16 @@ internal sealed class PracticeHud : IDisposable {
         flight = default;
         cards.Clear();
         ruler.Hide();
-        pin.Hide();
+        Pin.Hide();
         speedometer.Hide();
     }
 
     public void Dispose() {
+        training.History.Recorded -= Show;
+        training.Gains.StepGain -= cards.ShowGain;
+        training.PinProgress -= Pin.Highlight;
         Canvas.preWillRenderCanvases -= PlaceOverlays;
-        pin.Dispose();
+        Pin.Dispose();
         if (canvas) Object.Destroy(canvas.gameObject);
-    }
-}
-
-/// <summary>
-/// Maps world positions to the HUD canvas for the current render pass.
-/// </summary>
-internal readonly struct Projection(RectTransform canvas, Camera? camera) {
-    internal Rect Bounds { get; } = canvas.rect;
-
-    /// <summary>
-    /// Returns false when the camera is unavailable or <paramref name="world"/> is behind it.
-    /// Points outside <see cref="Bounds"/> still project so callers can clamp them to the screen.
-    /// </summary>
-    internal bool Locate(Vector3 world, out Vector2 local) {
-        local = default;
-        if (!camera || !camera!.isActiveAndEnabled) return false;
-        var pixel = camera.WorldToScreenPoint(world);
-        // The HUD is a screen-space overlay, so its local conversion uses no camera.
-        return pixel.z > 0 && RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, pixel, null, out local);
     }
 }

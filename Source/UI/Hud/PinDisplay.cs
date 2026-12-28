@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using SpeedrunGym.Game;
 using SpeedrunGym.Practice;
+using SpeedrunGym.Inputs;
 using SpeedrunGym.Techniques;
 using static SpeedrunGym.Display.Widgets;
 
@@ -21,6 +22,9 @@ internal sealed class PinDisplay : IDisposable {
     private readonly PromptDevice device = new();
     private Selection? current;
     private Layout layout;
+    private int confirmed;
+    private double until;
+    private float direction;
 
     private readonly record struct Layout(StripPosition Position, bool AboveSpeed, float Opacity, float Width);
 
@@ -39,8 +43,18 @@ internal sealed class PinDisplay : IDisposable {
         root.SetVisible(false);
     }
 
-    internal void Update(HeroController? hero, int done, float direction, bool speedVisible) {
-        if (settings.Pinned is not { } pin || !Runtime.ShowHud(hero, pin.Technique.CrossesRooms)) {
+    /// <summary>
+    /// Freeze the direction at the confirmed input. Turning during the fade must not flip the prompt.
+    /// </summary>
+    internal void Highlight(int done, bool complete) {
+        confirmed = complete ? int.MaxValue : done;
+        if (confirmed == 0) return;
+        until = Time.timeAsDouble + (complete ? .5 : .8);
+        direction = InputHandler.SilentInstance?.inputActions is { } actions ? Control.Move.Read(actions) : 0;
+    }
+
+    internal void Update(HeroController? hero, bool speedVisible) {
+        if (settings.Pinned is not { } pin || !Runtime.ShowHud(hero, pin.Technique.Rooms != RoomScope.WithinRoom)) {
             Hide();
             return;
         }
@@ -62,7 +76,7 @@ internal sealed class PinDisplay : IDisposable {
         var next = new Layout(position, overlaps, settings.BackgroundOpacity.Value, canvas.rect.width);
         if (rebind || layout != next) Place(next);
         current = pin;
-        strip.Highlight(done, direction);
+        strip.Highlight(Time.timeAsDouble <= until ? confirmed : 0, direction);
     }
 
     private void Place(Layout next) {

@@ -18,13 +18,13 @@ internal sealed class ScrollPane {
     // or result makes the page taller would scroll the first input out of view.
     internal float Position => Content.rect.height <= scroll.viewport.rect.height ? 1 : scroll.verticalNormalizedPosition;
 
-    internal ScrollPane(RectTransform parent, string name, int gap = 10, int inset = 0) {
+    internal ScrollPane(RectTransform parent, string name, int gap = 10, bool focusScrollbar = false) {
         var pane = Box(parent, name);
         var viewport = Box(pane, "Viewport");
         viewport.Fill(right: 16);
         viewport.Paint(null, Color.white, true);
         viewport.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-        Content = Column(viewport, "Content", gap, inset);
+        Content = Column(viewport, "Content", gap);
         Content.TopRow(0, 0);
         Content.pivot = Top;
         Content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
@@ -35,11 +35,11 @@ internal sealed class ScrollPane {
         scroll.horizontal = scroll.inertia = false;
         scroll.scrollSensitivity = 46;
         scroll.movementType = ScrollRect.MovementType.Clamped;
-        scroll.verticalScrollbar = CreateScrollbar(pane);
+        scroll.verticalScrollbar = CreateScrollbar(pane, focusScrollbar);
         scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
     }
 
-    private static Scrollbar CreateScrollbar(RectTransform pane) {
+    private static Scrollbar CreateScrollbar(RectTransform pane, bool focusScrollbar) {
         var strip = Box(pane, "Scroll bar");
         var bar = strip.gameObject.AddComponent<Scrollbar>();
         strip.anchorMin = Vector2.right;
@@ -51,9 +51,13 @@ internal sealed class ScrollPane {
         grip.Fill();
         var thumb = Box(grip, "Indicator");
         thumb.Fill(5, 0, 5);
-        bar.navigation = new Navigation { mode = Navigation.Mode.None };
+        if (!focusScrollbar) bar.navigation = new Navigation { mode = Navigation.Mode.None };
         bar.direction = Scrollbar.Direction.BottomToTop;
-        bar.targetGraphic = thumb.Paint(null, Gold);
+        bar.targetGraphic = thumb.Paint(null, Color.white);
+        var colors = bar.colors;
+        colors.normalColor = Gold;
+        colors.selectedColor = Jade;
+        bar.colors = colors;
         bar.handleRect = grip;
         return bar;
     }

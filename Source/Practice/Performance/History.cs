@@ -16,6 +16,30 @@ internal sealed record Result(Technique Technique, Sequence Sequence, Outcome Ou
 internal sealed class History {
     private readonly Dictionary<string, AttemptHistory> attempts = new(StringComparer.Ordinal);
 
+    internal event Action<Result>? Recorded;
+
+    internal void Record(Result result) {
+        this[result.Technique].Append(result);
+        Report(result);
+    }
+
+    /// <summary>
+    /// Reserve the result in play order. The rise can arrive after the player cleared history
+    /// or a newer attempt reused the slot. Only publish a result that still belongs here.
+    /// </summary>
+    internal Action<float?> RecordWallJump(Result result) {
+        var attempts = this[result.Technique];
+        int slot = attempts.Append(result);
+        return rise => {
+            var updated = rise is { } measured
+                ? result with { Feedback = [.. result.Feedback, new Feedback.Height("Walljump rise", measured)] }
+                : result;
+            if (attempts.TryReplace(slot, result, updated)) Report(updated);
+        };
+    }
+
+    private void Report(Result result) => Recorded?.Invoke(result);
+
     internal AttemptHistory this[Technique technique] {
         get {
             if (attempts.TryGetValue(technique.Id, out var history)) return history;

@@ -9,7 +9,7 @@ namespace SpeedrunGym.Techniques.Combat;
 internal static class PogoDashSlash {
     private static Pattern<Strike> Finish(Pattern<Game.Slash> swing) => (
         from exit in PogoDashThrough.Pogo with { Feedback = null }
-        from slash in swing
+        from slash in AirDashSlash.FollowUp(swing)
         select (exit.Hit, exit.Dash, Slash: slash)
     ) with {
         Feedback = hit => AirDashSlash.HorizontalSwing(hit.Dash, hit.Slash)

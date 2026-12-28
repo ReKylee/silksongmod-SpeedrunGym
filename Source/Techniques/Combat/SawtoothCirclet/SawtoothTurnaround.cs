@@ -59,6 +59,11 @@ internal static class SawtoothTurnaround {
         "Hit with both circlet sides and the needle.",
         "Both circlet sides and the needle damage one target.") {
         Name = "Sawtooth turn-arounds",
+        AvailabilityWarning = static () => Game.Availability.CircletTurnaround switch {
+            false => "The extra hit is unavailable on this version.",
+            null => "Extra hit support is unknown on this version.",
+            true => null
+        },
         Resources = [
             CombatGuide("sawtooth-turn-arounds"),
             CombatClip("Choir Clapper", "sawtooth-turn-arounds.gif"),

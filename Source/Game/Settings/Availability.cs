@@ -1,7 +1,4 @@
 using System;
-using SpeedrunGym.Techniques;
-using SpeedrunGym.Techniques.Combat;
-using SpeedrunGym.Techniques.Movement;
 using UnityEngine;
 
 namespace SpeedrunGym.Game;
@@ -17,28 +14,20 @@ internal static class Availability {
 
     internal static readonly bool? CloaklessQueue = installed == null ? null : installed >= new Version(1, 0, 30000);
 
-    /// <summary>
-    /// Explains a known restriction in the journal. Returns <see langword="null"/> when
-    /// <paramref name="technique"/> needs no warning. Equipment can change between visits.
-    /// </summary>
-    internal static string? Reason(Technique technique) {
-        if (technique == SawtoothTurnaround.Definition) return CircletTurnaround switch {
-            false => "The extra hit is unavailable on this version.",
-            null => "Extra hit support is unknown on this version.",
-            true => null
-        };
-
-        var hero = HeroController.UnsafeInstance;
-        if (!hero || !hero.isActiveAndEnabled) return null;
-        if ((technique == NeutralPogo.Definition || technique == PogoDash.Definition) &&
-            hero.Config && hero.Config.DownSlashType != HeroControllerConfig.DownSlashTypes.DownSpike)
-            return "Equip a crest with a downspike to practice this pogo.";
-
-        if (technique != QueuedWallJump.Definition || hero.playerData == null || hero.playerData.hasBrolly) return null;
-        return CloaklessQueue switch {
-            false => "Queued walljumps require Drifter's Cloak on this version.",
-            null => "Without Drifter's Cloak, only confirmed walljumps can be measured.",
-            true => null
-        };
+    // Equipment can change between visits to the journal.
+    private static HeroController? ActiveHero {
+        get {
+            var hero = HeroController.UnsafeInstance;
+            return hero && hero.isActiveAndEnabled ? hero : null;
+        }
     }
+
+    internal static bool? HasDownspike {
+        get {
+            var config = ActiveHero?.Config;
+            return config ? config!.DownSlashType == HeroControllerConfig.DownSlashTypes.DownSpike : null;
+        }
+    }
+
+    internal static bool? HasCloak => ActiveHero?.playerData?.hasBrolly;
 }

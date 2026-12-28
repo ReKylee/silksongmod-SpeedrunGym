@@ -3,6 +3,7 @@ using SpeedrunGym.Inputs;
 using SpeedrunGym.Sequences;
 using static SpeedrunGym.Sequences.Feedback;
 using static SpeedrunGym.Inputs.Moves;
+using Control = SpeedrunGym.Game.Control;
 
 namespace SpeedrunGym.Techniques.InputTiming;
 
@@ -11,12 +12,12 @@ internal static class JumpRepress {
 
     internal static readonly Pattern<(Game.ButtonChange Release, Game.ButtonChange Press)> Sequence = (
         from release in Control.Jump.Released
-        where !release.Grounded && !release.Dashing
+        where release.CanMeasureJumpRepress
         from press in Control.Jump.Pressed.Before(Landing, Dash)
-        where !press.Grounded && !press.Dashing
+        where press.CanMeasureJumpRepress
         select (release, press)
     ) with {
-        Timeout = TimeSpan.FromMilliseconds(250),
+        Timeout = Game.ButtonChange.JumpRepressWindow,
         Margin = DefaultMargin,
         Feedback = move => Timing(move.release, move.press)
     };

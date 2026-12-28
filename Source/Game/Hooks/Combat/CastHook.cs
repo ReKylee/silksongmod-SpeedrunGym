@@ -2,16 +2,17 @@ using HarmonyLib;
 using HutongGames.PlayMaker.Actions;
 using InControl;
 using UnityEngine;
-using SpeedrunGym.Inputs;
 
 namespace SpeedrunGym.Game.Hooks;
 
 [HarmonyPatch(typeof(TakeSilk), nameof(TakeSilk.OnEnter))]
 internal static class CastHook {
+    internal static readonly Hook<Cast> SkillCast = new();
+
     [HarmonyPrefix]
     private static void BeforeCost(TakeSilk __instance, out Cast? __state) {
         __state = null;
-        if (!Moves.Casts.HasObservers || __instance.amount.Name != "Skill Cost") return;
+        if (!SkillCast.HasObservers || __instance.amount.Name != "Skill Cost") return;
         var hero = HeroController.UnsafeInstance;
         if (!hero || __instance.Fsm != hero.silkSpecialFSM?.Fsm) return;
 
@@ -33,6 +34,6 @@ internal static class CastHook {
     [HarmonyPostfix]
     private static void AfterCost(bool __runOriginal, Cast? __state) {
         if (__runOriginal && __state is not null)
-            Moves.Casts.Raise(__state);
+            SkillCast.Raise(__state);
     }
 }

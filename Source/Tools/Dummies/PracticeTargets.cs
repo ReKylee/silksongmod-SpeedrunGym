@@ -9,6 +9,8 @@ using Object = UnityEngine.Object;
 
 namespace SpeedrunGym.Tools;
 
+internal enum TargetPlacement { Ready, NoHero, Blocked }
+
 /// <summary>
 /// Shares the Song Reed prefab across spawns. Each request belongs to the hero and room that made it.
 /// </summary>
@@ -20,20 +22,32 @@ internal sealed class PracticeTargets(MonoBehaviour host, Settings settings) : I
     private Action<AsyncOperationHandle<GameObject>>? pending;
     private bool disposed;
 
-    internal bool CanSpawn => CanPlace(HeroController.UnsafeInstance, SceneManager.GetActiveScene());
-    internal bool CanRemove => pending != null || targets.Exists(static target => target);
-    internal DummyContactDamage? Contact => targets.Count == 0 ? null : ContactMode;
+    internal event Action? PlacementChanged;
 
-    private DummyContactDamage ContactMode => settings.ContactDamage.Value switch {
-        DummyContactDamage.Damage => DummyContactDamage.Damage,
-        DummyContactDamage.EffectOnly when TargetContact.SupportsHitEffects => DummyContactDamage.EffectOnly,
-        _ => DummyContactDamage.Off
+    internal TargetPlacement Placement => CheckPlacement(HeroController.UnsafeInstance, SceneManager.GetActiveScene());
+    internal bool CanRemove => pending != null || targets.Exists(static target => target);
+
+    internal static bool SupportsContact(DummyContactDamage mode) => mode switch {
+        DummyContactDamage.Off or DummyContactDamage.Damage => true,
+        DummyContactDamage.EffectOnly => TargetContact.SupportsHitEffects,
+        _ => false
     };
 
+    internal DummyContactDamage? Contact {
+        get {
+            if (targets.Count == 0) return null;
+            var mode = settings.ContactDamage.Value;
+            return SupportsContact(mode) ? mode : DummyContactDamage.Off;
+        }
+    }
+
+    /// <summary>
+    /// Returns true if the dummy was placed or queued. Leaving the room cancels a queued request.
+    /// </summary>
     internal bool Spawn() {
         var hero = HeroController.UnsafeInstance;
         var scene = SceneManager.GetActiveScene();
-        if (!CanPlace(hero, scene)) return false;
+        if (CheckPlacement(hero, scene) != TargetPlacement.Ready) return false;
 
         var request = reed.Load();
         if (request.IsDone) return Place(request, hero, scene);
@@ -41,20 +55,23 @@ internal sealed class PracticeTargets(MonoBehaviour host, Settings settings) : I
         pending = completed => {
             pending = null;
             Place(completed, hero, scene);
+            PlacementChanged?.Invoke();
         };
         request.Completed += pending;
         return true;
     }
 
-    private bool CanPlace(HeroController hero, Scene scene) =>
-        !disposed && host && pending == null && hero && hero.isActiveAndEnabled
-        && hero.cState is { transitioning: false, dead: false, hazardDeath: false, hazardRespawning: false,
-            isInCutsceneMovement: false }
-        && scene.IsValid() && scene.isLoaded;
+    private TargetPlacement CheckPlacement(HeroController hero, Scene scene) {
+        if (!hero) return TargetPlacement.NoHero;
+        if (disposed || !host || pending != null || !hero.isActiveAndEnabled || !scene.IsValid() || !scene.isLoaded)
+            return TargetPlacement.Blocked;
+        return hero.cState is { transitioning: false, dead: false, hazardDeath: false, hazardRespawning: false,
+            isInCutsceneMovement: false } ? TargetPlacement.Ready : TargetPlacement.Blocked;
+    }
 
     private bool Place(AsyncOperationHandle<GameObject> request, HeroController hero, Scene scene) {
-        if (!CanPlace(hero, scene) || hero != HeroController.UnsafeInstance || scene != SceneManager.GetActiveScene())
-            return false;
+        if (hero != HeroController.UnsafeInstance || scene != SceneManager.GetActiveScene() ||
+            CheckPlacement(hero, scene) != TargetPlacement.Ready) return false;
         if (request.Status != AsyncOperationStatus.Succeeded || !request.Result) {
             reed.Unload();
             Log.Warning("Could not load the training reed.");
@@ -71,7 +88,6 @@ internal sealed class PracticeTargets(MonoBehaviour host, Settings settings) : I
             instance = reed.InstantiateAsset();
             var target = instance.AddComponent<ReedTarget>();
             target.Prepare(position);
-            target.SetContact(ContactMode);
             target.SetKnockback(settings.TakeKnockback.Value);
             targets.Add(target);
             return true;
@@ -93,15 +109,9 @@ internal sealed class PracticeTargets(MonoBehaviour host, Settings settings) : I
     }
 
     internal void Changed(object entry) {
-        bool contactChanged = entry == settings.ContactDamage;
-        if (!contactChanged && entry != settings.TakeKnockback) return;
-
-        // Changing knockback must not re-enable a contact temporarily disabled by Clawline.
-        foreach (var target in targets) {
-            if (!target) continue;
-            if (contactChanged) target.SetContact(ContactMode);
-            else target.SetKnockback(settings.TakeKnockback.Value);
-        }
+        if (entry != settings.TakeKnockback) return;
+        foreach (var target in targets)
+            if (target) target.SetKnockback(settings.TakeKnockback.Value);
     }
 
     internal void DespawnAll() {

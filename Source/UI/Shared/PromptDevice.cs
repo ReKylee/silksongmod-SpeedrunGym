@@ -1,6 +1,7 @@
 using System;
 using InControl;
 using UnityEngine;
+using SpeedrunGym.Game;
 using SpeedrunGym.Inputs;
 
 namespace SpeedrunGym.Display;
@@ -15,6 +16,13 @@ internal sealed class PromptDevice : IDisposable {
 
     // InControl still updates the action set while the journal blocks InputHandler.Update.
     internal static bool UsingController => IsPad(InputHandler.SilentInstance?.inputActions?.LastInputType ?? default);
+
+    internal static UIButtonSkins? Skins {
+        get {
+            var ui = GameManager.UnsafeInstance?.ui;
+            return ui ? ui!.uiButtonSkins : null;
+        }
+    }
 
     /// <summary>
     /// Returns true once on opening and after a binding or controller changes.
@@ -58,8 +66,7 @@ internal sealed class PromptDevice : IDisposable {
         var input = InputHandler.SilentInstance;
         if (!input || input.inputActions == null) return new(null, "?");
         var action = key.Resolve(input.inputActions);
-        var ui = UIManager._instance;
-        var skins = ui ? ui.uiButtonSkins : null;
+        var skins = Skins;
         bool controller = IsPad(input.inputActions.LastInputType);
         var skin = !skins ? null : controller ? skins!.GetControllerButtonSkinFor(action) : skins!.GetKeyboardSkinFor(action);
         string text = skin?.symbol ?? "";
@@ -77,6 +84,6 @@ internal sealed class PromptDevice : IDisposable {
         return new(sprite, text);
     }
 
-    private static bool IsPad(BindingSourceType source) =>
+    internal static bool IsPad(BindingSourceType source) =>
         source is BindingSourceType.DeviceBindingSource or BindingSourceType.UnknownDeviceBindingSource;
 }

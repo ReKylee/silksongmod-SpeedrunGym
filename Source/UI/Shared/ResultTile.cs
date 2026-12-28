@@ -52,6 +52,10 @@ internal sealed class ResultTile {
         detail = art.Text(Root, "", 19, Gold);
     }
 
+    internal void Show(Result result, bool timing, bool frames) =>
+        Show(result.Outcome, ResultText.Title(result.Technique.Name, result.Sequence),
+            ResultText.Message(result), ResultText.Details(result, timing, frames));
+
     internal void Show(Outcome outcome, string heading, string text, string? measurements, float width = Width) {
         Paint(outcome);
         const int padding = 16;
@@ -89,6 +93,11 @@ internal sealed class ResultTile {
         float height = Mathf.Ceil(Mathf.Max(field.preferredHeight, field.fontSize * 1.28f));
         field.rectTransform.sizeDelta = new Vector2(width, height);
         return height;
+    }
+
+    internal void Glance(Result result) {
+        var name = result.Technique.ShortName;
+        Glance(result.Outcome, ResultText.Compact(result) ?? ResultText.Title(name, result.Sequence), name);
     }
 
     internal void Glance(Outcome result, string text, string fallback) {

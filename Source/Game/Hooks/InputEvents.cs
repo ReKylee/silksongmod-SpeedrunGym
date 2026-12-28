@@ -1,7 +1,7 @@
 using R3;
 using InControl;
 using UnityEngine;
-using SpeedrunGym.Inputs;
+using InputState = (HeroActions? Actions, HeroControllerStates? State);
 
 namespace SpeedrunGym.Game.Hooks;
 
@@ -12,7 +12,7 @@ internal static class InputEvents {
     internal static void Reset() => reset?.Invoke();
 
     // InControl commits all bound actions before OnUpdate. It clears OnUpdate on reset.
-    private static readonly Observable<HeroActions?> updates = Observable.Create<HeroActions?>(observer => {
+    private static readonly Observable<InputState> updates = Observable.Create<InputState>(observer => {
         HeroActions? current = null;
         void Read(ulong tick, float _) {
             var actions = InputHandler.UnsafeInstance?.inputActions;
@@ -21,14 +21,19 @@ internal static class InputEvents {
             if (current == actions && actions?.UpdateTick != tick && !sampleNextUpdate) return;
             current = actions;
             sampleNextUpdate = false;
-            observer.OnNext(actions);
+            // Hitstop can set timeScale to zero while the game still accepts input.
+            // Pauses and the journal's input blocker only update the button baseline.
+            var hero = HeroController.UnsafeInstance;
+            var state = hero && hero.cState is { isPaused: false } && !hero.IsPaused() && !hero.IsInputBlocked()
+                ? hero.cState : null;
+            observer.OnNext((actions, state));
         }
 
         void Connect() {
             InputManager.OnUpdate -= Read;
             InputManager.OnUpdate += Read;
             current = null;
-            observer.OnNext(null);
+            observer.OnNext(default);
         }
 
         // A restore can keep the same action set. Forget pre-restore releases
@@ -36,8 +41,7 @@ internal static class InputEvents {
         reset = () => {
             sampleNextUpdate = false;
             current = InputHandler.UnsafeInstance?.inputActions;
-            observer.OnNext(null);
-            if (current != null) observer.OnNext(current);
+            observer.OnNext((current, null));
         };
         InputManager.OnSetupCompleted += Connect;
         if (InputManager.IsSetup) InputManager.OnUpdate += Read;
@@ -50,10 +54,10 @@ internal static class InputEvents {
 
     // HeroJump clears Jump inside the game update. Comparing committed samples still catches
     // a release on the very next update, even when InControl's WasReleased flag was cleared.
-    internal static Observable<ButtonChange> Observe(Control control) =>
+    internal static Observable<ButtonChange> Observe(System.Func<HeroActions, bool> held, Observable<Landing>? landings) =>
         Observable.Create<ButtonChange>(observer => {
             var previous = InputHandler.UnsafeInstance?.inputActions;
-            bool down = previous is not null && control.IsHeld(previous);
+            bool down = previous is not null && held(previous);
             ulong? afterTick = null;
             InputSample? availableAt = null;
             void WaitForInput(ulong tick) {
@@ -62,17 +66,16 @@ internal static class InputEvents {
                 sampleNextUpdate = true;
             }
 
-            var input = updates.Subscribe(actions => {
-                bool pressed = actions is not null && control.IsHeld(actions);
-                // Menu inputs update the baseline without consuming the first gameplay edge.
-                if (actions != previous || Time.timeScale <= 0) {
+            var input = updates.Subscribe(sample => {
+                var (actions, state) = sample;
+                bool pressed = actions is not null && held(actions);
+                if (actions != previous || state is null || actions is null) {
                     previous = actions;
                     down = pressed;
                     afterTick = null;
                     availableAt = null;
                     return;
                 }
-                if (actions is null) return;
 
                 // The first input update after release or landing costs no time, even on a slow frame.
                 var tick = InputManager.CurrentTick;
@@ -83,7 +86,6 @@ internal static class InputEvents {
                 if (pressed == down) return;
                 down = pressed;
                 if (!pressed) WaitForInput(tick);
-                if (HeroController.UnsafeInstance?.cState is not { } state) return;
 
                 var now = Time.timeAsDouble;
                 var ready = pressed && availableAt?.Time <= now ? availableAt : null;
@@ -94,8 +96,8 @@ internal static class InputEvents {
                     InputDelayFrames = Time.frameCount - ready?.Frame
                 });
             }, observer.OnErrorResume, observer.OnCompleted);
-            if (!ReferenceEquals(control, Control.Move)) return input;
-            var landing = Moves.Landing.Events.Subscribe(_ => WaitForInput(InputManager.CurrentTick),
+            if (landings == null) return input;
+            var landing = landings.Subscribe(_ => WaitForInput(InputManager.CurrentTick),
                 observer.OnErrorResume, observer.OnCompleted);
             return Disposable.Combine(input, landing);
         }).Share();

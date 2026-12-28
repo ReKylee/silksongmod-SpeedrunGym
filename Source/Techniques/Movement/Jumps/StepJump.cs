@@ -5,15 +5,12 @@ using SpeedrunGym.Techniques.InputTiming;
 using static SpeedrunGym.Sequences.Feedback;
 using static SpeedrunGym.Inputs.Moves;
 using static SpeedrunGym.Techniques.Resource;
+using Control = SpeedrunGym.Game.Control;
 
 namespace SpeedrunGym.Techniques.Movement;
 
 internal static class StepJump {
-    internal readonly record struct Match(Game.Jump Launch, Game.ButtonChange Release,
-        Game.ButtonChange Repress, Game.Apex Peak);
-
     private static readonly TimeSpan BufferWindow = TimeSpan.FromMilliseconds(400);
-    internal static readonly TimeSpan RiseWindow = TimeSpan.FromMilliseconds(1500);
 
     private static readonly Pattern<Game.ButtonChange> ReleaseSprint =
         Control.Sprint.Released.Where(edge => edge.GroundDashing);
@@ -38,37 +35,40 @@ internal static class StepJump {
         where !launch.UsedLedgeGrace && launch.Within(BufferWindow, after: press.Release)
         select launch;
 
-    internal static readonly Pattern<Match> Sequence = Finish(Buffered);
-    internal static readonly Pattern<Match> OnSprintRelease = Finish(Simultaneous);
+    internal static readonly Pattern<JumpRise> Sequence = Finish(Buffered);
+    internal static readonly Pattern<JumpRise> OnSprintRelease = Finish(Simultaneous);
 
-    private static Pattern<Match> Finish(Pattern<Game.Jump> opening) => (
-        from launch in opening
-        from release in Control.Jump.Released.Before(Apex, Landing, Dash, DoubleJump, WallJump) with {
-            Prompts = [Control.Jump.Release.WithContext("during peck")]
-        }
-        from press in Control.Jump.Pressed.Before(Apex, Landing, Dash, DoubleJump, WallJump) with {
-            Prompts = [Control.Jump.Hold],
-            Missing = new Correction("No Jump press after releasing during the dip.",
-                "Press Jump again on the next input frame and hold it.")
-        }
-        from peak in SprintJump.Peak
-        select new Match(launch, release, press, peak)
-    ) with {
-        Timeout = RiseWindow,
-        Margin = JumpRepress.DefaultMargin,
-        Feedback = move => Describe(move, move.Peak.RiseFrom(move.Launch))
-    };
+    private static Pattern<JumpRise> Finish(Pattern<Game.Jump> opening) {
+        var step = (
+            from launch in opening
+            from release in Control.Jump.Released.Before(Apex, Landing, Dash, FlightInterrupted) with {
+                Prompts = [Control.Jump.Release.WithContext("during peck")]
+            }
+            from press in Control.Jump.Pressed.Before(Apex, Landing).Until(Dash, FlightInterrupted) with {
+                Prompts = [Control.Jump.Hold],
+                Missing = new Correction("No Jump press after releasing during the dip.",
+                    "Press Jump again on the next input frame and hold it.")
+            }
+            from peak in SprintJump.Peak
+            select (jump: new JumpRise(launch, peak), release, press)
+        ) with {
+            Timeout = JumpRise.Window,
+            Margin = JumpRepress.DefaultMargin,
+            Feedback = move => Describe(move.jump, move.release, move.press)
+        };
+        return step.Select(move => move.jump);
+    }
 
-    private static Feedback[] Describe(Match move, float rise) {
-        var timing = JumpRepress.Timing(move.Release, move.Repress);
-        var gain = SprintJump.Gain(rise);
-        if (move.Peak.LastJumpRelease > move.Repress.InputTick)
+    private static Feedback[] Describe(JumpRise jump, Game.ButtonChange release, Game.ButtonChange press) {
+        var timing = JumpRepress.Timing(release, press);
+        var gain = SprintJump.Gain(jump);
+        if (jump.Peak.LastJumpRelease > press.InputTick)
             return [.. timing, gain, new Correction(
                 "Jump released before the peak.", "Keep Jump held after the repress.")];
-        if (rise <= SprintJump.FullHeightMaximum)
+        if (!jump.AboveFullHeight)
             return [.. timing, gain, new Correction(
                 "No extra height.", "Try releasing Jump at a different point in the dip.")];
-        if (rise <= SprintJump.FullHeightMaximum + move.Launch.RisePerTick)
+        if (jump.Height <= JumpRise.FullHeightMaximum + jump.Launch.RisePerTick)
             return [.. timing, gain, new Correction(
                 "Lazyman height.", "Adjust the release during the dip to gain another step.")];
         return [.. timing, gain];

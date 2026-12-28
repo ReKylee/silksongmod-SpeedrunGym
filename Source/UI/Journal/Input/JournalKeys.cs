@@ -1,4 +1,5 @@
 using InControl;
+using SpeedrunGym.Display;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -28,7 +29,7 @@ internal sealed class JournalKeys : BaseInput {
     private static HeroActions? Actions => InputHandler.SilentInstance?.inputActions;
 
     internal static bool OpenPressed => Pressed(Actions?.MenuExtra)
-        && UIManager._instance && UIManager._instance.menuState == GlobalEnums.MainMenuState.PAUSE_MENU;
+        && GameManager.UnsafeInstance?.ui is { } ui && ui && ui.menuState == GlobalEnums.MainMenuState.PAUSE_MENU;
 
     internal static PlayerAction? Back => Actions?.MenuCancel;
     internal static bool BackPressed => Input.GetKeyDown(KeyCode.Escape) || Pressed(Back);
@@ -37,10 +38,11 @@ internal sealed class JournalKeys : BaseInput {
     internal static PlayerAction? NextChapter => Actions?.PaneRight;
     internal static int ChapterChange => Pressed(NextChapter) ? 1 : Pressed(PreviousChapter) ? -1 : 0;
 
-    private static bool Pressed(PlayerAction? action) => action is { WasPressed: true, LastInputTypeIsDevice: true };
+    private static bool Pressed(PlayerAction? action) =>
+        action is { WasPressed: true } && PromptDevice.IsPad(action.LastInputType);
 
     private static int Held(KeyCode key, PlayerAction? direction) =>
-        Input.GetKey(key) || direction is { IsPressed: true, LastInputTypeIsDevice: true } ? 1 : 0;
+        Input.GetKey(key) || direction is { IsPressed: true } && PromptDevice.IsPad(direction.LastInputType) ? 1 : 0;
 
     public override bool GetMouseButton(int button) => Ready && base.GetMouseButton(button);
     public override bool GetMouseButtonUp(int button) => Ready && base.GetMouseButtonUp(button);

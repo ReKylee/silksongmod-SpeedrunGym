@@ -1,3 +1,4 @@
+using System;
 using HarmonyLib;
 using SpeedrunGym.Game;
 using UnityEngine;
@@ -6,6 +7,8 @@ namespace SpeedrunGym.Tools;
 
 [HarmonyPatch(typeof(HeroController), nameof(HeroController.TakeDamage))]
 internal static class TargetContact {
+    internal static Func<DummyContactDamage?>? ReadMode;
+
     // Older versions lack this field. Skip the field binding and leave dummy contacts off there.
     internal static bool SupportsHitEffects { get; } =
         AccessTools.DeclaredField(typeof(HeroController), "blockDamage") is { IsStatic: false } field &&
@@ -19,7 +22,7 @@ internal static class TargetContact {
     [HarmonyPrefix]
     private static void Before(GameObject go, ref bool ___blockDamage, out bool? __state) {
         __state = null;
-        if (PracticeTools.Active?.Contact != DummyContactDamage.EffectOnly
+        if (ReadMode?.Invoke() != DummyContactDamage.EffectOnly
             || !go || !go.GetComponentInParent<ReedTarget>()) return;
 
         __state = ___blockDamage;
@@ -35,13 +38,10 @@ internal static class TargetContact {
 #pragma warning restore HARMONIZE004
 }
 
-// Clawline and ResetRecordedDamagers both restore contacts. Let the game finish
-// its bookkeeping, then keep the dummy disabled regardless of which path ran.
-[HarmonyPatch(typeof(DamageHero), "OnEnable")]
-internal static class TargetContactToggle {
-    [HarmonyPostfix]
-    private static void Enabled(DamageHero __instance) {
-        if (PracticeTools.Active?.Contact == DummyContactDamage.Off && __instance.GetComponentInParent<ReedTarget>())
-            __instance.enabled = false;
-    }
+// Reject contact before the hero buffers a hit. Clawline owns temporary changes to DamageHero.enabled.
+[HarmonyPatch(typeof(HeroBox), nameof(HeroBox.TakeDamageFromDamager))]
+internal static class TargetContactGate {
+    [HarmonyPrefix]
+    private static bool Allow(DamageHero __0) =>
+        TargetContact.ReadMode?.Invoke() != DummyContactDamage.Off || !__0 || !__0.GetComponentInParent<ReedTarget>();
 }

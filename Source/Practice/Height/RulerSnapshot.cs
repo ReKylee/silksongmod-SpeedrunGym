@@ -11,9 +11,8 @@ internal enum RulerSide { Behind, FacingSide, Left, Right }
 /// Target height and allowed deviation in world units. Wall jumps use a single reference line.
 /// </summary>
 internal readonly record struct HeightReference(float Center, float Tolerance) {
-    internal const float FullHeight = SprintJump.FullHeight;
-    internal static readonly HeightReference Full = new(FullHeight, SprintJump.Tolerance);
-    internal static readonly HeightReference Wall = new(FullHeight, 0);
+    internal static readonly HeightReference Full = new(JumpRise.FullHeight, JumpRise.Tolerance);
+    internal static readonly HeightReference Wall = new(JumpRise.FullHeight, 0);
 
     internal float Minimum => Math.Max(0, Center - Tolerance);
     internal float Maximum => Center + Tolerance;

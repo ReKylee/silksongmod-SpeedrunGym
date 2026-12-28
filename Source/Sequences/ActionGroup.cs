@@ -20,7 +20,8 @@ internal sealed class ActionGroup(Node end, int size, bool sameTick, TimeSpan ti
     internal override int? Remaining => base.Remaining - Count;
     internal bool IsComplete => Count == seen.Length;
 
-    internal bool HasCaptured(int slot) => seen[slot];
+    // Group-wide boundaries bind before the first slot and stay active until the last input.
+    internal bool HasCaptured(int slot) => slot >= 0 && seen[slot];
 
     internal override void Expect(Feedback.Correction correction) {
         if (bindingSlot < 0) return;

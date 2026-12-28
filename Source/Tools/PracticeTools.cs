@@ -16,32 +16,21 @@ internal readonly record struct SpeedReading(float Current, float Top) {
 /// </summary>
 internal sealed class PracticeTools : IDisposable {
     private readonly Settings settings;
-    private readonly PracticeTargets targets;
+    private readonly CrawEncounter craw;
     private float horizontalPeak;
     private float totalPeak;
 
-    // Harmony patches can run during startup or after the plugin shuts down.
-    internal static PracticeTools? Active { get; private set; }
     internal EnemyTint Tint { get; }
-    internal CrawEncounter Craw { get; }
-    internal DummyContactDamage? Contact => targets.Contact;
-    internal bool CanSpawn => targets.CanSpawn;
-    internal bool CanRemove => targets.CanRemove;
+    internal PracticeTargets Targets { get; }
 
     internal PracticeTools(MonoBehaviour host, Settings settings) {
         this.settings = settings;
-        targets = new PracticeTargets(host, settings);
+        Targets = new PracticeTargets(host, settings);
         Tint = new EnemyTint(settings);
-        Craw = new CrawEncounter(settings);
-        Active = this;
+        craw = new CrawEncounter(settings);
+        CrawEncounter.DiveChoice.Choose = craw.ChooseDive;
+        TargetContact.ReadMode = () => Targets.Contact;
     }
-
-    /// <summary>
-    /// Returns true if the dummy was placed or queued. Leaving the room cancels a queued request.
-    /// </summary>
-    internal bool Spawn() => targets.Spawn();
-
-    internal void DespawnAll() => targets.DespawnAll();
 
     /// <summary>
     /// Records both peaks on each physics tick so changing the display mode keeps the correct record.
@@ -73,22 +62,25 @@ internal sealed class PracticeTools : IDisposable {
     /// Applies changes immediately, including while the journal has paused the game.
     /// </summary>
     internal void Changed(object entry) {
-        if (entry == settings.Craw) Craw.Reset();
+        if (entry == settings.Craw) craw.Reset();
         if (entry == settings.TintEnabled) Tint.Reset();
-        targets.Changed(entry);
+        Targets.Changed(entry);
     }
 
     internal void Leave(bool changingRoom) {
-        if (changingRoom) targets.DespawnAll();
-        else targets.CancelPending();
-        Craw.Reset();
+        if (changingRoom) Targets.DespawnAll();
+        else Targets.CancelPending();
+        craw.Reset();
         Tint.Reset();
     }
 
     public void Dispose() {
-        if (ReferenceEquals(Active, this)) Active = null;
-        Craw.Reset();
+        // A replacement plugin may have installed its callbacks before this instance shuts down.
+        if (CrawEncounter.DiveChoice.Choose == craw.ChooseDive) {
+            CrawEncounter.DiveChoice.Choose = null;
+            TargetContact.ReadMode = null;
+        }
         Tint.Reset();
-        targets.Dispose();
+        Targets.Dispose();
     }
 }

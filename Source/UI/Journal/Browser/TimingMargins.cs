@@ -24,15 +24,15 @@ internal sealed class TimingMargins {
         var fields = Column(root, "Timing", 4);
         fields.Size(0, grow: 1);
         var range = TechniqueSettings.MarginRange;
-        input = new NumberField(fields, controls, "Input margin", range.MinValue, range.MaxValue, " ms", value => {
-            current.MarginMs!.Value = value;
-            changed();
-        }, compact: true);
-        landing = new NumberField(fields, controls, "Landing margin", range.MinValue, range.MaxValue, " ms", value => {
-            current.LandingMarginMs!.Value = value;
-            changed();
-        }, compact: true);
+        input = Margin("Input margin", value => current.MarginMs!.Value = value);
+        landing = Margin("Landing margin", value => current.LandingMarginMs!.Value = value);
         controls.Symbol(root, "Restore default margins", Motif.Reset, Reset, out _, plain: true).Size(46, 44);
+
+        NumberField Margin(string label, Action<float> store) =>
+            new(fields, controls, label, range.MinValue, range.MaxValue, " ms", value => {
+                store(value);
+                changed();
+            }, compact: true, snapToTenths: true);
     }
 
     internal void Bind(TechniqueSettings settings) {
@@ -44,7 +44,8 @@ internal sealed class TimingMargins {
 
     private static void BindField(NumberField field, ConfigEntry<float>? setting) {
         field.Root.SetVisible(setting != null);
-        if (setting != null) field.Show(setting.Value);
+        // Older or hand-edited values can be more precise than the slider.
+        if (setting != null) field.Show(setting.Value, GameTime.Margin(setting.Value)?.TotalMilliseconds.ToString("0.####"));
     }
 
     private void Reset() {

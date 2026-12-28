@@ -4,6 +4,7 @@ using SpeedrunGym.Sequences;
 using static SpeedrunGym.Sequences.Feedback;
 using static SpeedrunGym.Inputs.Moves;
 using static SpeedrunGym.Techniques.Resource;
+using Control = SpeedrunGym.Game.Control;
 
 namespace SpeedrunGym.Techniques.Combat;
 

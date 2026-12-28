@@ -12,7 +12,7 @@ namespace SpeedrunGym.Techniques.Movement;
 internal static class PogoDashThrough {
     internal static readonly Pattern<(Game.PogoHit Hit, Game.Dash Dash)> Pogo = (
         from hit in PogoHit
-        from dash in ForwardDash.Before(Landing, Slash, Moves.Clawline)
+        from dash in ForwardDash.Before(Landing, Jump, FlightInterrupted)
         select (hit, dash)
     ) with {
         Feedback = move => Protection(move.hit.Protected, move.dash.Protected,
@@ -21,8 +21,8 @@ internal static class PogoDashThrough {
 
     internal static readonly Pattern<(Game.Clawline Launch, Game.ClawlineHit Hit, Game.Dash Dash)> Clawline = (
         from launch in Moves.Clawline
-        from hit in ClawlineHit.Before(Landing, Dash, Moves.Pogo)
-        from dash in ForwardDash.Before(Landing, Moves.Pogo)
+        from hit in ClawlineHit.Before(Landing, Dash, ClawlineDash.Interrupted)
+        from dash in ForwardDash.Before(Landing, ClawlineDash.Interrupted)
         select (launch, hit, dash)
     ) with {
         Feedback = move => Protection(move.hit.Protected, move.dash.Protected,

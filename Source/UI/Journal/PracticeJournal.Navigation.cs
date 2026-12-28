@@ -34,7 +34,7 @@ internal sealed partial class PracticeJournal {
             if (current?.Category != null) browser.RefreshBindings();
         }
         if (shortcuts.Busy) {
-            shortcuts.Capture();
+            shortcuts.Capture(JournalKeys.BackPressed);
             return;
         }
 

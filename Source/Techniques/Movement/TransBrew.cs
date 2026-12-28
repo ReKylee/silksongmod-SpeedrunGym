@@ -35,7 +35,7 @@ internal static class TransBrew {
         "Sprint and jump toward the exit. Start drinking Flea Brew just before you lose control, then press Sprint again.",
         "Time the drink so the animation overlaps the room transition.") {
         Name = "Flea Brew / Trans-Brews",
-        CrossesRooms = true,
+        Rooms = RoomScope.AcrossExit,
         Resources = [
             MovementGuide("flea-brew--trans-brews"),
             MovementClip("Brew during a transition", "trans-brew.gif"),

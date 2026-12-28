@@ -19,7 +19,7 @@ internal sealed class NumberField {
     internal readonly RectTransform Root;
 
     internal NumberField(RectTransform parent, JournalControls controls, string label, float min, float max,
-        string unit, Action<float> edit, bool compact = false) {
+        string unit, Action<float> edit, bool compact = false, bool snapToTenths = false) {
         this.unit = unit;
         Root = Row(parent, label, compact ? 8 : 12);
         var name = controls.Art.Text(Root, label, compact ? 21 : 23);
@@ -31,15 +31,17 @@ internal sealed class NumberField {
             field.Size(ValueWidth);
         }
         slider = controls.Slider(field, min, max, amount => {
+            if (snapToTenths) amount = MathF.Round(amount, 1);
             edit(amount);
             Show(amount);
         });
         value = controls.Art.Text(field, "", 21, Gold, TextAnchor.MiddleRight);
         value.Size(compact ? 86 : 62, compact ? 40 : 42);
+        if (compact) value.Fit(13, 21);
     }
 
-    internal void Show(float amount) {
+    internal void Show(float amount, string? formatted = null) {
         slider.SetValueWithoutNotify(amount);
-        value.text = $"{amount:0.#}{unit}";
+        value.text = (formatted ?? amount.ToString("0.#")) + unit;
     }
 }

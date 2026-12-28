@@ -4,17 +4,21 @@ using SpeedrunGym.Sequences;
 using static SpeedrunGym.Sequences.Feedback;
 using static SpeedrunGym.Inputs.Moves;
 using static SpeedrunGym.Techniques.Resource;
+using Control = SpeedrunGym.Game.Control;
 
 namespace SpeedrunGym.Techniques.Movement;
 
 internal static class JumpDash {
     private static readonly TimeSpan Window = TimeSpan.FromMilliseconds(400);
     private static readonly Pattern<Game.Jump> Takeoff = Jump.Where(jump => !jump.Sprinting);
-    private static readonly Pattern<Game.Dash> Finish = ForwardAirDash.Before(Landing, Clawline, Slash, Control.Sprint.Pressed)
-        with { Prompts = [.. Landing.Prompts, new(null, "repeat")] };
+    private static readonly Pattern<Game.Dash> Finish = ForwardAirDash.Before(Landing, Control.Sprint.Pressed)
+        .Until(FlightInterrupted) with { Prompts = [] };
+    private static readonly Pattern<Game.Landing> FollowThrough = Landing with {
+        Prompts = [.. Landing.Prompts, new(null, "repeat")]
+    };
 
     private static readonly Pattern<(Game.ButtonChange Press, Game.Dash Dash)> AirDashInput = (
-        from press in Control.Sprint.Pressed.Before(Dash, Landing, Clawline, Slash)
+        from press in Control.Sprint.Pressed.Before(Dash, Landing, FlightInterrupted)
         from dash in Finish with {
             Missing = new Correction("No air dash followed the press.", "Press Jump and Sprint together.")
         }
@@ -36,7 +40,7 @@ internal static class JumpDash {
     internal static readonly Pattern<(Game.ButtonChange JumpPress, Game.ButtonChange SprintPress,
         Game.Jump Launch, Game.Dash Dash)> TakeoffInput = (
         from buttons in Buttons
-        from launch in Takeoff.Before(Dash, Landing, Control.Jump.Pressed) with { Prompts = [] }
+        from launch in Takeoff.Before(Dash, Landing, Relaunch, Control.Jump.Pressed) with { Prompts = [] }
         from dash in Finish with {
             Missing = new Correction("No air dash followed takeoff.", "Hold Sprint through takeoff.")
         }
@@ -57,7 +61,7 @@ internal static class JumpDash {
 
     internal static readonly Technique Definition = new(
         "jump-dash", "Jump dash", Category.Movement, "Dashes", "prompt_swiftstep",
-        [new(AirInput, "Sequential"), new(TakeoffInput, "Together")],
+        [new(AirInput, "Sequential", FollowThrough), new(TakeoffInput, "Together", FollowThrough)],
         "Use a low air dash so landing refreshes the next dash.",
         "Press Jump and Sprint together, or dash as soon as you leave the ground.") {
         Name = "Jump dashing",

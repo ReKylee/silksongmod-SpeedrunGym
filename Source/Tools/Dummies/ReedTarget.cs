@@ -1,4 +1,3 @@
-using SpeedrunGym.Game;
 using UnityEngine;
 
 namespace SpeedrunGym.Tools;
@@ -13,7 +12,6 @@ internal sealed class ReedTarget : MonoBehaviour {
     private HealthManager health = null!;
     private Recoil recoil = null!;
     private float normalSpeed;
-    private DamageHero[] contacts = [];
 
     internal void Prepare(Vector2 floor) {
         gameObject.name = "Training Dummy";
@@ -35,7 +33,6 @@ internal sealed class ReedTarget : MonoBehaviour {
 
         recoil = GetComponent<Recoil>();
         normalSpeed = recoil.RecoilSpeedBase;
-        contacts = GetComponentsInChildren<DamageHero>(true);
         transform.position = new Vector3(floor.x, floor.y + FootOffset() + .01f, transform.position.z);
         health = GetComponent<HealthManager>();
         health.AddHP(FullHealth, FullHealth);
@@ -51,11 +48,6 @@ internal sealed class ReedTarget : MonoBehaviour {
     }
 
     internal void SetKnockback(bool knockback) => recoil.SetRecoilSpeed(knockback ? normalSpeed : 0);
-
-    internal void SetContact(DummyContactDamage damage) {
-        foreach (var contact in contacts)
-            if (contact) contact.enabled = damage != DummyContactDamage.Off;
-    }
 
     // Damage observers still need to read the HP loss when the hit callback returns.
     private void OnHit() {

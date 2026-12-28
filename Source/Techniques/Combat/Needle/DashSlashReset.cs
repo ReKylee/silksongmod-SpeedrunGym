@@ -8,7 +8,7 @@ namespace SpeedrunGym.Techniques.Combat;
 internal static class DashSlashReset {
     internal static readonly Pattern<(Game.SprintAttack Attack, Game.Dash Cancel, Game.Slash Slash)> Sequence = (
         from start in DashNailDash.Opening
-        from slash in Slash.Before(Jump)
+        from slash in AirDashSlash.FollowUp(Slash)
         where slash.Within(DashNailDash.AfterCancel, after: start.Cancel)
         select (start.Attack, start.Cancel, Slash: slash)
     ) with {

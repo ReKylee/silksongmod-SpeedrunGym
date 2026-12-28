@@ -101,6 +101,7 @@ internal sealed partial class PracticeJournal : IDisposable {
             Pause(GameManager.UnsafeInstance?.isPaused == true);
             settings.Enabled.SettingChanged += TrackingChanged;
         } catch {
+            preferences?.Dispose();
             input?.Dispose();
             Object.Destroy(canvas.gameObject);
             throw;
@@ -137,18 +138,17 @@ internal sealed partial class PracticeJournal : IDisposable {
     }
 
     private void RefreshLauncherGlyph() {
-        var ui = UIManager._instance;
+        var skins = PromptDevice.Skins;
         var actions = InputHandler.SilentInstance?.inputActions;
-        var skin = actions != null && PromptDevice.UsingController && ui && ui.uiButtonSkins
-            ? ui.uiButtonSkins.GetControllerButtonSkinFor(actions.MenuExtra) : null;
+        var skin = actions != null && PromptDevice.UsingController && skins
+            ? skins!.GetControllerButtonSkinFor(actions.MenuExtra) : null;
         launcherGlyph.Bind(skin?.sprite);
         launcherGlyph.SetVisible(launcherGlyph.sprite);
         launcherCaption.rectTransform.Fill(launcherGlyph.sprite ? 40 : 8, 0, 8);
     }
 
     private void RefreshMenuGlyphs() {
-        var ui = UIManager._instance;
-        var skins = ui ? ui.uiButtonSkins : null;
+        var skins = PromptDevice.Skins;
         bool controller = PromptDevice.UsingController;
         if (controller) SetGlyph(backGlyph, JournalKeys.Back);
         else {
@@ -238,6 +238,7 @@ internal sealed partial class PracticeJournal : IDisposable {
             Close();
         } finally {
             settings.Enabled.SettingChanged -= TrackingChanged;
+            preferences.Dispose();
             input.Dispose();
             device.Dispose();
             if (canvas) Object.Destroy(canvas.gameObject);

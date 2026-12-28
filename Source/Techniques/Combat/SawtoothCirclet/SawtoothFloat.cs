@@ -1,6 +1,7 @@
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Sequences;
 using static SpeedrunGym.Inputs.Moves;
+using Control = SpeedrunGym.Game.Control;
 
 namespace SpeedrunGym.Techniques.Combat;
 

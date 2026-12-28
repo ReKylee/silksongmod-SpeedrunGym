@@ -20,6 +20,11 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
     /// </summary>
     internal void Reset() => reset?.Invoke();
 
+    internal bool Graded => feedback;
+
+    internal bool Uses(bool graded, TimeSpan? margin, TimeSpan? landing) =>
+        feedback == graded && inputMargin == margin && landingMargin == landing;
+
     internal static bool Pending => waiting.Count != 0;
 
     internal static void Tick(double now) {
@@ -83,6 +88,7 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
     private readonly Dictionary<object, Subscribe> sources = [];
     private readonly Node start = new(length);
     private readonly Node finish = new(0);
+    private Node? superseded;
     private object? repeatSource;
     private Node Current { get => field ?? start; set; }
     internal int? Remaining => Current == start ? null : Current.Remaining;
@@ -91,14 +97,16 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
     private TimeSpan margin = inputMargin ?? TimeSpan.FromMilliseconds(60);
     internal event Action? Cleared;
 
+    private bool IsBoundary(Node target) => target == start || target == superseded;
+
     internal void Rejected<T>(Node target, T value, Func<T, Feedback?> explain) {
-        if (feedback && target != start) rejection = explain(value);
+        if (feedback && !IsBoundary(target)) rejection = explain(value);
     }
 
     internal void Bind<T>(Connect<T> bind, Node from, Node to, TimeSpan timeout,
         Func<T, bool> accept, Pattern<T> pattern) {
-        // Edges back to the start are cancellation boundaries, never scored actions.
-        if (!feedback || to == start) {
+        // Cancellation boundaries are never scored actions.
+        if (!feedback || IsBoundary(to)) {
             bind(this, from, to, timeout, accept);
             return;
         }
@@ -142,14 +150,16 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
     internal void Connect<T>(Node from, Node to, Observable<T> source, Func<T, bool> tryAccept, InputTiming? timing)
         where T : GameEvent {
         // A guard can depend on readiness even when a pin is the only listener.
-        from.Add(source, new(to, action => tryAccept((T)action), to != start ? timing : null));
+        from.Add(source, new(to, action => tryAccept((T)action), IsBoundary(to) ? null : timing));
         if (sources.ContainsKey(source)) return;
         sources.Add(source, (advance, recover, complete) =>
             source.Subscribe(action => advance(source, action), recover, complete));
     }
 
-    internal void CancelOn(Node from, Connect<GameEvent> boundary, TimeSpan timeout) {
-        if (from != start) boundary(this, from, start, timeout, _ => true);
+    internal void CancelOn(Node from, Connect<GameEvent> boundary, TimeSpan timeout, bool silent) {
+        if (from == start) return;
+        var target = silent ? superseded ??= new Node(0) : start;
+        boundary(this, from, target, timeout, _ => true);
     }
 
     internal void Limit(Node from, TimeSpan duration) {
@@ -175,6 +185,7 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
             result = value;
             return true;
         });
+        bool uniqueOpener = pattern.RestartOnOpener && start.Outgoing.Count == 1;
 
         return Observable.Create<Progress<T>>(observer => {
             GameEvent? last = null;
@@ -206,6 +217,27 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
                 Cleared?.Invoke();
             }
 
+            void StartNext() {
+                var opener = nextStart;
+                Clear();
+                if (opener == null || repeatSource == null) return;
+
+                // A shared input can open a new attempt even if the last pair failed
+                // its guard or another member of the final group never arrived.
+                var first = start.Outgoing[repeatSource];
+                if (!first.TryAccept(opener)) {
+                    Clear();
+                    return;
+                }
+                done = 1;
+                MoveTo(first.Target, opener);
+            }
+
+            void Cancel() {
+                Clear();
+                observer.OnNext(new Progress<T>(0, length));
+            }
+
             void Interrupt(bool missingInput = true) {
                 bool pending = Current != start;
                 var reason = missingInput ? Current.Missing : rejection;
@@ -215,7 +247,7 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
                     _ when missingInput && assessments != null => [.. Evaluate(), reason],
                     _ => [reason]
                 };
-                Clear();
+                StartNext();
                 if (pending || reason != null) observer.OnNext(new Progress<T>(0, length) {
                     Outcome = reason switch {
                         null => null,
@@ -243,30 +275,26 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
                     Outcome = feedback ? Feedback.Grade(report) : null,
                     Feedback = report
                 };
-                var opener = nextStart;
-                Clear();
-
-                // Keep the completed pin visible until the next input. Apply the opening
-                // guard again, since a valid finish need not be a valid start.
-                if (opener != null && repeatSource != null) {
-                    var first = start.Outgoing[repeatSource];
-                    if (first.TryAccept(opener)) {
-                        done = 1;
-                        MoveTo(first.Target, opener);
-                    }
-                }
+                StartNext();
                 observer.OnNext(progress);
             }
 
             void Advance(object source, GameEvent action) {
-                if (last != null && (action.Time > due || action.Time < last.Time || ChordEnded(Current, last, action)))
+                if (last != null && action.Time < last.Time) Cancel();
+                // The shared opener has its own deadline, which can also have elapsed.
+                while (last != null && action.Time > due) Interrupt();
+                if (last != null && ChordEnded(Current, last, action)) Interrupt();
+
+                // Either button can restart an opening chord until the next action is confirmed.
+                if (Current != start && pattern.RestartOnOpener && !uniqueOpener &&
+                    start.Outgoing.TryGetValue(source, out var opening) &&
+                    opening.Target is ActionGroup { SameTick: true } chord && chord.End == Current)
                     Interrupt();
                 if (observer.IsDisposed) return;
 
                 if (!Current.Outgoing.TryGetValue(source, out var edge)) {
                     // A unique opener starts a fresh attempt. Unrelated actions are ignored.
-                    if (Current == start || start.Outgoing.Count != 1 || !start.Outgoing.TryGetValue(source, out edge))
-                        return;
+                    if (!uniqueOpener || Current == start || !start.Outgoing.TryGetValue(source, out edge)) return;
                     Interrupt();
                     if (observer.IsDisposed) return;
                 }
@@ -277,7 +305,15 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
                     if (edge.TryAccept(action)) Interrupt();
                     return;
                 }
+                if (edge.Target == superseded) {
+                    if (Current == start || !edge.TryAccept(action)) return;
+                    Cancel();
+                    if (observer.IsDisposed || !uniqueOpener || !start.Outgoing.TryGetValue(source, out edge)) return;
+                }
 
+                var target = edge.Target;
+                if (source == repeatSource && ((target as ActionGroup)?.End ?? target) == finish)
+                    nextStart = action;
                 if (!TimingFits(Current, last, action) || !edge.TryAccept(action)) {
                     // A rejected action still happened. It cannot justify a missing-input hint.
                     Interrupt(missingInput: false);
@@ -285,9 +321,6 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
                 }
 
                 done++;
-                var target = edge.Target;
-                if (source == repeatSource && ((target as ActionGroup)?.End ?? target) == finish)
-                    nextStart = action;
                 if (target is ActionGroup { IsComplete: true } completed) target = completed.End;
                 if (target == finish) {
                     CompleteMatch();

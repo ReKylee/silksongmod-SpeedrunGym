@@ -28,7 +28,18 @@ internal sealed record WallJumpBlocked(double Time, bool DashingDown, bool Horiz
 /// <summary>
 /// Negative alignment means the floor interrupted a downspike. Positive means it ended above the floor.
 /// </summary>
-internal sealed record Landing(double Time, bool Neutral, TimeSpan? Alignment = null) : GameEvent(Time);
+internal sealed record Landing(double Time, bool Neutral, TimeSpan? Alignment = null) : GameEvent(Time) {
+    /// <summary>
+    /// The game applies another thrust tick at equality. Advance the same float timer
+    /// from <paramref name="elapsed"/> at contact, or from zero for the height guide.
+    /// </summary>
+    internal static float? FullThrustTime(float duration, float step, float elapsed = 0) {
+        if (!(duration > 0 && step > 0 && duration / step <= 4096 && elapsed >= 0) ||
+            !float.IsFinite(step) || !float.IsFinite(elapsed)) return null;
+        while (elapsed <= duration) elapsed += step;
+        return elapsed;
+    }
+}
 
 internal sealed record Apex(double Time, float Height, ulong? LastJumpRelease = null) : GameEvent(Time) {
     internal float RiseFrom(Jump launch) => Math.Max(0, Height - launch.Height);

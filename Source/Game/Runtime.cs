@@ -7,7 +7,7 @@ namespace SpeedrunGym.Game;
 internal static class Runtime {
     /// <summary>
     /// Hit-stop and hazard recovery interrupt movement, but the player is still in the room.
-    /// Only techniques that span a doorway keep their pin through a room transition.
+    /// Doorway techniques keep their pin visible while the room changes.
     /// </summary>
     internal static bool ShowHud([NotNullWhen(true)] HeroController? hero, bool crossesRooms = false) {
         if (!hero || hero!.cState is not { dead: false, isPaused: false } state) return false;

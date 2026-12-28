@@ -15,13 +15,20 @@ internal abstract record GameEvent(double Time) {
     internal int Frame { get; init; } = UnityEngine.Time.frameCount;
 
     internal TimeSpan ElapsedSince(GameEvent start) => GameTime.FromSeconds(Time - start.Time);
+}
+
+/// <summary>
+/// An input can be confirmed outside the input update, as happens with Sprint and spear windup.
+/// </summary>
+internal abstract record InputEvent(double Time) : GameEvent(Time) {
+    internal TimeSpan? InputDelay { get; init; }
 
     /// <summary>
     /// Several techniques can wait for the same action. Only the part of the delay
     /// after this technique's opening event counts. Unknown readiness stays ungraded.
     /// </summary>
     internal TimeSpan? DelayAfter(GameEvent start) {
-        if (Time < start.Time || this is not InputEvent { InputDelay: { } delay }) return null;
+        if (Time < start.Time || InputDelay is not { } delay) return null;
         var elapsed = ElapsedSince(start);
         return delay < elapsed ? delay : elapsed;
     }
@@ -31,17 +38,10 @@ internal abstract record GameEvent(double Time) {
     /// A missing readiness sample leaves the frame count unknown.
     /// </summary>
     internal int? DelayFramesAfter(GameEvent start) {
-        if (Time < start.Time || this is not InputEvent { InputDelayFrames: { } frames }) return null;
+        if (Time < start.Time || InputDelayFrames is not { } frames) return null;
         int elapsed = Frame - start.Frame;
         return elapsed < 0 ? null : Math.Min(frames, elapsed);
     }
-}
-
-/// <summary>
-/// An input can be confirmed outside the input update, as happens with Sprint and spear windup.
-/// </summary>
-internal abstract record InputEvent(double Time) : GameEvent(Time) {
-    internal TimeSpan? InputDelay { get; init; }
 
     /// <summary>
     /// Frames between the first available input and the press. A queued action costs zero frames.

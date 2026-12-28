@@ -4,6 +4,7 @@ using UnityEngine.UI;
 using SpeedrunGym.Game;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Sequences;
+using SpeedrunGym.Techniques.Movement;
 using static SpeedrunGym.Display.Widgets;
 
 namespace SpeedrunGym.Display;
@@ -48,20 +49,24 @@ internal sealed class FeedbackStack {
         var card = results[next];
         next = (next + 1) % results.Length;
         Prepare(card);
-        var technique = result.Technique;
-        if (InCorner(card)) {
-            var title = ResultText.Title(technique.Name, result.Sequence);
-            var detail = ResultText.Details(result, settings.ShowTiming.Value, settings.ShowFrames.Value);
-            card.Corner.Show(result.Outcome, title, ResultText.Message(result), detail);
-        }
-        if (card.Anchor.HasValue) {
-            var cue = ResultText.Compact(result) ?? ResultText.Title(technique.ShortName, result.Sequence);
-            card.World.Glance(result.Outcome, cue, technique.ShortName);
-        }
+        card.Result = result;
+        if (InCorner(card)) card.Corner.Show(result, settings.ShowTiming.Value, settings.ShowFrames.Value);
+        if (card.Anchor.HasValue) card.World.Glance(result);
         Layout();
     }
 
-    internal void Notice(string title, string message) {
+    internal void ShowGain(JumpRise jump, IReadOnlyList<(JumpRise Rise, Result Result)> scores) {
+        // Only a visible corner result includes measurements. A hidden success or
+        // a compact world cue still needs the player's requested height notice.
+        for (int i = 0; i < scores.Count; i++) {
+            var (rise, result) = scores[i];
+            if (!ReferenceEquals(jump.Launch, rise.Launch) || !ReferenceEquals(jump.Peak, rise.Peak)) continue;
+            foreach (var card in active)
+                if (ReferenceEquals(card.Result, result) && card.Corner.Root.gameObject.activeSelf) return;
+        }
+
+        const string title = "Jump height";
+        var message = $"{jump.Gain:+0.000;-0.000;0.000} units vs regular jump";
         Prepare(notice);
         if (InCorner(notice)) notice.Corner.Show(Outcome.Observed, title, message, null);
         if (notice.Anchor.HasValue) notice.World.Glance(Outcome.Observed, message, title);
@@ -185,33 +190,39 @@ internal sealed class FeedbackStack {
         if (floor > ceiling) return false;
 
         float start = Mathf.Clamp(origin.y + card.Offset, floor, ceiling);
-        float pitch = tile.sizeDelta.y + Gap;
-        // Try the current row first, then alternate above and below it.
-        for (int step = 0; step <= 2 * index; step++) {
-            int row = step % 2 == 0 ? -step / 2 : (step + 1) / 2;
-            float y = start + row * pitch;
-            if (y < floor || y > ceiling || Overlaps(index, x, y, half.x, pitch)) continue;
-            if (row != 0) card.Offset = y - origin.y;
-            tile.anchoredPosition = new Vector2(x, y);
-            return true;
+        // Clamping an anchor at the edge of the screen breaks the spacing between
+        // rows. Search from the edges of occupied tiles, which may also differ in size.
+        float above = NearestFree(index, x, start, half, 1);
+        float y = above;
+        if (above != start) {
+            float below = NearestFree(index, x, start, half, -1);
+            if (below >= floor && (above > ceiling || start - below < above - start)) y = below;
+            if (y > ceiling) return false;
+            card.Offset = y - origin.y;
         }
-        return false;
+        tile.anchoredPosition = new Vector2(x, y);
+        return true;
     }
 
-    private bool Overlaps(int index, float x, float y, float halfWidth, float pitch) {
+    private float NearestFree(int index, float x, float y, Vector2 half, int direction) {
         for (int i = 0; i < index; i++) {
             var other = active[i].World.Root;
             if (!other.gameObject.activeSelf) continue;
             var position = other.anchoredPosition;
-            if (Mathf.Abs(position.y - y) < pitch - .01f &&
-                Mathf.Abs(position.x - x) < other.sizeDelta.x / 2 + halfWidth + Gap) return true;
+            var distance = other.sizeDelta / 2 + half;
+            if (Mathf.Abs(position.x - x) >= distance.x + Gap ||
+                Mathf.Abs(position.y - y) >= distance.y + Gap - .01f) continue;
+            y = position.y + direction * (distance.y + Gap);
+            // A move away from one tile can put the cue over an earlier tile.
+            i = -1;
         }
-        return false;
+        return y;
     }
 
     private sealed class Card {
         internal readonly CanvasGroup Fade;
         internal readonly ResultTile Corner, World;
+        internal Result? Result;
         internal Vector3? Anchor;
         internal float Age, Offset;
 
@@ -227,6 +238,7 @@ internal sealed class FeedbackStack {
         }
 
         internal void Hide() {
+            Result = null;
             Corner.Root.SetVisible(false);
             World.Root.SetVisible(false);
         }
