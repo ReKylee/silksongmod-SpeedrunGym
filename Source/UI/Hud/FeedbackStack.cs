@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
-using SpeedrunGym.Game;
+using SpeedrunGym.Configuration;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Sequences;
 using SpeedrunGym.Techniques.Movement;

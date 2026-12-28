@@ -2,7 +2,6 @@ using System;
 using InControl;
 using UnityEngine;
 using SpeedrunGym.Game;
-using SpeedrunGym.Inputs;
 
 namespace SpeedrunGym.Display;
 

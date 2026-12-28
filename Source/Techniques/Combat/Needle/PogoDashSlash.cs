@@ -9,14 +9,15 @@ namespace SpeedrunGym.Techniques.Combat;
 internal static class PogoDashSlash {
     private static Pattern<Strike> Finish(Pattern<Game.Slash> swing) => (
         from exit in PogoDashThrough.Pogo with { Feedback = null }
-        from slash in AirDashSlash.FollowUp(swing)
+        from slash in swing
         select (exit.Hit, exit.Dash, Slash: slash)
     ) with {
-        Feedback = hit => AirDashSlash.HorizontalSwing(hit.Dash, hit.Slash)
+        Feedback = hit => DashSlash.HorizontalSwing(hit.Dash, hit.Slash)
     };
 
-    internal static readonly Pattern<Strike> Forward = Finish(Slash).Where(IsForward);
-    internal static readonly Pattern<Strike> Turnaround = Finish(TurnSlash).Where(hit => !IsForward(hit));
+    internal static readonly Pattern<Strike> Forward = Finish(DashSlash.Swing).Where(IsForward);
+    internal static readonly Pattern<Strike> Turnaround =
+        Finish(DashSlash.Swing with { Prompts = TurnSlash.Prompts }).Where(hit => !IsForward(hit));
 
     private static bool IsForward(Strike hit) =>
         (hit.Slash.Direction.IsHorizontal ? hit.Slash.Direction : hit.Slash.Facing) == hit.Dash.Direction;

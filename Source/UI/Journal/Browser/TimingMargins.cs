@@ -1,5 +1,6 @@
 using System;
 using BepInEx.Configuration;
+using SpeedrunGym.Configuration;
 using SpeedrunGym.Display;
 using SpeedrunGym.Game;
 using UnityEngine;

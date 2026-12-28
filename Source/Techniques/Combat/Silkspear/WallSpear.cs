@@ -1,3 +1,4 @@
+using System;
 using SpeedrunGym.Sequences;
 using static SpeedrunGym.Sequences.Feedback;
 using static SpeedrunGym.Inputs.Moves;
@@ -6,14 +7,17 @@ using static SpeedrunGym.Techniques.Resource;
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class WallSpear {
+    private static readonly TimeSpan ReturnWindow = TimeSpan.FromMilliseconds(800);
+
     // Enemy damage and the wall cancel can arrive in either callback order.
     internal static readonly Pattern<(Game.Cast Release, Game.SpearContact First, Game.SpearContact? Second)> Sequence = (
         from windup in SpearWindup with { Prompts = [new(null, "enemy before wall"), .. SpearWindup.Prompts] }
         // An interrupted throw alone says nothing about the player's aim.
         from release in Silkspear.Fire with { Missing = null }
-        from first in SpearContact.Before(SpearEnd)
-        from finish in SpearContact | SpearEnd
-        where finish is Game.SpearContact second ? first.Target != second.Target : first.Target == Game.SpearTarget.Wall
+        from first in SpearContact with { ExpiresOn = SpearEnd }
+        // A wall-only throw stays live until the projectile returns.
+        from finish in (SpearContact | SpearEnd) with { FinishWithin = ReturnWindow }
+        where finish is Game.SpearContact || first.Target == Game.SpearTarget.Wall
         select (Release: release, First: first, Second: finish as Game.SpearContact)
     ) with {
         Feedback = move => {

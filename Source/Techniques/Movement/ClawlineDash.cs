@@ -7,9 +7,6 @@ using Exit = (SpeedrunGym.Game.Clawline Launch, SpeedrunGym.Game.Dash Dash);
 namespace SpeedrunGym.Techniques.Movement;
 
 internal static class ClawlineDash {
-    // A second Clawline starts a new attempt. Landing alone can still lead into the dash.
-    internal static readonly Pattern<Game.GameAction> Interrupted = Jump | DoubleJump | WallJump | Attack | Bind | Float;
-
     internal static readonly Pattern<Exit> Sequence = AfterClawline(ForwardDash) with {
         Feedback = move => [Delay(move.Launch, move.Dash, "Dash delay", "Dash sooner.", "Clawline to dash")]
     };
@@ -17,7 +14,7 @@ internal static class ClawlineDash {
 
     private static Pattern<Exit> AfterClawline(Pattern<Game.Dash> direction) =>
         from launch in Clawline
-        from dash in direction.Before(Interrupted)
+        from dash in direction with { FinishWithin = Game.Clawline.TravelWindow }
         select (launch, dash);
 
     internal static readonly Technique Definition = new(
@@ -26,7 +23,7 @@ internal static class ClawlineDash {
         "Cross flat ground faster by weaving Clawline into your pogo dashes.",
         "Dash as soon as Clawline releases control.") {
         Name = "Clawline Pogo Dashing",
-        DefaultMarginMs = 60f,
+        DefaultMarginMs = Pattern.DefaultMarginMs,
         Resources = [
             MovementGuide("clawline-pogo-dashing"),
             MovementClip("Full silk", "clawline-pogo-dash.gif"),

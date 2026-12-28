@@ -60,7 +60,10 @@ internal sealed record Dash(double Time, ulong InputTick, Direction Direction, b
 
 internal sealed record DownDashEnd(double Time, bool Glided) : GameEvent(Time);
 
-internal sealed record Clawline(double Time, ulong InputTick) : GameAction(Time, InputTick);
+internal sealed record Clawline(double Time, ulong InputTick) : GameAction(Time, InputTick) {
+    // Travel to the target can take longer than a normal input transition.
+    internal static readonly TimeSpan TravelWindow = TimeSpan.FromMilliseconds(800);
+}
 
 internal sealed record ClawlineHit(double Time, bool Protected) : GameEvent(Time);
 

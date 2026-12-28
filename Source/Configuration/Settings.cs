@@ -1,14 +1,16 @@
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
-using SpeedrunGym.Movement;
 using SpeedrunGym.Techniques;
 using UnityEngine;
 
-namespace SpeedrunGym.Game;
+namespace SpeedrunGym.Configuration;
 
 internal enum StripPosition { TopCenter, BottomCenter, BottomLeft, BottomRight }
 internal enum ToastPlacement { TopRight, World, Both }
+internal enum WallHeightMode { Off, WithTiming, EveryWallJump, LinesOnly }
+internal enum StepJumpMode { Off, EveryJump, OnlyStepjump, WarnNonStepjump }
+internal enum RulerSide { Behind, FacingSide, Left, Right }
 internal enum SpeedMeasurement { Horizontal, Total }
 internal enum SpeedometerPosition { BottomRight, BottomLeft }
 internal enum DummyContactDamage { Off, EffectOnly, Damage }

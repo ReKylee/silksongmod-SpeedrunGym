@@ -2,6 +2,7 @@ using System;
 using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
+using SpeedrunGym.Configuration;
 using SpeedrunGym.Display;
 using SpeedrunGym.Game;
 using SpeedrunGym.Game.Hooks;

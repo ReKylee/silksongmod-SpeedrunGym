@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using SpeedrunGym.Game;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Sequences;
@@ -17,12 +18,16 @@ internal static class DashVault {
             Feedback = Describe
         };
 
-    private static Feedback[] Describe(Vault vault) {
-        if (vault.Clearance is < 0 and var low)
-            return [new Height("Clearance", low), new Correction("Clipped the ledge.", "Approach the ledge slightly higher.")];
+    private static IReadOnlyList<Feedback> Describe(Vault vault) {
+        var report = new List<Feedback>(3);
+        if (vault.Clearance is { } height) {
+            report.Add(new Height("Clearance", height));
+            if (height < 0)
+                report.Add(new Correction("Clipped the ledge.", "Approach the ledge slightly higher."));
+        }
         if (vault.Exit == VaultExit.Stalled)
-            return [new Correction("Stopped short of the ledge.", "Dash closer to the ledge.")];
-        return vault.Clearance is { } height ? [new Height("Clearance", height)] : [];
+            report.Add(new Correction("Stopped short of the ledge.", "Dash closer to the ledge."));
+        return report;
     }
 
     internal static readonly Technique Definition = new(

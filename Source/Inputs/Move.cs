@@ -14,7 +14,7 @@ internal sealed record Move<T> : Pattern<T> where T : GameEvent {
     internal Move(Observable<T> events, params Prompt[] prompts) : this(events, null, prompts) { }
 
     internal Move(Observable<T> events, InputTiming? timing, params Prompt[] prompts)
-        : base(1, (machine, start, end, _, accept) => machine.Connect(start, end, events, accept, timing)) {
+        : base(1, (path, capture) => path.Listen(events, capture, timing)) {
         Events = events;
         Prompts = prompts;
     }

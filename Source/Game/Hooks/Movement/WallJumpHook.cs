@@ -21,8 +21,7 @@ internal static class WallJumpHook {
     private static ulong? directPress, lastBlockedPress;
 
     /// <summary>
-    /// Subscribe to the extra measurements only for wall practice. Other moves can use
-    /// <see cref="Launched"/> as an interruption without starting a wall probe.
+    /// Observe queued presses and contact time only while wall practice is active.
     /// </summary>
     internal static Observable<GameEvent> ObserveAttempts() =>
         Observable.Create<GameEvent>(observer => {
@@ -48,8 +47,7 @@ internal static class WallJumpHook {
                 Listen(Launched.Events, observer.OnNext),
                 Listen(Blocked.Events, observer.OnNext),
                 Listen(Control.Jump.Events, ReadJump),
-                Listen(LandingHook.Landed.Events, _ => Reset()),
-                Listen(DashHook.Dashed.Events, _ => release = repress = null));
+                Listen(LandingHook.Landed.Events, _ => Reset()));
         }).Share();
 
     internal static void Reset() {

@@ -1,7 +1,7 @@
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
-using SpeedrunGym.Game;
+using SpeedrunGym.Configuration;
 using SpeedrunGym.Tools;
 using static SpeedrunGym.Display.Widgets;
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Silksong.AssetHelper.ManagedAssets;
+using SpeedrunGym.Configuration;
 using SpeedrunGym.Game;
 using UnityEngine;
 using UnityEngine.ResourceManagement.AsyncOperations;

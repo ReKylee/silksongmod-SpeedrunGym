@@ -12,4 +12,13 @@ internal static class Conditions {
         internal bool Within(TimeSpan window, GameEvent after) =>
             action.Time >= after.Time && action.Time <= window.DeadlineAfter(after.Time);
     }
+
+    extension(InputEvent action) {
+        /// <summary>
+        /// Allow time spent waiting for the game to return control. If readiness
+        /// was unavailable, use the full interval for recognition only.
+        /// </summary>
+        internal bool RespondedWithin(TimeSpan window, GameEvent after) =>
+            action.Time >= after.Time && (action.DelayAfter(after) ?? action.ElapsedSince(after)) <= window;
+    }
 }

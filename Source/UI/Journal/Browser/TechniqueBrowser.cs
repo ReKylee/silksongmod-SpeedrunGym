@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SpeedrunGym.Configuration;
 using SpeedrunGym.Display;
-using SpeedrunGym.Game;
 using SpeedrunGym.Practice;
 using SpeedrunGym.Techniques;
 using UnityEngine;

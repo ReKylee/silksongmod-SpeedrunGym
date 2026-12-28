@@ -3,10 +3,6 @@ using SpeedrunGym.Techniques.Movement;
 
 namespace SpeedrunGym.Movement;
 
-internal enum WallHeightMode { Off, WithTiming, EveryWallJump, LinesOnly }
-internal enum StepJumpMode { Off, EveryJump, OnlyStepjump, WarnNonStepjump }
-internal enum RulerSide { Behind, FacingSide, Left, Right }
-
 /// <summary>
 /// Target height and allowed deviation in world units. Wall jumps use a single reference line.
 /// </summary>

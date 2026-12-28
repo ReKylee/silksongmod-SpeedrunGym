@@ -13,8 +13,9 @@ internal static class TripleHit {
     internal static readonly Pattern<Match> GroundStrike = Complete(NeedleReset.GroundOpening);
 
     internal static readonly Pattern<Match> AirStrike = Complete(
-        from jump in ShortJump.Before(Slash)
-        from slash in AirSlash.Before(Landing) with {
+        from jump in ShortJump with { ExpiresOn = Slash }
+        from slash in AirSlash with {
+            ExpiresOn = Landing,
             Missing = new Correction("No swing during the jump.", "Slash sideways as you jump.")
         }
         select (slash, jump));
@@ -36,7 +37,7 @@ internal static class TripleHit {
 
         return (
             from start in opening
-            from finish in AirDashSlash.Sequence with {
+            from finish in DashSlash.Air with {
                 Timeout = DashNailDash.AfterCancel,
                 Missing = new Correction("No air dash after the jump and slash.", "Dash forward in the air.")
             }
@@ -63,7 +64,7 @@ internal static class TripleHit {
         "Cancel a sprint attack with a dash. Tap Jump just before or after the second slash, then air dash low and slash sideways.",
         "Swing as soon as each dash allows.") {
         Aliases = "Triple hits",
-        DefaultMarginMs = 60f,
+        DefaultMarginMs = Pattern.DefaultMarginMs,
         Resources = [Video(28, 37)]
     };
 }

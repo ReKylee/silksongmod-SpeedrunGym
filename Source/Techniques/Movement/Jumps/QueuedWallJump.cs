@@ -9,12 +9,11 @@ namespace SpeedrunGym.Techniques.Movement;
 
 internal static class QueuedWallJump {
     internal static readonly Pattern<Game.WallJump> Sequence = WallJumpAttempt
-        .Where(attempt => attempt is Game.WallJump { Queued: true }, otherwise: Explain)
-        .Select(attempt => (Game.WallJump)attempt) with {
+        .OfType<Game.WallJump>(jump => jump.Queued, otherwise: Explain) with {
             Feedback = Describe
         };
 
-    private static Feedback[] Describe(Game.WallJump jump) {
+    private static IReadOnlyList<Feedback> Describe(Game.WallJump jump) {
         var report = new List<Feedback>(4);
         if (jump.InputDelay is { } delay)
             report.Add(new Duration("Walljump delay", delay, "Queue Jump sooner.") {
@@ -28,7 +27,7 @@ internal static class QueuedWallJump {
                 Frames = jump.Frame - queued.Frame
             });
         else if (WallCling.Held(jump) is { } held) report.Add(held);
-        return report.ToArray();
+        return report;
     }
 
     private static Feedback? Explain(Game.GameEvent attempt) => attempt switch {
@@ -53,7 +52,7 @@ internal static class QueuedWallJump {
         [new(Sequence)],
         "Queue Jump while approaching the wall. Use Wall cling to time a jump from contact.",
         "Jump as soon as the wall comes within reach.") {
-        DefaultMarginMs = 60f,
+        DefaultMarginMs = Pattern.DefaultMarginMs,
         AvailabilityWarning = static () => (Game.Availability.HasCloak, Game.Availability.CloaklessQueue) switch {
             (false, false) => "Queued walljumps require Drifter's Cloak on this version.",
             (false, null) => "Without Drifter's Cloak, only confirmed walljumps can be measured.",

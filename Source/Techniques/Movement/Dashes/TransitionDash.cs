@@ -15,10 +15,9 @@ internal static class TransitionDash {
         from controlReturned in RoomEntry
         from dash in ForwardDash
         where !dash.Airborne && dash.Time <= EntryWindow.DeadlineAfter(controlReturned.EnteredAt)
-        where (dash.DelayAfter(controlReturned) ?? dash.ElapsedSince(controlReturned)) <= DashWindow
+        where dash.RespondedWithin(DashWindow, after: controlReturned)
         select (controlReturned, dash)
     ) with {
-        Timeout = EntryWindow,
         Feedback = move => [Delay(move.controlReturned, move.dash, "Dash delay on entry",
             "Press Dash sooner as the room opens.", "Time from regaining control to starting the dash")]
     };
@@ -30,7 +29,7 @@ internal static class TransitionDash {
         "Dash as soon as control returns.") {
         Aliases = "Dash out of transitions",
         Rooms = RoomScope.OnEntry,
-        DefaultMarginMs = 60f,
+        DefaultMarginMs = Pattern.DefaultMarginMs,
         Resources = [Video(26, 38)]
     };
 }

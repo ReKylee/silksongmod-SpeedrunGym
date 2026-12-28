@@ -80,12 +80,6 @@ internal static class Moves {
         [.. PogoHit.Prompts]);
     internal static readonly Pattern<Slash> Dive = Pogo.Where(slash => slash.Downspike);
 
-    // A new launch or attack can replace the action being measured. Landing, Jump
-    // and Dash remain separate because they also finish many of these sequences.
-    internal static readonly Pattern<GameAction> Relaunch = DoubleJump | WallJump | Clawline;
-    internal static readonly Pattern<GameAction> Attack = Slash | SprintAttack | Casts;
-    internal static readonly Pattern<GameAction> FlightInterrupted = Relaunch | Attack | Bind | Float;
-
     internal static Pattern<Cast> Cast(Skill skill) => Casts.Where(cast => cast.Skill == skill);
 
     // Down modifies one confirmed action. It may already be held when that action starts.

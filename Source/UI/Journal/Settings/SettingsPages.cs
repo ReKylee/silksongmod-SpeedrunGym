@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
+using SpeedrunGym.Configuration;
 using SpeedrunGym.Display;
-using SpeedrunGym.Game;
 using UnityEngine;
 using Button = UnityEngine.UI.Button;
 using Text = UnityEngine.UI.Text;

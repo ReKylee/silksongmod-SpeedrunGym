@@ -1,5 +1,4 @@
 using SpeedrunGym.Game;
-using SpeedrunGym.Inputs;
 using SpeedrunGym.Sequences;
 using static SpeedrunGym.Techniques.Resource;
 

@@ -8,14 +8,13 @@ namespace SpeedrunGym.Techniques.Movement;
 
 internal static class SprintJump {
     internal static readonly Pattern<Game.Jump> Launch = SprintLaunch.Where(jump => !jump.UsedLedgeGrace);
-    internal static readonly Pattern<Game.Apex> Peak = Apex.Before(Landing, Dash, FlightInterrupted);
+    internal static readonly Pattern<Game.Apex> Peak = Apex with { ExpiresOn = Landing };
 
     internal static readonly Pattern<JumpRise> Sequence = (
         from launch in Launch with { Prompts = [.. Sprint.Prompts, Control.Jump.Hold] }
         from peak in Peak with { Prompts = [new(null, "reach full height")] }
         select new JumpRise(launch, peak)
     ) with {
-        RestartOnOpener = false,
         Timeout = JumpRise.Window,
         Feedback = Compare
     };

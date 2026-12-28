@@ -13,7 +13,7 @@ internal static class JumpRepress {
     internal static readonly Pattern<(Game.ButtonChange Release, Game.ButtonChange Press)> Sequence = (
         from release in Control.Jump.Released
         where release.CanMeasureJumpRepress
-        from press in Control.Jump.Pressed.Before(Landing, Dash)
+        from press in Control.Jump.Pressed with { ExpiresOn = Landing }
         where press.CanMeasureJumpRepress
         select (release, press)
     ) with {

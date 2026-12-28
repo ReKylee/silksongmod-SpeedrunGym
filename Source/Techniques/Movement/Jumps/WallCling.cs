@@ -10,8 +10,7 @@ internal static class WallCling {
     private const float MarginMs = 80;
 
     internal static readonly Pattern<Game.WallJump> Sequence = WallJumpAttempt
-        .Where(attempt => attempt is Game.WallJump { SlideStarted: not null })
-        .Select(attempt => (Game.WallJump)attempt) with {
+        .OfType<Game.WallJump>(jump => jump.SlideStarted != null) with {
             Prompts = WallJump.Prompts,
             Margin = TimeSpan.FromMilliseconds(MarginMs),
             Feedback = Describe

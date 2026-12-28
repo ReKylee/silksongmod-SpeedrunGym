@@ -1,5 +1,6 @@
 using System;
 using R3;
+using SpeedrunGym.Configuration;
 using SpeedrunGym.Game;
 using SpeedrunGym.Game.Hooks;
 using SpeedrunGym.Inputs;

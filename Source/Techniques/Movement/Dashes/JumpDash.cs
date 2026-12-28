@@ -11,14 +11,16 @@ namespace SpeedrunGym.Techniques.Movement;
 internal static class JumpDash {
     private static readonly TimeSpan Window = TimeSpan.FromMilliseconds(400);
     private static readonly Pattern<Game.Jump> Takeoff = Jump.Where(jump => !jump.Sprinting);
-    private static readonly Pattern<Game.Dash> Finish = ForwardAirDash.Before(Landing, Control.Sprint.Pressed)
-        .Until(FlightInterrupted) with { Prompts = [] };
+    private static readonly Pattern<Game.Dash> Finish = ForwardAirDash with {
+        Prompts = [],
+        ExpiresOn = Landing
+    };
     private static readonly Pattern<Game.Landing> FollowThrough = Landing with {
         Prompts = [.. Landing.Prompts, new(null, "repeat")]
     };
 
     private static readonly Pattern<(Game.ButtonChange Press, Game.Dash Dash)> AirDashInput = (
-        from press in Control.Sprint.Pressed.Before(Dash, Landing, FlightInterrupted)
+        from press in Control.Sprint.Pressed with { ExpiresOn = Landing }
         from dash in Finish with {
             Missing = new Correction("No air dash followed the press.", "Press Jump and Sprint together.")
         }
@@ -40,7 +42,7 @@ internal static class JumpDash {
     internal static readonly Pattern<(Game.ButtonChange JumpPress, Game.ButtonChange SprintPress,
         Game.Jump Launch, Game.Dash Dash)> TakeoffInput = (
         from buttons in Buttons
-        from launch in Takeoff.Before(Dash, Landing, Relaunch, Control.Jump.Pressed) with { Prompts = [] }
+        from launch in Takeoff with { Prompts = [] }
         from dash in Finish with {
             Missing = new Correction("No air dash followed takeoff.", "Hold Sprint through takeoff.")
         }

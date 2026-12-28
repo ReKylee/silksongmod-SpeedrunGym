@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using R3;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Sequences;
@@ -11,7 +12,7 @@ namespace SpeedrunGym.Techniques.Combat;
 internal static class SawtoothRetrigger {
     internal readonly record struct Match(Game.CircletEnd Previous, Game.ButtonChange Release, Game.CircletEnd Hit);
 
-    private static readonly TimeSpan Window = TimeSpan.FromMilliseconds(1200);
+    private static readonly TimeSpan Window = TimeSpan.FromMilliseconds(500);
 
     // The slash that finishes one pair can already have a release for the next.
     // Keep the activation identity so two callbacks in the same frame stay distinct.
@@ -30,9 +31,17 @@ internal static class SawtoothRetrigger {
     private static readonly Pattern<Game.Circlet> Cloak = Circlet.Where(start => !start.DoubleJump);
     private static readonly Pattern<Game.CircletEnd> Hit = End.Select(end => end.Slash) with { Prompts = [] };
 
+    // If a third slash starts before the second ends, the same callback can
+    // confirm the second hit and identify the retry it blocked.
+    private static Pattern<Ending> Blocker(Pattern<Ending> confirmation) =>
+        from retry in Circlet
+        from end in confirmation
+        where ReferenceEquals(retry, end.Slash.BlockedRetry?.Start)
+        select end;
+
     private static readonly Pattern<Game.CircletEnd> Reopen =
         from next in Cloak
-        from hit in Hit
+        from hit in Hit | Blocker(End).Select(end => end.Slash)
         where ReferenceEquals(next, hit.Start)
         select hit;
 
@@ -44,16 +53,14 @@ internal static class SawtoothRetrigger {
 
     // The game names the blocking slash. Waiting for it to end gives the actual negative gap.
     private static readonly Pattern<(Ending Previous, Game.CircletEnd Hit)> BeforeEnd =
-        from retry in Circlet
-        from previous in Retry
-        where ReferenceEquals(retry, previous.Slash.BlockedRetry?.Start)
+        from previous in Blocker(Retry)
         select (previous, previous.Slash.BlockedRetry!);
 
     // Show each opening input on the pin. Later pairs can reuse the release
     // that arrived while the previous pair was still waiting for damage.
     private static readonly Pattern<Match> FirstPair =
         from start in Circlet
-        from release in Control.Jump.Released.Before(End)
+        from release in Control.Jump.Released with { ExpiresOn = End }
         from pair in AfterEnd | BeforeEnd
         where ReferenceEquals(start, pair.Previous.Slash.Start)
         select new Match(pair.Previous.Slash, release, pair.Hit);
@@ -62,7 +69,7 @@ internal static class SawtoothRetrigger {
         from pair in AfterEnd
         select new Match(pair.Previous.Slash, pair.Previous.Release!, pair.Hit);
 
-    internal static readonly Pattern<Match> ReleaseDuringSlash = (FirstPair | NextPair).RepeatFrom(End) with {
+    internal static readonly Pattern<Match> ReleaseDuringSlash = (FirstPair | NextPair) with {
         Feedback = Describe
     };
 
@@ -70,15 +77,15 @@ internal static class SawtoothRetrigger {
         from end in End.Where(end => end.Release == null || end.Slash.BlockedRetry != null) with {
             Prompts = [.. Circlet.Prompts, .. CircletEnd.Prompts]
         }
-        from release in Control.Jump.Released.Before(Circlet)
+        from release in Control.Jump.Released with { ExpiresOn = Circlet }
         from next in Cloak
         where next.Within(Window, after: end.Slash)
         from hit in Hit
         where ReferenceEquals(next, hit.Start)
         select new Match(end.Slash, release, hit)
-    ).RepeatFrom(End) with { Feedback = Describe };
+    ) with { Feedback = Describe };
 
-    private static Feedback[] Describe(Match move) {
+    private static IReadOnlyList<Feedback> Describe(Match move) {
         var gap = new Duration("Gap between slashes", move.Previous, move.Hit.Start);
         if (ReferenceEquals(move.Previous.BlockedRetry, move.Hit))
             return [gap, new Correction("Cloak reopened too early.", "Wait for the previous slash to end.")];

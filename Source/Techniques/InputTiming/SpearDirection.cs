@@ -12,9 +12,8 @@ internal static class SpearDirection {
 
     private static readonly Pattern<Game.SpearWindup> Windup =
         (SpearWindup | ToolSelected)
-            .Where(input => input is Game.SpearWindup, otherwise: _ =>
-                new Correction("Quick Cast selected a tool slot.", ReleaseDirections))
-            .Select(input => (Game.SpearWindup)input) with {
+            .OfType<Game.SpearWindup>(otherwise: _ =>
+                new Correction("Quick Cast selected a tool slot.", ReleaseDirections)) with {
                 Prompts = [Control.Up.Release, Control.Down.Release with { Together = true }, .. SpearWindup.Prompts]
             };
 

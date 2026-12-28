@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using R3;
+using SpeedrunGym.Configuration;
 using SpeedrunGym.Game;
 using SpeedrunGym.Movement;
 using SpeedrunGym.Sequences;

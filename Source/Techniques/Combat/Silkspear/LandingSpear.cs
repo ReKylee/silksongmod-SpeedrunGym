@@ -13,8 +13,8 @@ internal static class LandingSpear {
 
     internal static readonly Pattern<Match> AfterLanding = (
         from landing in Landing with { Prompts = [.. Jump.Prompts, .. Landing.Prompts] }
-        from windup in SpearWindup.Before(Jump)
-        where windup.Grounded && windup.Within(Window, after: landing)
+        from windup in SpearWindup with { ExpiresOn = Jump, FinishWithin = Window }
+        where windup.Grounded
         from release in Silkspear.Fire
         select new Match(landing, windup, release)
     ) with { Feedback = Describe };
@@ -23,8 +23,7 @@ internal static class LandingSpear {
         from windup in SpearWindup.Where(cast => !cast.Grounded) with {
             Prompts = [.. Jump.Prompts, .. SpearWindup.Prompts]
         }
-        from landing in Landing.Before(Silkspear.Release, SpearEnd)
-        where landing.Within(Window, after: windup)
+        from landing in Landing with { ExpiresOn = Silkspear.Release | SpearEnd, FinishWithin = Window }
         from release in Silkspear.Fire
         select new Match(landing, windup, release)
     ) with { Feedback = Describe };

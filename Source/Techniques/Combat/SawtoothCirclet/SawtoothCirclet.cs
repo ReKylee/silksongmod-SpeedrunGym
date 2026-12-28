@@ -11,7 +11,7 @@ internal static class SawtoothCirclet {
             Feedback = slash => Report(slash)
         };
 
-    internal static Feedback[] Report(Game.CircletEnd slash, Feedback? followUp = null, Duration? timing = null) {
+    internal static IReadOnlyList<Feedback> Report(Game.CircletEnd slash, Feedback? followUp = null, Duration? timing = null) {
         List<Feedback> report = [];
         if (slash.Damage is { } amount) report.Add(new Damage("Circlet damage", amount));
         if (timing != null) report.Add(timing);
@@ -22,6 +22,6 @@ internal static class SawtoothCirclet {
                 report.Add(new Correction("Circlet dealt no damage.", "Open the cloak closer to the target."));
         }
         if (followUp != null) report.Add(followUp);
-        return report.ToArray();
+        return report;
     }
 }

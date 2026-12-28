@@ -12,16 +12,19 @@ internal static class PogoDash {
     internal const string DashDelay = "Dash delay";
     internal const string ResumeAdvice = "Repress Sprint as the pogo ends.";
 
+    private static readonly TimeSpan ResumeWindow = TimeSpan.FromMilliseconds(1000);
+    private static readonly TimeSpan GroundedResumeWindow = TimeSpan.FromMilliseconds(400);
+
     internal readonly record struct Match(Game.Jump Launch, Game.Slash Pogo, Game.Landing? Landing, Game.GameEvent Resume);
 
     internal static readonly Pattern<Game.Slash> DiveFromJump =
-        Dive.Before(Landing, Dash, Relaunch, SprintAttack, Casts, Float, Bind);
+        Dive with { ExpiresOn = Landing };
 
     internal static readonly Pattern<Match> Sequence;
 
     static PogoDash() {
         // Holding Sprint can resume the run without a new HeroDash.
-        var resume = (ForwardDash | Sprint).Until(FlightInterrupted) with {
+        var resume = (ForwardDash | Sprint) with {
             Missing = new Correction("Sprint did not resume.", "Repress Sprint as the pogo finishes.")
         };
         var airborne = resume.Select(action => (landing: (Game.Landing?)null, action));
@@ -29,20 +32,18 @@ internal static class PogoDash {
             from landing in Landing
             from action in resume
             select (landing: (Game.Landing?)landing, action)
-        ) with { Timeout = TimeSpan.FromMilliseconds(400) };
-
-        var followUp = (
-            from pogo in DiveFromJump with {
-                Prompts = [Control.Sprint.Release, .. Dive.Prompts]
-            }
-            from exit in (airborne | grounded) with { Prompts = [Control.Sprint.Press] }
-            select (pogo, exit.landing, exit.action)
-        ) with { FinishWithin = TimeSpan.FromMilliseconds(1500) };
+        ) with { Timeout = GroundedResumeWindow };
 
         Sequence = (
             from launch in SprintLaunch
-            from move in followUp
-            select new Match(launch, move.pogo, move.landing, move.action)
+            from pogo in DiveFromJump with {
+                Prompts = [Control.Sprint.Release, .. Dive.Prompts]
+            }
+            from exit in (airborne | grounded) with {
+                FinishWithin = ResumeWindow,
+                Prompts = [Control.Sprint.Press]
+            }
+            select new Match(launch, pogo, exit.landing, exit.action)
         ) with {
             Feedback = Describe
         };
@@ -55,7 +56,7 @@ internal static class PogoDash {
             Name = "Pogo Dashing",
             Aliases = "Dive dashing Wave dashing",
             AvailabilityWarning = DownspikeWarning,
-            DefaultMarginMs = 60f,
+            DefaultMarginMs = Pattern.DefaultMarginMs,
             Resources = [
                 MovementGuide("pogo-dashing--dive-dashing--wave-dashing"),
                 MovementClip("Pogo dash chain", "pogo-dashing.gif"),

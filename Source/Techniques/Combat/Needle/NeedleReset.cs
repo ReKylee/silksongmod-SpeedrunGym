@@ -8,15 +8,16 @@ namespace SpeedrunGym.Techniques.Combat;
 
 internal static class NeedleReset {
     internal static readonly Pattern<(Game.Slash Slash, Game.Jump Jump)> GroundOpening =
-        from slash in GroundSlash.Before(Jump)
+        from slash in GroundSlash with { ExpiresOn = Jump }
         from jump in ShortJump
         select (slash, jump);
 
-    private static readonly TimeSpan ResetWindow = TimeSpan.FromMilliseconds(1500);
+    // Leave room to diagnose a dash just after the attack cooldown has expired.
+    private static readonly TimeSpan ResetWindow = TimeSpan.FromMilliseconds(650);
 
     internal static readonly Pattern<(Game.Slash First, Game.Dash Dash, Game.Slash Last)> Air = (
         from first in AirSlash with { Prompts = [.. Jump.Prompts, .. Slash.Prompts] }
-        from finish in AirDashSlash.Sequence
+        from finish in DashSlash.Air
         select (First: first, finish.Dash, Last: finish.Slash)
     ) with {
         Timeout = ResetWindow,
@@ -25,11 +26,11 @@ internal static class NeedleReset {
 
     internal static readonly Pattern<(Game.Slash First, Game.Jump Jump, Game.Dash Dash, Game.Slash Last)> LowJump = (
         from start in GroundOpening
-        from finish in AirDashSlash.Sequence with {
-            Prompts = [.. AirDashSlash.Sequence.Prompts, new(null, "repeat")]
+        from finish in DashSlash.Air with {
+            Prompts = [.. DashSlash.Air.Prompts, new(null, "repeat")]
         }
         select (First: start.Slash, start.Jump, finish.Dash, Last: finish.Slash)
-    ).RepeatFrom(Slash) with {
+    ) with {
         Timeout = ResetWindow,
         Feedback = move => Reset(move.First, move.Dash, move.Last)
     };
@@ -67,7 +68,7 @@ internal static class NeedleReset {
         "Swing on the first frame the dash allows.") {
         Name = "Nail dash resets",
         Aliases = "Slash dash slash Nail dash canceling",
-        DefaultMarginMs = 60f,
+        DefaultMarginMs = Pattern.DefaultMarginMs,
         WaitingHint = remaining => remaining switch {
             3 => "Tap Jump for a short hop.",
             2 => "Air dash now to cancel the swing.",

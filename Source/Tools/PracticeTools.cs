@@ -1,4 +1,5 @@
 using System;
+using SpeedrunGym.Configuration;
 using SpeedrunGym.Game;
 using UnityEngine;
 

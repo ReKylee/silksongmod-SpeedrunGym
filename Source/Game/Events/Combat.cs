@@ -2,7 +2,10 @@ using System;
 
 namespace SpeedrunGym.Game;
 
-internal sealed record SprintAttack(double Time, ulong InputTick) : GameAction(Time, InputTick);
+internal sealed record SprintAttack(double Time, ulong InputTick) : GameAction(Time, InputTick) {
+    // Recovery varies with the crest and whether the attack connects.
+    internal static readonly TimeSpan RecoveryWindow = TimeSpan.FromMilliseconds(1000);
+}
 
 /// <summary>
 /// <paramref name="AttackNumber"/> is the hero's counter after the swing.

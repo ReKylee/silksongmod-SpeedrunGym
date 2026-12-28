@@ -15,11 +15,10 @@ internal enum Category { Movement, Combat, InputTiming }
 internal enum RoomScope { WithinRoom, OnEntry, AcrossExit }
 
 /// <summary>
-/// A playable variation. The saved pin uses <see cref="Technique.Id"/> and
-/// <see cref="Sequence.Key"/> so changing the journal text preserves the selection.
+/// The journal and saved pins identify a variation by its technique and label.
 /// </summary>
 internal readonly record struct Selection(Technique Technique, Sequence Sequence) {
-    internal string Key => Sequence.Key.Length == 0 ? Technique.Id : $"{Technique.Id}/{Sequence.Key}";
+    internal string Key => Sequence.Label.Length == 0 ? Technique.Id : $"{Technique.Id}/{Sequence.Label}";
 }
 
 /// <summary>
@@ -70,13 +69,8 @@ internal sealed class Technique(string id, string configKey, Category category, 
 /// supplies the prompts in the same order as its inputs. A follow-through shows what to
 /// play after the scored action. Its inputs never light up without confirmation.
 /// </summary>
-internal sealed class Sequence(IPattern pattern, string key = "", IPattern? followThrough = null) {
-    /// <summary>
-    /// Stable suffix of the saved pin. Existing variations use their original labels.
-    /// Set <see cref="Label"/> to rename a variation without changing its key.
-    /// </summary>
-    internal string Key { get; } = key;
-    internal string Label { get; init; } = key;
+internal sealed class Sequence(IPattern pattern, string label = "", IPattern? followThrough = null) {
+    internal string Label { get; } = label;
     internal IPattern Pattern { get; } = pattern;
     internal int? Length => Pattern.Length;
     internal IReadOnlyList<Prompt> Prompts { get; } = followThrough is null

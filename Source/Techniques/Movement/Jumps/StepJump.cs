@@ -19,7 +19,7 @@ internal static class StepJump {
 
     internal static readonly Pattern<Game.Jump> Buffered = Takeoff(
         from release in ReleaseSprint
-        from buffer in BufferJump.Before(Control.Sprint.Pressed)
+        from buffer in BufferJump
         select (release, buffer));
 
     internal static readonly Pattern<Game.Jump> Simultaneous = Takeoff(ReleaseSprint + BufferJump);
@@ -30,8 +30,7 @@ internal static class StepJump {
         from dash in ForwardDash
         where !dash.Airborne
         from press in inputs
-        from launch in Jump.Before(Control.Jump.Released, Control.Sprint.Pressed, Landing, DoubleJump, WallJump)
-            with { Prompts = [] }
+        from launch in Jump with { Prompts = [], ExpiresOn = Control.Jump.Released }
         where !launch.UsedLedgeGrace && launch.Within(BufferWindow, after: press.Release)
         select launch;
 
@@ -41,10 +40,12 @@ internal static class StepJump {
     private static Pattern<JumpRise> Finish(Pattern<Game.Jump> opening) {
         var step = (
             from launch in opening
-            from release in Control.Jump.Released.Before(Apex, Landing, Dash, FlightInterrupted) with {
+            from release in Control.Jump.Released with {
+                ExpiresOn = Apex | Landing,
                 Prompts = [Control.Jump.Release.WithContext("during peck")]
             }
-            from press in Control.Jump.Pressed.Before(Apex, Landing).Until(Dash, FlightInterrupted) with {
+            from press in Control.Jump.Pressed with {
+                ExpiresOn = Apex | Landing,
                 Prompts = [Control.Jump.Hold],
                 Missing = new Correction("No Jump press after releasing during the dip.",
                     "Press Jump again on the next input frame and hold it.")

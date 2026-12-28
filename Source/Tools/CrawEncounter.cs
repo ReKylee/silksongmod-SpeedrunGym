@@ -1,7 +1,7 @@
 using System;
 using HarmonyLib;
 using HutongGames.PlayMaker.Actions;
-using SpeedrunGym.Game;
+using SpeedrunGym.Configuration;
 
 namespace SpeedrunGym.Tools;
 

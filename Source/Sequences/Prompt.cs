@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SpeedrunGym.Game;
 
-namespace SpeedrunGym.Inputs;
+namespace SpeedrunGym.Sequences;
 
 /// <summary>
 /// An instruction for the journal and pins. A cue without a key describes a game event.
@@ -23,22 +23,4 @@ internal readonly record struct Prompt(Control? Key, string? Caption = null, str
         this with { Position = Position == 0 || count == null ? 0 : Position + count.Value };
 
     internal Prompt WithContext(string phrase) => this with { Caption = $"{Label} {phrase}" };
-}
-
-internal static class Instructions {
-    extension(Control control) {
-        internal Prompt Press => new(control);
-        internal Prompt Hold => new(control, control is Control.Axis axis
-            ? $"{axis.Negative.Label} or {axis.Positive.Label}" : null, "hold");
-        internal Prompt Release => new(control, control is Control.Axis axis
-            ? $"{axis.Negative.Label} and {axis.Positive.Label}" : null, "release");
-        internal Prompt Buffer => new(control, Verb: "buffer");
-        internal Prompt[] ReleaseAndTap => [control.Release, new(control, Verb: "tap")];
-        internal Prompt Short => new(control, Verb: "short");
-    }
-
-    extension(Control.Axis axis) {
-        internal Prompt Turn => new(axis, "", "turn");
-        internal Prompt Resume => new(axis, "moving", "resume");
-    }
 }

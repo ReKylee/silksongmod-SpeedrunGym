@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
-using SpeedrunGym.Game;
-using SpeedrunGym.Movement;
+using SpeedrunGym.Configuration;
 using SpeedrunGym.Techniques;
 using SpeedrunGym.Techniques.Movement;
 

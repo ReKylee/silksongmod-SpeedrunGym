@@ -1,9 +1,9 @@
 using System;
 using UnityEngine;
 using UnityEngine.UI;
+using SpeedrunGym.Configuration;
 using SpeedrunGym.Game;
 using SpeedrunGym.Practice;
-using SpeedrunGym.Inputs;
 using SpeedrunGym.Techniques;
 using static SpeedrunGym.Display.Widgets;
 

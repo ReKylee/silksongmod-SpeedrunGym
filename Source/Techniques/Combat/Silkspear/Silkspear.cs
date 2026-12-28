@@ -13,7 +13,8 @@ internal static class Silkspear {
     internal static readonly Pattern<Game.Cast> Release = Cast(Game.Skill.Silkspear) with {
         Prompts = [new(null, "spear released")]
     };
-    internal static readonly Pattern<Game.Cast> Fire = Release.Before(SpearEnd) with {
+    internal static readonly Pattern<Game.Cast> Fire = Release with {
+        ExpiresOn = SpearEnd,
         Missing = new Correction("Spear did not release.", "Let the spear release before cancelling.")
     };
     internal static readonly Pattern<Match> Sequence = From(SpearWindup);
@@ -24,21 +25,22 @@ internal static class Silkspear {
         from release in Fire
         select new Match(windup, release);
 
+    // Only the most recent attack can supply the cast delay for this windup.
     internal static Pattern<After<Game.Slash>> AfterPogo(Pattern<Game.SpearWindup> windup) =>
-        AfterAttack(Pogo, replacedBy: SprintAttack, windup);
+        AfterAttack(Pogo, windup with { ExpiresOn = SprintAttack });
 
     internal static Pattern<After<Game.SprintAttack>> AfterSprintAttack(Pattern<Game.SpearWindup> windup) =>
-        AfterAttack(SprintAttack, replacedBy: Slash, windup);
+        AfterAttack(SprintAttack, windup with {
+            ExpiresOn = Jump | Slash,
+            FinishWithin = Game.SprintAttack.RecoveryWindow
+        });
 
-    private static Pattern<After<T>> AfterAttack<T>(Pattern<T> attack, IPattern<Game.GameAction> replacedBy,
-        Pattern<Game.SpearWindup> windup) where T : Game.GameAction {
-        var cast = From(windup.Before(Dash, Clawline, Casts, replacedBy));
-        return (
-            from opener in attack
-            from spear in cast
-            select new After<T>(opener, spear)
-        ) with { Feedback = Describe };
-    }
+    private static Pattern<After<T>> AfterAttack<T>(Pattern<T> attack,
+        Pattern<Game.SpearWindup> windup) where T : Game.GameAction => (
+        from opener in attack
+        from spear in From(windup)
+        select new After<T>(opener, spear)
+    ) with { Feedback = Describe };
 
     private static Feedback[] Describe<T>(After<T> move) where T : Game.GameAction {
         var windup = move.Spear.Windup;

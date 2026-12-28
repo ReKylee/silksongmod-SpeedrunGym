@@ -44,7 +44,9 @@ internal abstract record Feedback {
     internal sealed record Blocked(string Reason) : Feedback;
     internal sealed record Correction(string Problem, string Advice) : Feedback;
 
-    internal static Outcome Grade(IReadOnlyList<Feedback> report) {
+    internal static Outcome Grade(IReadOnlyList<Feedback> report, Feedback? interruption = null) {
+        if (interruption is Blocked) return Outcome.Observed;
+        if (interruption != null) return Outcome.Missed;
         var outcome = Outcome.Success;
         for (int i = 0; i < report.Count; i++) {
             if (report[i] is Correction) return Outcome.Almost;
@@ -54,10 +56,11 @@ internal abstract record Feedback {
     }
 
     // Elapsed intervals (animation time, queue wait, etc.) are informative, never graded.
-    internal static void Append(List<Feedback> report, Feedback[] items, TimeSpan margin, TimeSpan? landingMargin = null) {
+    internal static void Append(List<Feedback> report, IReadOnlyList<Feedback> items,
+        TimeSpan margin, TimeSpan? landingMargin = null) {
         int start = report.Count;
         report.AddRange(items);
-        for (int i = 0; i < items.Length; i++) {
+        for (int i = 0; i < items.Count; i++) {
             if (items[i] is not Duration { LateAdvice: { } advice } delay) continue;
             var target = delay.Landing ? landingMargin ?? delay.Target ?? margin : margin;
             report[start + i] = delay with { Target = target, LateAdvice = null, Problem = null };

@@ -14,7 +14,10 @@ internal static class DashNailDash {
     // SprintAttack includes the opening dash. A hit can lift the hero before the cancel.
     private static Pattern<(Game.SprintAttack Attack, Game.Dash Cancel)> CancelWith(Pattern<Game.Dash> dash) =>
         from attack in SprintAttack
-        from cancel in dash.Before(Jump, Relaunch, Slash, Casts, Bind)
+        from cancel in dash with {
+            ExpiresOn = Jump | Slash,
+            FinishWithin = Game.SprintAttack.RecoveryWindow
+        }
         select (attack, cancel);
 
     internal static readonly Pattern<(Game.SprintAttack Attack, Game.Dash Cancel)> Sequence =
@@ -28,7 +31,7 @@ internal static class DashNailDash {
     // In a longer combo the player taps Sprint to cancel the attack.
     internal static readonly Pattern<(Game.SprintAttack Attack, Game.Dash Cancel)> Opening =
         CancelWith(ForwardDash with { Prompts = Control.Sprint.ReleaseAndTap })
-            .Where(move => (move.Cancel.DelayAfter(move.Attack) ?? move.Cancel.ElapsedSince(move.Attack)) <= AfterCancel);
+            .Where(move => move.Cancel.RespondedWithin(AfterCancel, after: move.Attack));
 
     internal static readonly Technique Definition = new(
         "dash-attack-dash", "Dash attack dashing", Category.Movement, "Dashes", "prompt_swiftstep",
@@ -36,7 +39,7 @@ internal static class DashNailDash {
         "Release Sprint during the attack so you can dash again as it ends.",
         "Dash as soon as the attack ends.") {
         Name = "Dash Attack Dashing",
-        DefaultMarginMs = 60f,
+        DefaultMarginMs = Pattern.DefaultMarginMs,
         Resources = [
             MovementGuide("dash-attack-dashing"),
             MovementClip("Sprint repress", "dash-attack-dashing.gif"),

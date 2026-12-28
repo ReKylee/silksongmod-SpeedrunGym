@@ -1,6 +1,6 @@
 using System;
 using HarmonyLib;
-using SpeedrunGym.Game;
+using SpeedrunGym.Configuration;
 using UnityEngine;
 
 namespace SpeedrunGym.Tools;

@@ -17,14 +17,15 @@ internal static class NeutralPogo {
     private const float AlignmentMarginMs = 40;
     private const string BufferJump = "Buffer Jump just before landing.";
 
-    private static readonly Pattern<IReadOnlyList<Game.GameAction>> FollowUp = AnyOrder([
+    private static readonly Pattern<IReadOnlyList<Game.GameAction>> FollowUp = AnyOrder(
         Jump with {
             Missing = new Correction("No jump followed the landing.", BufferJump)
         },
         Control.Move.Pressed with {
             Missing = new Correction("No new movement input followed the landing.", "Press Left or Right again after landing.")
         }
-    ], until: [Landing, Dash]) with {
+    ) with {
+        ExpiresOn = Landing,
         FinishWithin = TimeSpan.FromMilliseconds(350),
         Prompts = [Control.Move.Resume],
         Missing = new Correction("No jump or new movement input followed the landing.",
@@ -35,18 +36,19 @@ internal static class NeutralPogo {
         from launch in Jump
         where !launch.Sprinting
         from dive in PogoDash.DiveFromJump
-        from landing in Landing.Before(PogoContact, Dash, FlightInterrupted) with {
+        from landing in Landing with {
+            ExpiresOn = PogoContact,
             Prompts = [Control.Move.Release, Control.Jump.Buffer, .. Landing.Prompts],
             Feedback = Touchdown
         }
         from followUp in FollowUp
         select new Match(launch, dive, landing, followUp)
-    ).RepeatFrom(Jump) with {
+    ) with {
         Timeout = TimeSpan.FromMilliseconds(1500),
         Feedback = Describe
     };
 
-    private static Feedback[] Touchdown(Game.Landing landing) {
+    private static IReadOnlyList<Feedback> Touchdown(Game.Landing landing) {
         var report = new List<Feedback>(2);
         if (!landing.Neutral)
             report.Add(new Correction("You were moving sideways at landing.",
@@ -60,10 +62,10 @@ internal static class NeutralPogo {
                 Problem = offset < TimeSpan.Zero ? "You landed before the pogo ended." : "The pogo ended above the floor."
             });
 
-        return report.ToArray();
+        return report;
     }
 
-    private static Feedback[] Describe(Match pogo) {
+    private static IReadOnlyList<Feedback> Describe(Match pogo) {
         var landing = pogo.Landing;
         var report = new List<Feedback>(2);
         foreach (var action in pogo.FollowUp) {
@@ -72,7 +74,7 @@ internal static class NeutralPogo {
             if (landing.Neutral && action is Game.ButtonChange move)
                 report.Add(Delay(landing, move, "Movement delay", "Move sooner after landing.", "Landing to movement"));
         }
-        return report.ToArray();
+        return report;
     }
 
     internal static readonly Technique Definition = new(

@@ -1,7 +1,7 @@
 using BepInEx.Configuration;
 using SpeedrunGym.Techniques;
 
-namespace SpeedrunGym.Game;
+namespace SpeedrunGym.Configuration;
 
 /// <summary>
 /// Variations share their technique's switches and timing margins.

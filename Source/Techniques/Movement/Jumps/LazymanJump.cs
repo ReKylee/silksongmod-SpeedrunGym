@@ -14,7 +14,7 @@ internal static class LazymanJump {
 
     private static Pattern<JumpRise> Finish(Pattern<Game.Jump> opening) => (
         from launch in opening
-        from peak in SprintJump.Peak.Before(Control.Jump.Released)
+        from peak in Apex with { ExpiresOn = Landing | Control.Jump.Released }
         select new JumpRise(launch, peak)
     ) with {
         Timeout = JumpRise.Window,
