@@ -1,0 +1,61 @@
+using SpeedrunGym.Sequences;
+using SpeedrunGym.Techniques.Movement;
+using static SpeedrunGym.Sequences.Feedback;
+using static SpeedrunGym.Inputs.Moves;
+using static SpeedrunGym.Techniques.Resource;
+
+namespace SpeedrunGym.Techniques.Combat;
+
+internal static class TripleHit {
+    internal readonly record struct Match(Game.SprintAttack Attack, Game.Dash Cancel, Game.Slash Middle,
+        Game.Jump Jump, Game.Dash Dash, Game.Slash Last);
+
+    internal static readonly Pattern<Match> GroundStrike = Complete(NeedleReset.GroundOpening);
+
+    internal static readonly Pattern<Match> AirStrike = Complete(
+        from jump in ShortJump.Before(Slash)
+        from slash in AirSlash.Before(Landing) with {
+            Missing = new Correction("No swing during the jump.", "Slash sideways as you jump.")
+        }
+        select (slash, jump));
+
+    private static Pattern<Match> Complete(Pattern<(Game.Slash Slash, Game.Jump Jump)> pair) {
+        // Both middle actions share one deadline. The air dash and final slash each get their own.
+        var opening = (
+            from start in DashNailDash.Opening
+            from middle in pair with { Timeout = DashNailDash.AfterCancel }
+            where middle.Jump.Within(DashNailDash.AfterCancel, after: start.Cancel)
+               && middle.Slash.Within(DashNailDash.AfterCancel, after: start.Cancel)
+            select (start.Attack, start.Cancel, middle.Slash, middle.Jump)
+        ) with {
+            Feedback = move => {
+                var timing = Delay(move.Cancel, move.Slash, "Middle slash delay",
+                    "Slash sooner after the first dash.", "Cancel dash to middle swing");
+                return move.Slash.Direction.IsHorizontal ? [timing]
+                    : [timing, new Correction("The middle slash was vertical.", "Slash sideways as you jump.")];
+            }
+        };
+
+        return (
+            from start in opening
+            from finish in AirDashSlash.Sequence with {
+                Timeout = DashNailDash.AfterCancel,
+                Missing = new Correction("No air dash after the jump and slash.", "Dash forward in the air.")
+            }
+            select new Match(start.Attack, start.Cancel, start.Slash, start.Jump, finish.Dash, finish.Slash)
+        ) with {
+            Feedback = hit => hit.Last.Direction.IsHorizontal ? []
+                : [new Correction("The last slash was vertical.", "Slash sideways after the air dash.")]
+        };
+    }
+
+    internal static readonly Technique Definition = new(
+        "triple-hit", "Triple hit", Category.Combat, "Needle", "prompt_nail_art",
+        [new(GroundStrike, "Slash first"), new(AirStrike, "Jump first")],
+        "Cancel a sprint attack with a dash. Tap Jump just before or after the second slash, then air dash low and slash sideways.",
+        "Swing as soon as each dash allows.") {
+        Aliases = "Triple hits",
+        DefaultMarginMs = 60f,
+        Resources = [Video(28, 37)]
+    };
+}

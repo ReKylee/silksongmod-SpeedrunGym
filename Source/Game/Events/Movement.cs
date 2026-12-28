@@ -1,0 +1,67 @@
+using System;
+
+namespace SpeedrunGym.Game;
+
+internal sealed record Jump(double Time, ulong InputTick, bool UsedLedgeGrace, bool Sprinting, float Height)
+    : GameAction(Time, InputTick) {
+    internal TimeSpan? TimeOffLedge { get; init; }
+}
+
+internal sealed record DoubleJump(double Time, ulong InputTick) : GameAction(Time, InputTick);
+
+internal sealed record WallJump(double Time, ulong InputTick, bool Queued, bool FromSlide)
+    : GameAction(Time, InputTick) {
+    internal bool ContactJump { get; init; }
+    internal InputSample? QueuedAt { get; init; }
+    internal InputSample? SlideStarted { get; init; }
+    internal ButtonChange? Repress { get; init; }
+}
+
+internal sealed record WallJumpBlocked(double Time, bool DashingDown, bool HorizontalHeld) : GameEvent(Time) {
+    internal bool NonSlider { get; init; }
+    internal bool TooShort { get; init; }
+    internal TimeSpan? OutsideReach { get; init; }
+    internal float? Distance { get; init; }
+}
+
+internal sealed record JumpDip(double Time) : GameEvent(Time);
+
+internal sealed record JumpDipEnd(double Time, bool Launching) : GameEvent(Time);
+
+/// <summary>
+/// Negative alignment means the floor interrupted a downspike. Positive means it ended above the floor.
+/// </summary>
+internal sealed record Landing(double Time, bool Neutral, TimeSpan? Alignment = null) : GameEvent(Time);
+
+internal sealed record Apex(double Time, float Height, ulong? LastJumpRelease = null) : GameEvent(Time) {
+    internal float RiseFrom(Jump launch) => Math.Max(0, Height - launch.Height);
+}
+
+internal sealed record Sprint(double Time) : InputEvent(Time);
+
+internal sealed record Vault(double Time, bool FromDash, bool ClamberBlocked = false, bool OnConveyor = false)
+    : GameEvent(Time);
+
+internal sealed record Float(double Time, ulong InputTick) : GameAction(Time, InputTick);
+
+internal sealed record Dash(double Time, ulong InputTick, Direction Direction, bool Airborne, bool Binding, bool Protected)
+    : GameAction(Time, InputTick) {
+    internal TimeSpan? CooldownBefore { get; init; }
+}
+
+internal sealed record Clawline(double Time, ulong InputTick) : GameAction(Time, InputTick);
+
+internal sealed record ClawlineHit(double Time, bool Protected) : GameEvent(Time);
+
+internal sealed record RoomExit(double Time) : GameEvent(Time);
+
+/// <summary>
+/// Control returned after entering through a side gate. The room can finish loading earlier.
+/// </summary>
+internal sealed record RoomEntry(double Time, double EnteredAt) : GameEvent(Time);
+
+internal sealed record Brew(double Time, ulong InputTick) : GameAction(Time, InputTick);
+
+internal sealed record BrewBurst(double Time) : GameEvent(Time);
+
+internal sealed record BrewEnd(double Time) : GameEvent(Time);

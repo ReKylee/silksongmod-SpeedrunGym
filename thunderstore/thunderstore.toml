@@ -2,15 +2,16 @@
 schemaVersion = "0.0.1"
 
 [package]
-namespace = "jakobhellermann"
-description = "Utilities for practicing speedruns"
+namespace = "ReKylee"
+name = "SpeedrunGymPlus"
+description = "Practice Silksong speedrun techniques with live timing feedback, jump guides and per-technique charts. Disable SpeedrunGym before installing Plus."
 
-websiteUrl = "https://github.com/jakobhellermann/silksongmod-SpeedrunGym"
+websiteUrl = "https://github.com/ReKylee/silksongmod-SpeedrunGym"
 containsNsfwContent = false
 
 [package.dependencies]
-BepInEx-BepInExPack_Silksong = "5.4.2304"
-silksong_modding-AssetHelper = "1.0.0"
+silksong_modding-BepInExPack_Silksong = "1.0.3"
+silksong_modding-AssetHelper = "1.3.2"
 
 [build]
 icon = "./icon.png"
@@ -29,15 +30,13 @@ target = "/"
 source = "../CHANGELOG.md"
 target = "/"
 
-# additional files and directories can be added to the package like this:
-# [[build.copy]]
-# source = "./CHANGELOG.md"
-# target = "/"
+[[build.copy]]
+source = "../Assets/UI/NOTICES.txt"
+target = "/"
 
 [publish]
 repository = "https://thunderstore.io"
 communities = ["hollow-knight-silksong"]
 
 [publish.categories]
-# available categories can be found at https://github.com/thunderstore-io/ecosystem-schema/blob/master/games/data/hollow-knight-silksong.yml
 hollow-knight-silksong = ["mods", "utility"]

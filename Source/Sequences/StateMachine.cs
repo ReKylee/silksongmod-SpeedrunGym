@@ -1,0 +1,286 @@
+using System;
+using System.Collections.Generic;
+using R3;
+using SpeedrunGym.Game;
+
+namespace SpeedrunGym.Sequences;
+
+/// <summary>
+/// Routes a confirmed action through the current node. Each callback can take at most one edge.
+/// </summary>
+internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMargin = null, TimeSpan? landingMargin = null) {
+    // Only pending waits have a deadline. One game-thread check covers all recognizers.
+    private static readonly SortedList<(double Due, int Id), Action> waiting = new();
+    private static int nextId;
+    private readonly int id = nextId++;
+    private Action? reset;
+
+    /// <summary>
+    /// Discard the current match without dropping the subscriptions or reporting a missed input.
+    /// </summary>
+    internal void Reset() => reset?.Invoke();
+
+    internal static bool Pending => waiting.Count != 0;
+
+    internal static void Tick(double now) {
+        while (Pending && waiting.Keys[0].Due < now) waiting.Values[0]();
+    }
+
+    internal class Node(int? remaining, TimeSpan timeout = default) {
+        private Feedback.Correction? missing;
+
+        internal virtual int? Remaining { get; } = remaining;
+        internal TimeSpan ActionTimeout { get; } = timeout;
+        internal Dictionary<object, Transition> Outgoing { get; } = new();
+        internal virtual Feedback.Correction? Missing => missing;
+
+        internal virtual void Expect(Feedback.Correction correction) => SetHint(ref missing, correction);
+
+        protected static void SetHint(ref Feedback.Correction? hint, Feedback.Correction correction) {
+            if (hint != null && hint != correction)
+                throw new InvalidOperationException("Give alternatives a shared correction until a branch is chosen.");
+            hint = correction;
+        }
+
+        internal virtual void Add(object source, Transition edge) {
+            if (!Outgoing.TryAdd(source, edge))
+                throw new InvalidOperationException("Two transitions use the same action. Each input must have one destination.");
+        }
+
+        internal void Watch(bool waiting, int? slot = null) {
+            foreach (var edge in Outgoing.Values) {
+                if (slot != null && edge.Slot != slot) continue;
+                if (this is ActionGroup group && group.HasCaptured(edge.Slot)) continue;
+                edge.Timing?.Watch(waiting);
+            }
+        }
+    }
+
+    internal readonly record struct Transition(Node Target, Func<GameEvent, bool> TryAccept,
+        InputTiming? Timing, int Slot = 0);
+
+    // Distinct hooks can emit the same event type. Route by the original stream,
+    // even when several occurrences in the pattern listen to it.
+    private delegate IDisposable Subscribe(Action<object, GameEvent> advance, Action<Exception> recover, Action<Result> complete);
+    private readonly Dictionary<object, Subscribe> sources = [];
+    private readonly Node start = new(length);
+    private readonly Node finish = new(0);
+    private Node Current { get => field ?? start; set; }
+    internal int? Remaining => Current == start ? null : Current.Remaining;
+    private List<Action<List<Feedback>>>? assessments;
+    private Feedback? rejection;
+    private TimeSpan margin = inputMargin ?? TimeSpan.FromMilliseconds(60);
+    internal event Action? Cleared;
+
+    internal void Rejected<T>(Node target, T value, Func<T, Feedback?> explain) {
+        if (feedback && target != start) rejection = explain(value);
+    }
+
+    internal void Bind<T>(Connect<T> bind, Node from, Node to, TimeSpan timeout,
+        Func<T, bool> accept, Pattern<T> pattern) {
+        // Edges back to the start are cancellation boundaries, never scored actions.
+        if (!feedback || to == start) {
+            bind(this, from, to, timeout, accept);
+            return;
+        }
+
+        if (from != start && pattern.Missing is { } missing) from.Expect(missing);
+        var inherited = margin;
+        // Player settings override a sequence's default. Nested actions can still set a local tolerance.
+        margin = from == start && to == finish && inputMargin.HasValue
+            ? inputMargin.Value : pattern.Margin ?? inherited;
+        if (pattern.Feedback is { } describe) {
+            T captured = default!;
+            bool matched = false;
+            bind(this, from, to, timeout, value => {
+                captured = value;
+                matched = true;
+                return accept(value);
+            });
+
+            // Bind children first. Only the selected branch contributes to the final report.
+            var tolerance = margin;
+            (assessments ??= []).Add(report => {
+                if (matched) Feedback.Append(report, describe(captured), tolerance, landingMargin);
+            });
+            Cleared += () => {
+                matched = false;
+                captured = default!;
+            };
+        } else {
+            bind(this, from, to, timeout, accept);
+        }
+        margin = inherited;
+    }
+
+    private IReadOnlyList<Feedback> Evaluate() {
+        if (assessments == null) return [];
+        var report = new List<Feedback>(assessments.Count);
+        foreach (var assess in assessments) assess(report);
+        return report;
+    }
+
+    internal void Connect<T>(Node from, Node to, Observable<T> source, Func<T, bool> tryAccept, InputTiming? timing)
+        where T : GameEvent {
+        // A guard can depend on readiness even when a pin is the only listener.
+        from.Add(source, new(to, action => tryAccept((T)action), to != start ? timing : null));
+        if (sources.ContainsKey(source)) return;
+        sources.Add(source, (advance, recover, complete) =>
+            source.Subscribe(action => advance(source, action), recover, complete));
+    }
+
+    internal void CancelOn(Node from, Connect<GameEvent> boundary, TimeSpan timeout) {
+        if (from != start) boundary(this, from, start, timeout, _ => true);
+    }
+
+    /// <summary>
+    /// Subscribe once to each distinct source. Expiry and input both run on the game thread.
+    /// </summary>
+    internal Observable<Progress<T>> Compile<T>(Pattern<T> pattern) {
+        T? result = default;
+        pattern.Connect(this, start, finish, Pattern.DefaultActionTimeout, value => {
+            result = value;
+            return true;
+        });
+
+        return Observable.Create<Progress<T>>(observer => {
+            GameEvent? last = null;
+            int done = 0;
+            double due = 0;
+            Action? expire = null;
+
+            void MoveTo(Node next, GameEvent? action = null) {
+                if (Current != start) waiting.Remove((due, id));
+                if (next != Current) {
+                    // The press and its confirmed action can share a continuous wait.
+                    if (next != start) next.Watch(true);
+                    if (Current != start) Current.Watch(false);
+                    Current = next;
+                }
+                last = action;
+                if (action == null) return;
+                due = Current.ActionTimeout.DeadlineAfter(action.Time);
+                waiting.Add((due, id), expire ??= Expire);
+            }
+
+            void Clear() {
+                MoveTo(start);
+                done = 0;
+                result = default;
+                rejection = null;
+                Cleared?.Invoke();
+            }
+
+            void Interrupt(bool missingInput = true) {
+                bool pending = Current != start;
+                var reason = missingInput ? Current.Missing : rejection;
+                // A missed follow-up doesn't erase an earlier timing or direction mistake.
+                IReadOnlyList<Feedback> report = reason switch {
+                    null => [],
+                    _ when missingInput && assessments != null => [.. Evaluate(), reason],
+                    _ => [reason]
+                };
+                Clear();
+                if (pending || reason != null) observer.OnNext(new Progress<T>(0, length) {
+                    Outcome = reason switch {
+                        null => null,
+                        Feedback.Blocked => Outcome.Observed,
+                        _ => Outcome.Missed
+                    },
+                    Feedback = report
+                });
+            }
+
+            void Recover(Exception error) {
+                Clear();
+                observer.OnErrorResume(error);
+            }
+
+            // The game clock invokes this outside R3's observer error handling.
+            void Expire() {
+                try { Interrupt(); }
+                catch (Exception error) { Recover(error); }
+            }
+
+            void Advance(object source, GameEvent action) {
+                if (last != null && (action.Time > due || action.Time < last.Time || ChordEnded(Current, last, action)))
+                    Interrupt();
+                if (observer.IsDisposed) return;
+
+                if (!Current.Outgoing.TryGetValue(source, out var edge)) {
+                    // A unique opener starts a fresh attempt. Unrelated actions are ignored.
+                    if (Current == start || start.Outgoing.Count != 1 || !start.Outgoing.TryGetValue(source, out edge))
+                        return;
+                    Interrupt();
+                    if (observer.IsDisposed) return;
+                }
+
+                if (edge.Target == start) {
+                    if (edge.TryAccept(action)) Interrupt();
+                    return;
+                }
+
+                if (Current is ActionGroup group && group.HasCaptured(edge.Slot)) return;
+                if (!TimingFits(Current, last, action) || !edge.TryAccept(action)) {
+                    // A rejected action still happened. It cannot justify a missing-input hint.
+                    Interrupt(missingInput: false);
+                    return;
+                }
+
+                done++;
+                var next = edge.Target is ActionGroup { IsComplete: true } completed ? completed.End : edge.Target;
+                if (next == finish) {
+                    var report = Evaluate();
+                    var progress = new Progress<T>(done, done, result) {
+                        Outcome = feedback ? Feedback.Grade(report) : null,
+                        Feedback = report
+                    };
+                    Clear();
+                    observer.OnNext(progress);
+                    return;
+                }
+
+                MoveTo(next, action);
+                observer.OnNext(new Progress<T>(done, done + Remaining));
+            }
+
+            return Listen(observer, Advance, Recover, Clear);
+        }, rawObserver: true).Share();
+    }
+
+    private IDisposable Listen<T>(Observer<Progress<T>> observer, Action<object, GameEvent> advance,
+        Action<Exception> recover, Action clear) {
+        int remaining = sources.Count;
+        void Complete(Result result) {
+            if (result.IsFailure || --remaining == 0) observer.OnCompleted(result);
+        }
+
+        reset = clear;
+        var subscriptions = Disposable.CreateBuilder();
+        subscriptions.Add(Disposable.Create(() => {
+            reset = null;
+            clear();
+        }));
+        try {
+            foreach (var subscribe in sources.Values) {
+                subscriptions.Add(subscribe(advance, recover, Complete));
+                if (observer.IsDisposed) break;
+            }
+        } catch (Exception error) {
+            // Completion also disposes hooks already connected before a later hook failed.
+            observer.OnCompleted(Result.Failure(error));
+        }
+        return subscriptions.Build();
+    }
+
+    private static bool ChordEnded(Node current, GameEvent last, GameEvent action) =>
+        current is ActionGroup { SameTick: true } && last is GameAction previous &&
+        action is GameAction next && previous.InputTick != next.InputTick;
+
+    private static bool TimingFits(Node current, GameEvent? last, GameEvent action) {
+        if (action is not GameAction next || last is not GameAction previous) return true;
+        if (current is ActionGroup { SameTick: true }) return true;
+        // A raw input and its resulting action run in different phases of one update.
+        return next.InputTick != previous.InputTick || (previous is ButtonChange) != (next is ButtonChange);
+    }
+}

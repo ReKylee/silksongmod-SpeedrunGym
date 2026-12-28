@@ -1,0 +1,43 @@
+using SpeedrunGym.Sequences;
+using static SpeedrunGym.Sequences.Feedback;
+using static SpeedrunGym.Inputs.Moves;
+using static SpeedrunGym.Techniques.Resource;
+
+namespace SpeedrunGym.Techniques.Combat;
+
+internal static class WallSpear {
+    private static readonly Pattern<Silkspear.Match> Throw = Silkspear.From(SpearWindup with {
+        Prompts = [new(null, "enemy before wall"), .. SpearWindup.Prompts]
+    });
+
+    // Enemy damage and the wall cancel can arrive in either callback order.
+    internal static readonly Pattern<(Silkspear.Match Spear, Game.SpearContact First, Game.SpearContact? Second)> Sequence = (
+        from spear in Throw
+        from first in SpearContact.Before(SpearEnd)
+        from finish in SpearContact | SpearEnd
+        where finish is Game.SpearContact second ? first.Target != second.Target : first.Target == Game.SpearTarget.Wall
+        select (Spear: spear, First: first, Second: finish as Game.SpearContact)
+    ) with {
+        Feedback = move => {
+            var wall = move.Second is { Target: Game.SpearTarget.Wall } second ? second : move.First;
+            var travel = new Duration("Spear release to wall", move.Spear.Release, wall);
+            return move.Second is null
+                ? [travel, new Correction("Wall cancel without enemy damage.", "Line up a target before the wall.")]
+                : [travel];
+        }
+    };
+
+    internal static readonly Technique Definition = new(
+        "wall-spear", "Wall-cancel spear", Category.Combat, "Silkspear", "Silk Spear",
+        [new(Sequence)],
+        "Aim through the enemy into a nearby wall to bring the spear back sooner.",
+        "Damage the target and shorten the spear's return against the wall.") {
+        Name = "Wall cancel Spears",
+        Aliases = "Wounces Wall bounce spears",
+        Resources = [
+            CombatGuide("wall-cancel-spears"),
+            CombatClip("Grand Mother Silk", "wall-cancel-spear.gif"),
+            Video(22, 44),
+        ]
+    };
+}
