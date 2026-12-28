@@ -81,13 +81,18 @@ internal sealed class PinDisplay : IDisposable {
         if (anchor == Top) {
             // Keep long pins between the health masks and corner feedback. On narrow
             // displays the whole row fits below the masks instead.
-            const int masks = 690;
             const int results = ResultTile.Width + 40;
-            float gap = next.Width - masks - results;
-            if (gap < LayoutUtility.GetMinWidth(root)) offset.y = -222;
-            else {
-                width = Mathf.Min(width, gap);
-                offset.x = Mathf.Max(0, masks - (next.Width - width) / 2);
+            float minimum = LayoutUtility.GetMinWidth(root);
+            int left = 690;
+            if (next.Width - left - results < minimum) {
+                offset.y = -222;
+                left = 28;
+            }
+            float available = next.Width - left - results;
+            if (available >= minimum) {
+                width = Mathf.Min(width, available);
+                float inset = (next.Width - width) / 2;
+                offset.x = Mathf.Clamp(0, left - inset, inset - results);
             }
         }
 

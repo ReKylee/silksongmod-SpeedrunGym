@@ -23,8 +23,8 @@ internal static class ResultText {
 
     internal static string Message(Result result) {
         StringBuilder? message = null;
-        foreach (var item in result.Feedback) {
-            var line = item switch {
+        for (int i = 0; i < result.Feedback.Count; i++) {
+            var line = result.Feedback[i] switch {
                 Correction mistake => $"{mistake.Problem} {mistake.Advice}",
                 Blocked blocked => blocked.Reason,
                 Observation note => note.Description,
@@ -39,8 +39,11 @@ internal static class ResultText {
     /// The in-world cue has room for one suggestion. Prefer a corrective action over a description.
     /// </summary>
     internal static string? Compact(Result result) {
+        // An interrupted combo ends with the missing action, after any earlier timing corrections.
+        if (result is { Outcome: Outcome.Missed, Feedback: [.., Correction missing] }) return missing.Advice;
         string? cue = null;
-        foreach (var item in result.Feedback) {
+        for (int i = 0; i < result.Feedback.Count; i++) {
+            var item = result.Feedback[i];
             if (item is Correction mistake) return mistake.Advice;
             if (item is Blocked blocked) cue = blocked.Reason;
             if (item is Observation note) cue ??= note.Description;
@@ -50,9 +53,10 @@ internal static class ResultText {
 
     internal static string? Details(Result result, bool timing, bool frames) {
         StringBuilder? text = null;
-        foreach (var item in result.Feedback) {
-            var line = item switch {
+        for (int i = 0; i < result.Feedback.Count; i++) {
+            var line = result.Feedback[i] switch {
                 Duration duration when timing => $"{duration.Name}  {Format(duration, frames)}",
+                Duration { Frames: { } count } duration when frames => $"{duration.Name}  {FrameCount(count)}",
                 Height height when float.IsFinite(height.Value) => $"{height.Name}  {height.Value:0.###} units",
                 Damage damage => $"{damage.Name}  {damage.Value}",
                 ButtonState button => $"{button.Name}  {(button.Held ? "Held" : "Neutral")}",
@@ -76,8 +80,10 @@ internal static class ResultText {
             _ => $"{ms:0} ms"
         };
         if (!frames || duration.Frames is not { } count) return text;
-        return $"{text} ({count} {(count is 1 or -1 ? "frame" : "frames")})";
+        return $"{text} ({FrameCount(count)})";
     }
+
+    private static string FrameCount(int count) => $"{count} {(count is 1 or -1 ? "frame" : "frames")}";
 
     private static void AppendLine(ref StringBuilder? text, string line) {
         if (text == null) text = new StringBuilder();

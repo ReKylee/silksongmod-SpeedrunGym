@@ -13,7 +13,6 @@ internal static class NeutralPogo {
     internal readonly record struct Match(Game.Jump Launch, Game.Slash Dive, Game.Landing Landing,
         IReadOnlyList<Game.GameAction> FollowUp);
 
-    private static readonly TimeSpan Recovery = TimeSpan.FromMilliseconds(350);
     private const float AlignmentMarginMs = 40;
     private const string BufferJump = "Buffer Jump just before landing.";
 
@@ -25,7 +24,7 @@ internal static class NeutralPogo {
             Missing = new Correction("No new movement input followed the landing.", "Press Left or Right again after landing.")
         }
     ) with {
-        Timeout = Recovery,
+        FinishWithin = TimeSpan.FromMilliseconds(350),
         Prompts = [Control.Move.Resume],
         Missing = new Correction("No jump or new movement input followed the landing.",
             "Buffer Jump just before landing, then move again.")
@@ -35,14 +34,13 @@ internal static class NeutralPogo {
         from launch in Jump
         where !launch.Sprinting
         from dive in Dive.Before(Landing, Dash)
-        from landing in Landing.Before(PogoHit, Dash) with {
+        from landing in Landing.Before(PogoContact, Dash) with {
             Prompts = [Control.Move.Release, Control.Jump.Buffer, .. Landing.Prompts],
             Feedback = Touchdown
         }
         from followUp in FollowUp
-        where followUp[^1].Within(Recovery, after: landing)
         select new Match(launch, dive, landing, followUp)
-    ) with {
+    ).RepeatFrom(Jump) with {
         Timeout = TimeSpan.FromMilliseconds(1500),
         Feedback = Describe
     };

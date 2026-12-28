@@ -6,19 +6,23 @@ using static SpeedrunGym.Techniques.Resource;
 namespace SpeedrunGym.Techniques.Movement;
 
 internal static class DownDashGlide {
-    internal static readonly Pattern<(Game.PogoHit Hit, Game.Dash Dash)> Sequence = (
-        from hit in PogoHit
-        from dash in DownDash
-        select (hit, dash)
+    internal static readonly Pattern<(Game.PogoHit Hit, Game.Dash Dash, Game.DownDashEnd End)> Sequence = (
+        from hit in PogoContact
+        from dash in DownDash.Before(Landing, Slash, Clawline)
+        from end in DownDashEnd.Before(Dash, Slash, Clawline, Jump)
+        select (hit, dash, end)
     ) with {
-        Feedback = move => [new Duration("Pogo contact to down dash", move.hit, move.dash)]
+        Feedback = move => {
+            var timing = new Duration("Pogo contact to down dash", move.hit, move.dash);
+            return move.end.Glided ? [timing] : [timing, new Blocked("No forward glide. Dash down as the pogo connects near the floor.")];
+        }
     };
 
     internal static readonly Technique Definition = new(
         "down-dash-glide", "Down dash glide", Category.Movement, "Pogos", "prompt_hornet_umbrella",
         [new(Sequence)],
         "Dash down after a pogo hit for a brief burst of speed along the floor.",
-        "Hit with the pogo, then dash downward.") {
+        "Pogo an enemy or a background object, then dash downward before landing.") {
         Name = "Down Dash Glide (DDG)",
         Resources = [
             MovementGuide("down-dash-glide-ddg"),

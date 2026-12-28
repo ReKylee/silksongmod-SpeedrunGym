@@ -13,7 +13,7 @@ internal static class LandingSpear {
 
     internal static readonly Pattern<Match> AfterLanding = (
         from landing in Landing with { Prompts = [.. Jump.Prompts, .. Landing.Prompts] }
-        from windup in SpearWindup
+        from windup in SpearWindup.Before(Jump)
         where windup.Within(Window, after: landing)
         from release in Silkspear.Fire
         select new Match(landing, windup, release)

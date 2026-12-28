@@ -96,26 +96,26 @@ internal sealed class Settings(ConfigFile file) {
     private Selection? selected;
     private string? cachedKey;
 
-    /// <summary>
-    /// Keep the selection together. Only a changed config key needs resolving.
-    /// </summary>
-    internal Selection? Pinned {
-        get {
-            if (!PinEnabled.Value) return null;
-            var key = PinId.Value;
-            if (cachedKey != key) {
-                cachedKey = key;
-                selected = Resolve(key);
-            }
-            return selected;
+    internal Selection? Pinned => PinEnabled.Value ? ReadPin() : null;
+
+    // A hidden pin is still the starting point for Next. Choose a default only
+    // when the player actually shows the strip without a saved selection.
+    private Selection? ReadPin() {
+        var key = PinId.Value;
+        if (cachedKey != key) {
+            cachedKey = key;
+            selected = Resolve(key);
         }
+        if (selected == null && PinEnabled.Value) selected = Next(null);
+        return selected;
     }
 
-    private Selection Resolve(string key) {
+    private static Selection? Resolve(string key) {
+        if (string.IsNullOrEmpty(key)) return null;
         if (key == "brew-movement") key = TransBrew.Definition.Id;
         foreach (var pin in Choices())
             if (pin.Technique.Id == key || pin.Key == key) return pin;
-        return Next(null);
+        return null;
     }
 
     internal void SelectPin(Selection pin) {
@@ -125,8 +125,8 @@ internal sealed class Settings(ConfigFile file) {
     }
 
     internal void CyclePin() {
-        if (Pinned is { } current) Remember(Next(current));
-        else PinEnabled.Value = true;
+        Remember(Next(ReadPin()));
+        PinEnabled.Value = true;
     }
 
     private void Remember(Selection pin) {

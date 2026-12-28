@@ -20,38 +20,45 @@ internal sealed class PracticeTargets(MonoBehaviour host, Settings settings) : I
     private Action<AsyncOperationHandle<GameObject>>? pending;
     private bool disposed;
 
-    internal bool Any => targets.Count != 0;
+    internal bool CanSpawn => CanPlace(HeroController.UnsafeInstance, SceneManager.GetActiveScene());
+    internal bool CanRemove => pending != null || targets.Exists(static target => target);
+    internal DummyContactDamage? Contact => targets.Count == 0 ? null : ContactMode;
 
-    internal void Spawn() {
-        if (disposed || pending != null) return;
+    private DummyContactDamage ContactMode => settings.ContactDamage.Value switch {
+        DummyContactDamage.Damage => DummyContactDamage.Damage,
+        DummyContactDamage.EffectOnly when TargetContact.SupportsHitEffects => DummyContactDamage.EffectOnly,
+        _ => DummyContactDamage.Off
+    };
+
+    internal bool Spawn() {
         var hero = HeroController.UnsafeInstance;
         var scene = SceneManager.GetActiveScene();
-        if (!CanPlace(hero, scene)) return;
+        if (!CanPlace(hero, scene)) return false;
 
         var request = reed.Load();
-        if (request.IsDone) {
-            Place(request, hero, scene);
-            return;
-        }
+        if (request.IsDone) return Place(request, hero, scene);
 
         pending = completed => {
             pending = null;
             Place(completed, hero, scene);
         };
         request.Completed += pending;
+        return true;
     }
 
-    private static bool CanPlace(HeroController hero, Scene scene) =>
-        hero && hero == HeroController.UnsafeInstance && hero.isActiveAndEnabled
-        && hero.cState is { transitioning: false, dead: false, hazardDeath: false }
-        && scene.IsValid() && scene.isLoaded && scene == SceneManager.GetActiveScene();
+    private bool CanPlace(HeroController hero, Scene scene) =>
+        !disposed && host && pending == null && hero && hero.isActiveAndEnabled
+        && hero.cState is { transitioning: false, dead: false, hazardDeath: false, hazardRespawning: false,
+            isInCutsceneMovement: false }
+        && scene.IsValid() && scene.isLoaded;
 
-    private void Place(AsyncOperationHandle<GameObject> request, HeroController hero, Scene scene) {
-        if (disposed || !host || !CanPlace(hero, scene)) return;
+    private bool Place(AsyncOperationHandle<GameObject> request, HeroController hero, Scene scene) {
+        if (!CanPlace(hero, scene) || hero != HeroController.UnsafeInstance || scene != SceneManager.GetActiveScene())
+            return false;
         if (request.Status != AsyncOperationStatus.Succeeded || !request.Result) {
             reed.Unload();
             Log.Warning("Could not load the training reed.");
-            return;
+            return false;
         }
 
         GameObject? instance = null;
@@ -64,12 +71,15 @@ internal sealed class PracticeTargets(MonoBehaviour host, Settings settings) : I
             instance = reed.InstantiateAsset();
             var target = instance.AddComponent<ReedTarget>();
             target.Prepare(position);
-            target.Apply(settings.ContactDamage.Value, settings.TakeKnockback.Value);
+            target.SetContact(ContactMode);
+            target.SetKnockback(settings.TakeKnockback.Value);
             targets.Add(target);
+            return true;
         }
         catch (Exception error) {
             if (instance) Object.Destroy(instance);
             Log.Error("Could not place the training reed", error);
+            return false;
         }
     }
 
@@ -82,9 +92,16 @@ internal sealed class PracticeTargets(MonoBehaviour host, Settings settings) : I
         targets.RemoveAll(static target => !target);
     }
 
-    internal void ApplySettings() {
-        foreach (var target in targets)
-            if (target) target.Apply(settings.ContactDamage.Value, settings.TakeKnockback.Value);
+    internal void Changed(object entry) {
+        bool contactChanged = entry == settings.ContactDamage;
+        if (!contactChanged && entry != settings.TakeKnockback) return;
+
+        // Changing knockback must not re-enable a contact temporarily disabled by Clawline.
+        foreach (var target in targets) {
+            if (!target) continue;
+            if (contactChanged) target.SetContact(ContactMode);
+            else target.SetKnockback(settings.TakeKnockback.Value);
+        }
     }
 
     internal void DespawnAll() {

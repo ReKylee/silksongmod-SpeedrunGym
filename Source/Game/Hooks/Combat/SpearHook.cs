@@ -14,13 +14,25 @@ internal static class SpearHook {
     private static readonly Observable<FsmState> states =
         HeroEvents.ForHero(hero => HeroEvents.States(hero, h => h.silkSpecialFSM));
 
+    // ThrowTool can turn Hornet and take over animation before the Turn clip starts.
+    // Ignore wall launches and the automatic flip inside the skill's own setup.
+    private static readonly Observable<int> turnFrames = HeroEvents.ForHero(hero =>
+        Observable.FromEvent(
+                handler => hero.FlippedSprite += handler,
+                handler => hero.FlippedSprite -= handler)
+            .Select(_ => hero.cState.wallSliding || hero.cState.isUsingSilkSkill ? -1 : Time.frameCount)
+            .Prepend(-1));
+
     internal static Observable<SpearWindup> Started() => states
         .Where(state => state.Name == "N Throw Start")
-        .Select(_ => {
+        .WithLatestFrom(turnFrames, (_, turnFrame) => {
             windupFrame = Time.frameCount;
+            var hero = HeroController.UnsafeInstance;
             var input = GameManager.UnsafeInstance.inputHandler.inputActions;
-            return new SpearWindup(Time.timeAsDouble, HeroController.UnsafeInstance.AnimCtrl.IsPlayingTurn(),
-                Control.Move.IsHeld(input), VerticalHeld(input));
+            float horizontal = Control.Move.Read(input);
+            bool turnedIntoCast = turnFrame == windupFrame && (hero.cState.facingRight ? horizontal > 0 : horizontal < 0);
+            return new SpearWindup(Time.timeAsDouble, turnedIntoCast || hero.AnimCtrl.IsPlayingTurn(),
+                horizontal != 0, VerticalHeld(input));
         });
 
     internal static void CancelSelection() => pending = null;

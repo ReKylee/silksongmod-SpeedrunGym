@@ -15,7 +15,7 @@ internal sealed class PromptStrip {
     private readonly bool compact;
     private readonly List<InputGroup> groups = [];
     private int used;
-    private int highlighted;
+    private (int Done, float Direction) highlighted;
     internal readonly RectTransform Root;
 
     internal PromptStrip(RectTransform parent, JournalArt art, bool compact) {
@@ -52,9 +52,11 @@ internal sealed class PromptStrip {
     /// The horizontal input for newly confirmed movement prompts.
     /// </param>
     internal void Highlight(int done, float direction) {
-        if (highlighted == done) return;
-        for (int i = 0; i < used; i++) groups[i].Highlight(highlighted, done, direction);
-        highlighted = done;
+        if (highlighted == (done, direction)) return;
+        // Two walljumps can finish on opposite sides before the first highlight fades.
+        int previous = highlighted.Done == done ? 0 : highlighted.Done;
+        for (int i = 0; i < used; i++) groups[i].Highlight(previous, done, direction);
+        highlighted = (done, direction);
     }
 
     private sealed class InputGroup {

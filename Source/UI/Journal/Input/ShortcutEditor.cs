@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using BepInEx.Configuration;
 using UnityEngine;
 using Text = UnityEngine.UI.Text;
@@ -39,7 +40,14 @@ internal sealed class ShortcutEditor {
         if (!Input.anyKeyDown) return;
         foreach (var key in Keys) {
             if (!Input.GetKeyDown(key)) continue;
-            target.Value = new KeyboardShortcut(key, Array.FindAll(Modifiers, Input.GetKey));
+            var chord = new KeyboardShortcut(key, Array.FindAll(Modifiers, Input.GetKey));
+            foreach (var (definition, entry) in target.ConfigFile) {
+                if (entry == target || entry is not ConfigEntry<KeyboardShortcut> other) continue;
+                if (!other.Value.Equals(chord)) continue;
+                caption!.text = $"In use by {definition.Key}";
+                return;
+            }
+            target.Value = chord;
             Cancel();
             return;
         }
@@ -53,10 +61,17 @@ internal sealed class ShortcutEditor {
         target = null;
     }
 
+    /// <summary>
+    /// Match the modifiers captured by the editor exactly, so F8 and Ctrl+F8 can
+    /// trigger different actions. Other gameplay keys can stay held.
+    /// </summary>
     internal static bool Pressed(KeyboardShortcut binding) {
         if (binding.MainKey == KeyCode.None || !Input.GetKeyDown(binding.MainKey)) return false;
-        foreach (var modifier in binding.Modifiers)
-            if (!Input.GetKey(modifier)) return false;
+        var required = binding.Modifiers;
+        foreach (var key in required)
+            if (!Input.GetKey(key)) return false;
+        foreach (var key in Modifiers)
+            if (key != binding.MainKey && Input.GetKey(key) && !required.Contains(key)) return false;
         return true;
     }
 

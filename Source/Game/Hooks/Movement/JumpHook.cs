@@ -31,10 +31,10 @@ internal static class JumpHook {
             __state = default;
             if (!Moves.Jump.HasObservers) return;
 
-            // CanJump consumes ledge grace before an ordinary airborne jump reaches this hook.
-            // Forced launches and BackOnGround's nested jump bypass that check.
+            // A Stepjump repress can use a fresh grace counter during ascent.
+            // Only a departure observed outside a jump counts as leaving a ledge.
             var state = __instance.cState;
-            bool ledge = checkSprint && !state.onGround && !state.doubleJumping
+            bool ledge = leftGroundAt.HasValue && checkSprint && !state.onGround && !state.doubleJumping
                 && !___startWithTinyJump && !___startWithWallsprintLaunch;
             bool queued = ___startWithAnyJump || ___startWithFullJump || ___jumpPressedWhileRelinquished;
             __state = new Launch(ledge, queued);
@@ -53,6 +53,7 @@ internal static class JumpHook {
             leftGroundAt = null;
             Moves.Jump.Raise(new Jump(now, InputManager.CurrentTick, usedLedgeGrace,
                 fromSprint || __instance.cState.shuttleCock, ((Component)__instance).transform.position.y) {
+                RisePerTick = __instance.JUMP_SPEED * Time.fixedDeltaTime,
                 InputDelay = queued ? TimeSpan.Zero : null,
                 TimeOffLedge = usedLedgeGrace && departure is { } left && left <= now ? GameTime.FromSeconds(now - left) : null
             });

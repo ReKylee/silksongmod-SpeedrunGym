@@ -5,6 +5,7 @@ namespace SpeedrunGym.Game;
 internal sealed record Jump(double Time, ulong InputTick, bool UsedLedgeGrace, bool Sprinting, float Height)
     : GameAction(Time, InputTick) {
     internal TimeSpan? TimeOffLedge { get; init; }
+    internal float RisePerTick { get; init; }
 }
 
 internal sealed record DoubleJump(double Time, ulong InputTick) : GameAction(Time, InputTick);
@@ -24,10 +25,6 @@ internal sealed record WallJumpBlocked(double Time, bool DashingDown, bool Horiz
     internal float? Distance { get; init; }
 }
 
-internal sealed record JumpDip(double Time) : GameEvent(Time);
-
-internal sealed record JumpDipEnd(double Time, bool Launching) : GameEvent(Time);
-
 /// <summary>
 /// Negative alignment means the floor interrupted a downspike. Positive means it ended above the floor.
 /// </summary>
@@ -39,8 +36,9 @@ internal sealed record Apex(double Time, float Height, ulong? LastJumpRelease = 
 
 internal sealed record Sprint(double Time) : InputEvent(Time);
 
-internal sealed record Vault(double Time, bool FromDash, bool ClamberBlocked = false, bool OnConveyor = false)
-    : GameEvent(Time);
+internal enum VaultExit { Landed, Stalled, Unmeasured, Mantled, ClamberBlocked, Conveyor }
+
+internal sealed record Vault(double Time, VaultExit Exit, float? Clearance = null) : GameEvent(Time);
 
 internal sealed record Float(double Time, ulong InputTick) : GameAction(Time, InputTick);
 
@@ -48,6 +46,8 @@ internal sealed record Dash(double Time, ulong InputTick, Direction Direction, b
     : GameAction(Time, InputTick) {
     internal TimeSpan? CooldownBefore { get; init; }
 }
+
+internal sealed record DownDashEnd(double Time, bool Glided) : GameEvent(Time);
 
 internal sealed record Clawline(double Time, ulong InputTick) : GameAction(Time, InputTick);
 

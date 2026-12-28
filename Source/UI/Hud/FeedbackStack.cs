@@ -18,6 +18,7 @@ internal sealed class FeedbackStack {
     private const int Gap = 6;
     private readonly Settings settings;
     private readonly JournalArt art;
+    private readonly RectTransform canvas, panel;
     private readonly Image backdrop;
     private Card? newestCorner;
     private readonly Card[] results = new Card[Capacity];
@@ -31,13 +32,14 @@ internal sealed class FeedbackStack {
     internal bool HasAnchors { get; private set; }
 
     internal FeedbackStack(RectTransform parent, JournalArt art, Settings settings) {
+        canvas = parent;
         this.settings = settings;
         this.art = art;
         placement = settings.Placement.Value;
         lastThree = settings.LastThree.Value;
-        var corner = Box(parent, "Corner feedback");
-        backdrop = corner.Backboard(.88f);
-        corner.SetVisible(false);
+        panel = Box(parent, "Corner feedback");
+        backdrop = panel.Backboard(.88f);
+        panel.SetVisible(false);
         notice = new Card(parent, art);
         for (int i = 0; i < results.Length; i++) results[i] = new Card(parent, art);
     }
@@ -101,10 +103,13 @@ internal sealed class FeedbackStack {
             if (card.Age >= lifetime) {
                 card.Hide();
                 active.RemoveAt(i);
-            } else if (card.Age > lifetime * .8f) {
-                card.Fade.alpha = (lifetime - card.Age) / (lifetime * .2f);
-                if (card == newestCorner) backdrop.canvasRenderer.SetAlpha(card.Fade.alpha);
+                continue;
             }
+            // Extending the display time can put a fading card back at full opacity.
+            float opacity = Mathf.Min(1, (lifetime - card.Age) / (lifetime * .2f));
+            if (card.Fade.alpha == opacity) continue;
+            card.Fade.alpha = opacity;
+            if (card == newestCorner) backdrop.canvasRenderer.SetAlpha(opacity);
         }
         if (count != active.Count) Layout();
     }
@@ -129,12 +134,18 @@ internal sealed class FeedbackStack {
         cornerHeight = 0;
         newestCorner = null;
         HasAnchors = false;
+        float available = canvas.rect.height - 2 * Inset;
         int remaining = lastThree ? Capacity : 1;
         for (int i = active.Count - 1; i >= 0; --i) {
             var card = active[i];
             HasAnchors |= card.Anchor.HasValue;
             var corner = card.Corner.Root;
             bool show = InCorner(card) && (card == notice || remaining > 0);
+            // Keep the newest complete results when multiple corrections fill the screen.
+            if (show && newestCorner != null && cornerHeight + corner.sizeDelta.y > available) {
+                show = false;
+                if (card != notice) remaining = 0;
+            }
             corner.SetVisible(show);
             if (!show) continue;
             newestCorner ??= card;
@@ -144,7 +155,6 @@ internal sealed class FeedbackStack {
         }
 
         // All corner results share one backdrop. It fades with the last visible result.
-        var panel = (RectTransform)backdrop.transform.parent;
         panel.SetVisible(newestCorner != null);
         if (newestCorner == null) return;
         backdrop.sprite = art.Backboard;

@@ -34,21 +34,30 @@ internal static class NeedleReset {
         Feedback = move => Reset(move.First, move.Dash, move.Last)
     };
 
-    private static Feedback[] Reset(Game.Slash first, Game.Dash dash, Game.Slash last) {
-        if (last.AttackNumber != first.AttackNumber + 1)
-            return [new Blocked("Use two consecutive swings.")];
-        if (last.CooldownSkipped > TimeSpan.Zero) return [];
+    internal static bool ConsecutiveSwings(Game.Slash first, Game.Slash last) =>
+        last.AttackNumber == first.AttackNumber + 1;
 
-        // The next swing overwrites the timer. Prefer the latest sample of the first swing's cooldown.
-        var elapsed = dash.ElapsedSince(first);
-        var remaining = dash.CooldownBefore ?? first.Cooldown - elapsed;
-        if (last.ElapsedSince(dash) < remaining) return [];
-        if (dash.CooldownBefore == TimeSpan.Zero && first.Cooldown > TimeSpan.Zero && elapsed >= first.Cooldown)
-            return [new Correction("The first swing's cooldown had expired when you dashed.",
-                "Dash sooner after the first attack.")];
-        return [new Blocked(remaining > TimeSpan.Zero
-            ? "The second swing came after the first swing's cooldown ended."
-            : "There was no attack cooldown to cancel.")];
+    private static Feedback[] Reset(Game.Slash first, Game.Dash dash, Game.Slash last) {
+        if (!ConsecutiveSwings(first, last))
+            return [new Blocked("Use two consecutive swings.")];
+
+        var toDash = new Duration("First swing to air dash", first, dash);
+        var remaining = dash.CooldownBefore ?? first.Cooldown - toDash.Value;
+        var toSwing = last.ElapsedSince(dash);
+        if (last.CooldownSkipped > TimeSpan.Zero || toSwing < remaining) return [toDash];
+
+        // A parry can clear recovery early. An empty timer alone doesn't prove a late dash.
+        bool recoveredBeforeDash = first.Cooldown > TimeSpan.Zero && toDash.Value >= first.Cooldown;
+        if (!recoveredBeforeDash && remaining.GetValueOrDefault() <= TimeSpan.Zero)
+            return [toDash, new Blocked("There was no attack cooldown to cancel.")];
+
+        // Blame the dash only if the cooldown had already expired at the first
+        // opportunity to swing. Unknown readiness leaves the cause ungraded.
+        if (!recoveredBeforeDash && (last.DelayAfter(dash) is not { } delay || toSwing - delay < remaining))
+            return [toDash, new Blocked("The second swing came after the first swing's cooldown ended.")];
+
+        return [toDash, new Correction("The first swing's cooldown ended before the follow-up.",
+            "Dash sooner after the first attack.")];
     }
 
     internal static readonly Technique Definition = new(
@@ -59,9 +68,11 @@ internal static class NeedleReset {
         Name = "Nail dash resets",
         Aliases = "Slash dash slash Nail dash canceling",
         DefaultMarginMs = 60f,
-        WaitingHint = remaining => remaining == 1
-            ? "Swing as soon as the air dash allows."
-            : "Air dash now to cancel the swing.",
+        WaitingHint = remaining => remaining switch {
+            3 => "Tap Jump for a short hop.",
+            2 => "Air dash now to cancel the swing.",
+            _ => "Swing as soon as the air dash allows."
+        },
         Resources = [
             CombatGuide("nail-dash-resets"),
             CombatClip("Air reset", "nail-dash-reset.gif"),

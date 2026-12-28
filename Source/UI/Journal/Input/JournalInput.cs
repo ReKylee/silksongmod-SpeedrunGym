@@ -24,13 +24,14 @@ internal sealed class JournalInput : IDisposable {
     private int? closingFrame;
 
     internal bool Active { get; private set; }
-    internal GameObject? Selected => events.currentSelectedGameObject;
+    internal GameObject? Selected => keys.Selected;
 
-    internal JournalInput(RectTransform canvas, ShortcutEditor shortcuts) {
+    internal JournalInput(RectTransform canvas, RectTransform window, ShortcutEditor shortcuts) {
         var host = Box(canvas, "Journal input");
         host.SetVisible(false);
         events = host.gameObject.AddComponent<EventSystem>();
         keys = host.gameObject.AddComponent<JournalKeys>();
+        keys.Window = window;
         keys.Shortcuts = shortcuts;
         host.gameObject.AddComponent<StandaloneInputModule>().inputOverride = keys;
     }
@@ -65,7 +66,7 @@ internal sealed class JournalInput : IDisposable {
     /// </summary>
     internal void Close() {
         closingFrame = Time.frameCount;
-        events.SetVisible(false);
+        if (events) events.SetVisible(false);
     }
 
     internal void Advance() {

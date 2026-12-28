@@ -86,8 +86,21 @@ internal record Pattern<T> : IPattern<T> {
         }
     }
 
-    public void Connect(StateMachine machine, Node start, Node end, TimeSpan timeout, Func<T, bool> accept) =>
-        machine.Bind(Bind, start, end, Timeout ?? timeout, accept, this);
+    /// <summary>
+    /// All actions in this part must finish within one interval after the preceding action.
+    /// Apply the limit to a follow-up as a whole, before splitting into alternatives.
+    /// </summary>
+    internal TimeSpan? FinishWithin {
+        get;
+        init => field = value <= TimeSpan.Zero ? throw new ArgumentOutOfRangeException(nameof(value)) : value;
+    }
+
+    private TimeSpan ActionTimeout(TimeSpan fallback) => Timeout ?? FinishWithin ?? fallback;
+
+    public void Connect(StateMachine machine, Node start, Node end, TimeSpan timeout, Func<T, bool> accept) {
+        if (FinishWithin is { } duration) machine.Limit(start, duration);
+        machine.Bind(Bind, start, end, ActionTimeout(timeout), accept, this);
+    }
 
     /// <summary>
     /// Only accepted values advance the pattern. Supply <paramref name="otherwise"/> when the
@@ -111,13 +124,24 @@ internal record Pattern<T> : IPattern<T> {
         }) { Prompts = Prompts };
 
     /// <summary>
+    /// Let the same action finish one attempt and start the next. In a final group
+    /// the shared action may arrive before the other inputs.
+    /// </summary>
+    internal Pattern<T> RepeatFrom<TAction>(Move<TAction> action) where TAction : GameEvent => this with {
+        Bind = (machine, start, end, timeout, accept) => {
+            Bind(machine, start, end, timeout, accept);
+            machine.RepeatFrom(start, end, action.Events);
+        }
+    };
+
+    /// <summary>
     /// Each from clause appends one fixed path. Only guards and captures see live values.
     /// </summary>
     internal Pattern<TResult> SelectMany<TNext, TResult>(
         Func<Unit, Pattern<TNext>> next, Func<T, TNext, TResult> capture) {
         var right = next(Unit.Default);
         return new(Length + right.Length, (machine, start, end, timeout, accept) => {
-            var middle = new Node(right.Length + end.Remaining, right.Timeout ?? timeout);
+            var middle = new Node(right.Length + end.Remaining, right.ActionTimeout(timeout)) { Limit = start.Limit };
             T first = default!;
             machine.Cleared += () => first = default!;
 
@@ -163,7 +187,11 @@ internal static class Pattern {
 
     private static Pattern<T> Choice<T>(IPattern<T> first, IPattern<T> second) =>
         new(first.Length == second.Length ? first.Length : null, (machine, start, end, timeout, accept) => {
+            // Before the first event both alternatives share the same wait.
+            var limit = start.Limit;
             first.Connect(machine, start, end, timeout, accept);
+            if (start.Limit != limit)
+                throw new InvalidOperationException("Apply FinishWithin to the whole choice.");
             second.Connect(machine, start, end, timeout, accept);
         }) { Prompts = first.Prompts };
 

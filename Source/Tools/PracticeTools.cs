@@ -24,7 +24,9 @@ internal sealed class PracticeTools : IDisposable {
     internal static PracticeTools? Active { get; private set; }
     internal EnemyTint Tint { get; }
     internal CrawEncounter Craw { get; }
-    internal DummyContactDamage? Contact => targets.Any ? settings.ContactDamage.Value : null;
+    internal DummyContactDamage? Contact => targets.Contact;
+    internal bool CanSpawn => targets.CanSpawn;
+    internal bool CanRemove => targets.CanRemove;
 
     internal PracticeTools(MonoBehaviour host, Settings settings) {
         this.settings = settings;
@@ -35,9 +37,9 @@ internal sealed class PracticeTools : IDisposable {
     }
 
     /// <summary>
-    /// Places a dummy in front of Hornet once the reed asset loads. Leaving the room cancels the request.
+    /// Returns true if the dummy was placed or queued. Leaving the room cancels a queued request.
     /// </summary>
-    internal void Spawn() => targets.Spawn();
+    internal bool Spawn() => targets.Spawn();
 
     internal void DespawnAll() => targets.DespawnAll();
 
@@ -73,11 +75,12 @@ internal sealed class PracticeTools : IDisposable {
     internal void Changed(object entry) {
         if (entry == settings.Craw) Craw.Reset();
         if (entry == settings.TintEnabled) Tint.Reset();
-        if (entry == settings.ContactDamage || entry == settings.TakeKnockback) targets.ApplySettings();
+        targets.Changed(entry);
     }
 
-    internal void Leave() {
-        targets.CancelPending();
+    internal void Leave(bool changingRoom) {
+        if (changingRoom) targets.DespawnAll();
+        else targets.CancelPending();
         Craw.Reset();
         Tint.Reset();
     }

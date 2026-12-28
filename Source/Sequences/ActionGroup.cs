@@ -69,6 +69,7 @@ internal sealed class ActionGroup(Node end, int size, bool sameTick, TimeSpan ti
     }
 
     internal void Attach(StateMachine machine, Node start) {
+        Limit = start.Limit;
         // The first input can take any edge. Later inputs revisit this same node.
         foreach (var (source, edge) in Outgoing)
             start.Add(source, edge);

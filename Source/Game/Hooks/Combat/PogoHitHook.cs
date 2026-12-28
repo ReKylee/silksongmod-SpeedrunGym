@@ -21,3 +21,33 @@ internal static class PogoHitHook {
             Moves.PogoHit.Raise(new PogoHit(Time.timeAsDouble, ___hc.cState.downspikeInvulnerabilitySteps > 0));
     }
 }
+
+/// <summary>
+/// Breakable scenery can register a downward hit without kicking Hornet back up.
+/// Pods and balloons have separate callbacks for the strikes that actually bounce.
+/// </summary>
+[HarmonyPatch]
+internal static class ObjectPogoHook {
+    // HitResponded runs only after the target accepts the strike. A trigger overlap is insufficient.
+    [HarmonyPostfix, HarmonyPatch(typeof(HeroDownAttack), "OnHitResponded")]
+    private static void Scenery(in DamageEnemies.HitResponse __0, NailAttackBase ___attack, bool __runOriginal) {
+        if (__runOriginal && ___attack.IsDamagerActive &&
+            __0.Responder is IBreakerBreakable or BreakablePole or BreakablePoleSimple)
+            Contact(__0.Hit);
+    }
+
+    [HarmonyPostfix, HarmonyPatch(typeof(BouncePod), "DoBounce")]
+    private static void Pod(in HitInstance ___lastHit, bool __runOriginal) {
+        if (__runOriginal) Contact(___lastHit);
+    }
+
+    [HarmonyPostfix, HarmonyPatch(typeof(BounceBalloon), "Bounce")]
+    private static void Balloon(in HitInstance __0, bool __runOriginal) {
+        if (__runOriginal) Contact(__0);
+    }
+
+    private static void Contact(in HitInstance hit) {
+        if (!Moves.PogoContact.HasObservers || hit.IsHarpoon || hit.AttackType != AttackTypes.Nail) return;
+        Moves.PogoContact.Raise(new PogoHit(Time.timeAsDouble, Protected: false));
+    }
+}

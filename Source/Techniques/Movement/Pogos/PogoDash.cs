@@ -13,11 +13,8 @@ internal static class PogoDash {
     internal static readonly Pattern<Match> Sequence;
 
     static PogoDash() {
-        var window = TimeSpan.FromMilliseconds(1500);
-        var recovery = TimeSpan.FromMilliseconds(400);
-
         // Holding Sprint can resume the run without a new HeroDash.
-        var resume = (Dash | Sprint) with {
+        var resume = (ForwardDash | Sprint) with {
             Missing = new Correction("Sprint did not resume.", "Repress Sprint as the pogo finishes.")
         };
         var airborne = resume.Select(action => (landing: (Game.Landing?)null, action));
@@ -25,18 +22,21 @@ internal static class PogoDash {
             from landing in Landing
             from action in resume
             select (landing: (Game.Landing?)landing, action)
-        ) with { Timeout = recovery };
+        ) with { Timeout = TimeSpan.FromMilliseconds(400) };
 
-        Sequence = (
-            from launch in SprintLaunch
+        var followUp = (
             from pogo in Dive.Before(Landing, Dash) with {
                 Prompts = [.. Control.Sprint.Released.Prompts, .. Dive.Prompts]
             }
             from exit in (airborne | grounded) with { Prompts = [Control.Sprint.Press] }
-            where exit.action.Within(window, after: launch)
-            select new Match(launch, pogo, exit.landing, exit.action)
+            select (pogo, exit.landing, exit.action)
+        ) with { FinishWithin = TimeSpan.FromMilliseconds(1500) };
+
+        Sequence = (
+            from launch in SprintLaunch
+            from move in followUp
+            select new Match(launch, move.pogo, move.landing, move.action)
         ) with {
-            Timeout = window,
             Feedback = Describe
         };
 

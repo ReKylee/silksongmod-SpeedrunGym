@@ -41,6 +41,8 @@ internal sealed class Training(Settings settings, HeightGuide height) : IDisposa
     }
 
     internal void Configure() {
+        // Let the shared wall attempt stream reconnect after the height guide's takeoff listener.
+        pinOnly.Disposable = null;
         subscriptions.Clear();
         active.Clear();
         if (settings.Enabled.Value) {
@@ -70,9 +72,11 @@ internal sealed class Training(Settings settings, HeightGuide height) : IDisposa
             if (machine == pinned) Highlight(progress);
             if (progress.Outcome is not { } outcome) return;
             var result = new Result(entry.Technique, entry.Sequence, outcome, progress.Feedback);
+            var attempts = History[entry.Technique];
+            int slot = attempts.Append(result);
             if (progress.Match is WallJump jump)
-                RecordWallJump(jump, result);
-            else Record(result);
+                ReportAfterRise(jump, attempts, slot, result);
+            else Report(result);
         }
 
         // Only a wall launch has a measurement that finishes after the last input.
@@ -87,13 +91,15 @@ internal sealed class Training(Settings settings, HeightGuide height) : IDisposa
         Direction = InputHandler.SilentInstance?.inputActions is { } actions ? Control.Move.Read(actions) : 0;
     }
 
-    private void RecordWallJump(WallJump launch, Result result) =>
-        height.AfterRise(launch, rise => Record(rise is { } measured
-            ? result with { Feedback = [.. result.Feedback, new Feedback.Height("Walljump rise", measured)] }
-            : result));
+    private void ReportAfterRise(WallJump launch, AttemptHistory attempts, int slot, Result result) =>
+        height.AfterRise(launch, rise => {
+            var updated = rise is { } measured
+                ? result with { Feedback = [.. result.Feedback, new Feedback.Height("Walljump rise", measured)] }
+                : result;
+            if (attempts.TryReplace(slot, result, updated)) Report(updated);
+        });
 
-    private void Record(Result result) {
-        History[result.Technique].Append(result);
+    private void Report(Result result) {
         try { Recorded?.Invoke(result); }
         catch (Exception error) { Log.Error("Could not show practice feedback", error); }
     }

@@ -155,7 +155,7 @@ internal sealed class TechniqueBrowser {
     }
 
     internal void RefreshArt() {
-        if (!Root.gameObject.activeInHierarchy || page == null) return;
+        if (!Root || !Root.gameObject.activeInHierarchy || page == null) return;
         RefreshSectionIcons();
         entry.SetArt(icons);
         entry.RefreshBindings();

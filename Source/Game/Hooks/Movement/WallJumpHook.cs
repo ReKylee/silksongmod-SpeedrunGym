@@ -1,11 +1,9 @@
 using System;
 using R3;
 using HarmonyLib;
-using HutongGames.PlayMaker;
 using InControl;
 using UnityEngine;
 using SpeedrunGym.Inputs;
-using HeroBoxControl = HutongGames.PlayMaker.Actions.HeroBoxControl;
 
 namespace SpeedrunGym.Game.Hooks;
 
@@ -49,7 +47,7 @@ internal static class WallJumpHook {
                 Listen(Moves.Dash.Events, _ => release = repress = null));
         }).Do(onDispose: Reset).Share();
 
-    private static void Reset() {
+    internal static void Reset() {
         reached = queuedAt = slideStarted = null;
         release = repress = null;
         early = null;
@@ -119,12 +117,16 @@ internal static class WallJumpHook {
             });
         }
 
-        // BeginWallSlide changes the hero box only on a new slide. PlayMaker can also resize it directly.
-        [HarmonyPostfix, HarmonyPatch(typeof(HeroBox), nameof(HeroBox.HeroBoxWallSlide))]
-        private static void AfterSlide(HeroController ___heroCtrl, bool __runOriginal) {
-            if (!__runOriginal || !Moves.WallJumpAttempt.HasObservers || FsmExecutionStack.ExecutingAction is HeroBoxControl) return;
-            slideStarted = ___heroCtrl && ___heroCtrl.cState is { wallSliding: true, touchingWall: true, onGround: false }
-                && !___heroCtrl.wallLocked ? new InputSample(Time.timeAsDouble) : null;
+        // The game retries BeginWallSlide while already sliding. CanWallJump accepts
+        // the slide itself even when the separate contact flag is no longer set.
+        [HarmonyPrefix, HarmonyPatch(typeof(HeroController), "BeginWallSlide")]
+        private static void BeforeSlide(HeroController __instance, out bool __state) =>
+            __state = Moves.WallJumpAttempt.HasObservers && !__instance.cState.wallSliding;
+
+        [HarmonyPostfix, HarmonyPatch(typeof(HeroController), "BeginWallSlide")]
+        private static void AfterSlide(HeroController __instance, bool __state, bool __runOriginal) {
+            if (__state && __runOriginal && __instance.cState.wallSliding)
+                slideStarted = new InputSample(Time.timeAsDouble);
         }
 
         // TryQueueWallJumpInterrupt also returns true for an existing queue.

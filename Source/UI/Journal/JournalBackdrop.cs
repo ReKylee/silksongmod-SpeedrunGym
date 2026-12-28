@@ -11,6 +11,7 @@ namespace SpeedrunGym.Journal;
 /// </summary>
 internal sealed class JournalBackdrop {
     private readonly RawImage image;
+    private RenderTexture? snapshot;
 
     internal JournalBackdrop(RectTransform parent) {
         var rect = Box(parent, "World");
@@ -27,7 +28,7 @@ internal sealed class JournalBackdrop {
         var rig = GameCameras.SilentInstance;
         if (!rig || camera != rig.mainCamera) return;
         Camera.onPostRender -= CaptureWorld;
-        if (camera.activeTexture is not { } source) return;
+        if (!image || camera.activeTexture is not { } source) return;
 
         var previous = RenderTexture.active;
         RenderTexture? reduced = null;
@@ -47,6 +48,7 @@ internal sealed class JournalBackdrop {
             }
             image.texture = reduced;
             image.enabled = reduced;
+            snapshot = reduced;
         } catch (System.Exception error) {
             if (reduced) RenderTexture.ReleaseTemporary(reduced);
             Log.Error("Could not capture the journal backdrop", error);
@@ -57,9 +59,12 @@ internal sealed class JournalBackdrop {
 
     internal void Clear() {
         Camera.onPostRender -= CaptureWorld;
-        image.enabled = false;
-        if (image.texture is not RenderTexture texture) return;
-        image.texture = null;
-        RenderTexture.ReleaseTemporary(texture);
+        // Unity can destroy the canvas before the plugin releases the snapshot.
+        if (image) {
+            image.enabled = false;
+            image.texture = null;
+        }
+        if (snapshot) RenderTexture.ReleaseTemporary(snapshot);
+        snapshot = null;
     }
 }

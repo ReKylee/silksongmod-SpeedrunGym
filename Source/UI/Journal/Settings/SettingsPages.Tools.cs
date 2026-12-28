@@ -14,20 +14,37 @@ internal sealed partial class SettingsPages {
         var hint = Art.Text(target, "", 20, Silver);
         var actions = Row(target, "Targets", 36, alignment: TextAnchor.MiddleLeft);
         var spawn = Command(actions, "Spawn dummy", () => {
-            close();
-            tools.Spawn();
+            if (tools.Spawn()) close();
+            else {
+                Refresh();
+                hint.text = "Could not place a dummy here.";
+                hint.color = Gold;
+            }
         });
-        var remove = Command(actions, "Remove all", tools.DespawnAll);
+        var remove = Command(actions, "Remove all", () => {
+            tools.DespawnAll();
+            Refresh();
+        });
         refresh.Add(() => {
-            bool ready = HeroController.UnsafeInstance;
-            hint.text = ready ? "Place a target beside Hornet." : "Load a save to place a dummy.";
+            bool ready = tools.CanSpawn;
+            hint.text = ready ? "Place a target beside Hornet."
+                : HeroController.UnsafeInstance ? "Resume play and wait until Hornet can move."
+                : "Load a save to place a dummy.";
             hint.color = ready ? Silver : Gold;
-            spawn.interactable = remove.interactable = ready;
+            spawn.interactable = ready;
+            remove.interactable = tools.CanRemove;
         });
 
-        Choice(target, "Contact damage", settings.ContactDamage, new("Off", DummyContactDamage.Off),
-            new("Hit effects", DummyContactDamage.EffectOnly), new("Normal damage", DummyContactDamage.Damage));
-        Art.Text(target, "Hit effects make Hornet flinch without losing health.", 20, Silver);
+        var off = new Option<DummyContactDamage>("Off", DummyContactDamage.Off);
+        var damage = new Option<DummyContactDamage>("Normal damage", DummyContactDamage.Damage);
+        if (TargetContact.SupportsHitEffects) {
+            Choice(target, "Contact damage", settings.ContactDamage, off,
+                new("Hit effects", DummyContactDamage.EffectOnly), damage);
+            Art.Text(target, "Hit effects make Hornet flinch without losing health.", 20, Silver);
+        } else {
+            Choice(target, "Contact damage", settings.ContactDamage, off, damage);
+            Art.Text(target, "This version uses Off in place of Hit effects.", 20, Gold);
+        }
         Toggle(target, "Allow knockback", settings.TakeKnockback);
         var craw = controls.Section(left, "Greymoor craw", "Choose when the first craw dives.");
         Choice(craw, "Dive timing", settings.Craw, new("Normal", CrawMode.Normal), new("First flap", CrawMode.Early),

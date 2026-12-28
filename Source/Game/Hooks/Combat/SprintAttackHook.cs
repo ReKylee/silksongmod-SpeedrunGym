@@ -16,6 +16,7 @@ internal static class SprintAttackHook {
         if (FsmExecutionStack.ExecutingFsm is not { ActiveStateName: "Start Attack" } source ||
             source != __instance.sprintFSM?.Fsm) return;
 
+        Moves.SkillTiming.Reset();
         Moves.SprintAttack.Raise(new SprintAttack(Time.timeAsDouble, InputManager.CurrentTick));
     }
 }

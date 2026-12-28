@@ -122,8 +122,9 @@ internal sealed class RulerView {
         lastTop = top;
         feet.anchoredPosition = new Vector2(0, foot);
         if (showHead) head.anchoredPosition = new Vector2(0, top);
-        float highest = Mathf.Max(jump.Target?.Maximum ?? 0, Mathf.Max(jump.Peak ?? 0, jump.Previous ?? 0));
-        float lowest = Mathf.Min(0, foot);
+        float comparisonHeight = jump.Cloak ?? jump.Previous ?? 0;
+        float highest = Mathf.Max(jump.Target?.Maximum ?? 0, Mathf.Max(jump.Peak ?? 0, comparisonHeight));
+        float lowest = Mathf.Min(Mathf.Min(0, foot), comparisonHeight * unit);
         if (axis.anchoredPosition.y != lowest) axis.anchoredPosition = new Vector2(0, lowest);
         float height = Mathf.Max(highest * unit, top) - lowest + 12;
         if (axis.sizeDelta.y != height) axis.sizeDelta = new Vector2(3, height);
@@ -153,10 +154,12 @@ internal sealed class RulerView {
         float full = goal?.Center ?? 0;
         target.SetVisible(goal.HasValue);
         target.anchoredPosition = Vector2.up * (full * unit);
-        float span = goal.HasValue ? unit * (goal.Value.Maximum - goal.Value.Minimum) : 0;
-        band.SetVisible(span > 0);
-        band.sizeDelta = new Vector2(76, span);
-        band.anchoredPosition = target.anchoredPosition;
+        if (goal is { Tolerance: > 0 } range) {
+            // A wide pogo margin can reach the floor, clipping only the lower edge.
+            band.SetVisible(true);
+            band.sizeDelta = new Vector2(76, (range.Maximum - range.Minimum) * unit);
+            band.anchoredPosition = Vector2.up * ((range.Minimum + range.Maximum) * .5f * unit);
+        } else band.SetVisible(false);
 
         meter.SetVisible(jump.ShowMeter);
         marker.enabled = jump.Peak.HasValue;
@@ -189,7 +192,8 @@ internal sealed class RulerView {
         string note = jump.Pogo ? "Pogo" : "Peak";
         Color ink = Color.white;
         if (jump.ShowMeter && full > 0) note = Percent(rise, full * unit);
-        else if (jump.Peak is { } peak && jump.Target is { } range) {
+        // The walljump reference line never grades height.
+        else if (jump.Peak is { } peak && jump.Target is { } range && (jump.Pogo || range != HeightReference.Wall)) {
             bool below = peak < range.Minimum, above = peak > range.Maximum;
             note = below ? "Higher" : above ? "Lower" : "In band";
             ink = below || above ? Gold : Mint;

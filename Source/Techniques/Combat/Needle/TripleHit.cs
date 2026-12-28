@@ -23,9 +23,7 @@ internal static class TripleHit {
         // Both middle actions share one deadline. The air dash and final slash each get their own.
         var opening = (
             from start in DashNailDash.Opening
-            from middle in pair with { Timeout = DashNailDash.AfterCancel }
-            where middle.Jump.Within(DashNailDash.AfterCancel, after: start.Cancel)
-               && middle.Slash.Within(DashNailDash.AfterCancel, after: start.Cancel)
+            from middle in pair with { FinishWithin = DashNailDash.AfterCancel }
             select (start.Attack, start.Cancel, middle.Slash, middle.Jump)
         ) with {
             Feedback = move => {
@@ -44,9 +42,19 @@ internal static class TripleHit {
             }
             select new Match(start.Attack, start.Cancel, start.Slash, start.Jump, finish.Dash, finish.Slash)
         ) with {
-            Feedback = hit => hit.Last.Direction.IsHorizontal ? []
-                : [new Correction("The last slash was vertical.", "Slash sideways after the air dash.")]
+            Feedback = Finish
         };
+    }
+
+    private static readonly Correction ExtraAttack =
+        new("An extra attack interrupted the reset.", "Air dash straight after the middle slash.");
+    private static readonly Correction VerticalFinish =
+        new("The last slash was vertical.", "Slash sideways after the air dash.");
+
+    private static Feedback[] Finish(Match hit) {
+        bool consecutive = NeedleReset.ConsecutiveSwings(hit.Middle, hit.Last);
+        if (hit.Last.Direction.IsHorizontal) return consecutive ? [] : [ExtraAttack];
+        return consecutive ? [VerticalFinish] : [ExtraAttack, VerticalFinish];
     }
 
     internal static readonly Technique Definition = new(

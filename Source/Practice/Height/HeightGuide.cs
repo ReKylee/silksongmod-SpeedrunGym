@@ -34,7 +34,8 @@ internal sealed partial class HeightGuide(Settings settings) : IDisposable {
     internal void Configure() {
         subscriptions.Clear();
         stepGains.Clear();
-        Reset();
+        // Keep comparison marks until the room or jump physics change.
+        ClearFlight();
         if (!settings.Enabled.Value) return;
         if (settings.StepHeight.Value != StepJumpMode.Off) WatchStepGain();
 
@@ -72,23 +73,22 @@ internal sealed partial class HeightGuide(Settings settings) : IDisposable {
         events.Subscribe(onNext, Log.Error, Log.Completed).AddTo(ref subscriptions);
 
     private void WatchStepGain() {
-        if (settings[SprintJump.Definition].Enabled.Value) return;
+        bool tracksSprint = settings[SprintJump.Definition].Enabled.Value;
         if (!settings[StepJump.Definition].Enabled.Value) {
-            Watch(StepJump.Sequence.Select(step => step.Peak.RiseFrom(step.Launch)));
-            Watch(StepJump.OnSprintRelease.Select(step => step.Peak.RiseFrom(step.Launch)));
+            Watch(StepJump.Sequence.Select(step => (step.Launch, step.Peak)));
+            Watch(StepJump.OnSprintRelease.Select(step => (step.Launch, step.Peak)));
         }
-        bool lazy = settings[LazymanJump.Definition].Enabled.Value;
-        if (lazy && settings.StepHeight.Value == StepJumpMode.OnlyStepjump) return;
-        WatchHeld(StepJump.BufferedDip);
-        WatchHeld(StepJump.ReleaseDip);
+        if (!settings[LazymanJump.Definition].Enabled.Value) {
+            Watch(LazymanJump.Sequence);
+            Watch(LazymanJump.OnSprintRelease);
+        }
 
-        void WatchHeld(Pattern<StepJump.Opening> opening) =>
-            Watch(LazymanJump.Held(opening).Select(jump => jump.Peak.RiseFrom(jump.Launch))
-                .Where(rise => !lazy || rise <= SprintJump.FullHeightMaximum));
-
-        void Watch(Pattern<float> rise) {
+        void Watch(Pattern<(Jump Launch, Apex Peak)> rise) {
             var machine = new StateMachine(rise.Length, feedback: false);
-            Listen(machine.Compile(rise).Completed(), ReportGain);
+            Listen(machine.Compile(rise).Completed(), jump => {
+                if (!tracksSprint || !jump.Launch.Sprinting)
+                    ReportGain(jump.Peak.RiseFrom(jump.Launch));
+            });
             stepGains.Add(machine);
         }
     }
@@ -117,8 +117,7 @@ internal sealed partial class HeightGuide(Settings settings) : IDisposable {
     /// </summary>
     internal RulerSnapshot Update(HeroController? hero) {
         // Clinging to the next wall can postpone FallCheck indefinitely.
-        if (wallLaunch is { } launch && Time.timeAsDouble > StepJump.RiseWindow.DeadlineAfter(launch.Time))
-            Finish(null);
+        if (wallLaunch != null && RiseExpired(Time.timeAsDouble)) Finish(null);
         if (!hero || !settings.Enabled.Value) return default;
         if (!ruler.Visible) return settings.AlwaysShowLines.Value
             ? new RulerSnapshot { Visible = true, Right = Right(hero!.cState.facingRight) }
@@ -129,17 +128,23 @@ internal sealed partial class HeightGuide(Settings settings) : IDisposable {
         return ruler;
     }
 
+    internal void ResetInputs() {
+        pendingCloak = null;
+        foreach (var machine in stepGains) machine.Reset();
+    }
+
     /// <summary>
     /// Discard the active measurement and comparison heights when leaving the room.
     /// </summary>
     internal void Reset() {
+        // The launch is already in history. Never show an old card in the restored room.
+        afterRise = null;
         ClearFlight();
         physics = null;
         thrust = null;
         groundPeak = sprintPeak = wallPeak = pogoHeight = null;
 
-        // A dip in one room must never finish with an unrelated launch in the next.
-        foreach (var machine in stepGains) machine.Reset();
+        ResetInputs();
     }
 
     public void Dispose() {

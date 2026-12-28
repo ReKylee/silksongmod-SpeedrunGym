@@ -9,16 +9,23 @@ namespace SpeedrunGym.Journal;
 /// Ignore the opening frame so the press that opened the journal cannot also activate a control.
 /// </summary>
 internal sealed class JournalKeys : BaseInput {
+    internal RectTransform Window { private get; set; } = null!;
     internal ShortcutEditor Shortcuts { private get; set; } = null!;
     internal int OpenFrame { private get; set; }
 
     private bool Ready => Time.frameCount != OpenFrame;
     private bool Navigate => Ready && !Shortcuts.Busy;
 
-    private static HeroActions? Actions => InputHandler.SilentInstance?.inputActions;
+    // Automatic navigation searches every active canvas. Reject outside targets
+    // even if Move and Submit arrive in the same event-system update.
+    internal GameObject? Selected {
+        get {
+            var selected = EventSystem.current?.currentSelectedGameObject;
+            return selected && selected!.transform.IsChildOf(Window) ? selected : null;
+        }
+    }
 
-    internal static bool UsingController => InputHandler.SilentInstance?.lastActiveController
-        is BindingSourceType.DeviceBindingSource or BindingSourceType.UnknownDeviceBindingSource;
+    private static HeroActions? Actions => InputHandler.SilentInstance?.inputActions;
 
     internal static bool OpenPressed => Pressed(Actions?.MenuExtra)
         && UIManager._instance && UIManager._instance.menuState == GlobalEnums.MainMenuState.PAUSE_MENU;
@@ -43,15 +50,17 @@ internal sealed class JournalKeys : BaseInput {
     public override float GetAxisRaw(string axisName) {
         if (!Navigate) return 0;
         var actions = Actions;
-        return axisName switch {
+        int direction = axisName switch {
             "Horizontal" => Held(KeyCode.RightArrow, actions?.Right) - Held(KeyCode.LeftArrow, actions?.Left),
             "Vertical" => Held(KeyCode.UpArrow, actions?.Up) - Held(KeyCode.DownArrow, actions?.Down),
             _ => 0
         };
+        return direction != 0 && Selected ? direction : 0;
     }
 
     public override bool GetButtonDown(string buttonName) =>
         Navigate && buttonName == "Submit"
         && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)
-            || Input.GetKeyDown(KeyCode.Space) || Pressed(Actions?.MenuSubmit));
+            || Input.GetKeyDown(KeyCode.Space) || Pressed(Actions?.MenuSubmit))
+        && Selected;
 }

@@ -6,12 +6,13 @@ using static SpeedrunGym.Inputs.Moves;
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class SilkCapacity {
-    internal static readonly Pattern<(Game.Cast Cast, Game.Slash Slash)> Sequence = (
+    internal static readonly Pattern<(Game.Cast Cast, Game.SilkHit Hit)> Sequence = (
         from spend in (Casts | SilkHit).Where(action => action is Game.Cast { FullSpool: true }, otherwise: Explain) with {
             Prompts = [new(null, "full spool"), .. Casts.Prompts]
         }
-        from slash in Slash
-        select ((Game.Cast)spend, slash)
+        // A swing can miss. Only a silk-generating hit confirms that spending made room.
+        from hit in SilkHit.Where(hit => !hit.FullSpool, otherwise: Explain) with { Prompts = Slash.Prompts }
+        select ((Game.Cast)spend, hit)
     ) with {
         Timeout = TimeSpan.FromMilliseconds(800)
     };

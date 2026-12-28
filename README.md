@@ -36,7 +36,8 @@ also link to clips or guides that open in your browser.
 | --- | --- |
 | Pin | Keep one sequence on screen. To pin a specific sequence, click its star in Practice. Click it again to unpin. |
 | Track | Record attempts for that technique. Leave it off to follow the pinned inputs without recording results. |
-| Enabled | Show only the techniques you're tracking in the current tab. |
+| Pinned (P) | Show the technique with the pinned sequence. |
+| Tracked (T) | Show only the techniques you're tracking in the current tab. |
 | Tracking | Pause recording and feedback for all techniques. Your pinned inputs stay visible. |
 
 If the pinned inputs don't appear, check **Show inputs** under **Feedback**. In **Shortcuts**, bind **Toggle inputs**
@@ -47,9 +48,9 @@ to hide the strip and **Next sequence** to cycle through enabled sequences. You 
 ### Practice tips
 
 - For **Nail dash resets**, air dash between swings. Jump before the first swing or make a short hop just after it.
-- For **Dash slash into slash**, cancel a sprint attack with a forward dash, then swing sideways. Swing early to stay
-  in place or wait a little to lunge forward.
-- Start **Triple hit** with the same sprint attack and dash. Tap Jump just before the second slash, air dash forward
+- For **Dash slash into slash**, cancel a sprint attack with a forward dash, then swing sideways. Dash before the
+  sprint attack connects to stay in place or afterwards to lunge forward.
+- Start **Triple hit** with the same sprint attack and dash. Tap Jump just before or after the second slash, air dash forward
   while you're still low and slash sideways again. Compare the middle and final slashes in **Performance**.
 - **Wall cling** times the gap between touching the wall and pressing Jump. The card also shows your Jump repress
   and height gain when available. Turn on **Jump repress** separately to time other presses, such as opening the cloak.
@@ -70,8 +71,9 @@ You can also show frame counts, move the pinned inputs or turn on the speedomete
 | Missed | A required action failed or never happened. |
 | Observed | The mod recorded the move without grading it. |
 
-**Practice** shows your last 20 attempts. The percentage tells you how often you met every timing target on attempts
-the mod could score. For combos, the median uses the largest timing error from each attempt.
+**Practice** shows your last 20 attempts. The percentage and median use completed attempts with timing targets.
+For combos, the median uses the largest timing error from each attempt. If you miss a follow-up, earlier
+measurements still appear in **Performance**.
 
 Open **Performance** to compare inputs on the same attempt. The newest attempt is on the right. A gap means the mod
 couldn't measure that input. Green marks timings within your margin. Blue marks measurements such as walljump height.

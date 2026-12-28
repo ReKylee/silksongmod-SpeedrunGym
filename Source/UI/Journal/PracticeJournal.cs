@@ -36,7 +36,6 @@ internal sealed partial class PracticeJournal : IDisposable {
     private readonly SettingsPages preferences;
     private readonly TechniqueBrowser browser;
     private readonly List<Chapter> chapters = [];
-    private GameManager? manager;
     private Chapter? current;
     private int width, height;
     private bool disposed;
@@ -80,7 +79,7 @@ internal sealed partial class PracticeJournal : IDisposable {
             escape.rectTransform.Fill();
 
             shortcuts = new ShortcutEditor();
-            input = new JournalInput(canvas, shortcuts);
+            input = new JournalInput(canvas, window, shortcuts);
             preferences = new SettingsPages(controls, settings, shortcuts);
 
             var bar = Row(window, "Chapters", 4);
@@ -99,10 +98,9 @@ internal sealed partial class PracticeJournal : IDisposable {
                 return glyph;
             }
 
-            BindPauseMenu();
+            Pause(GameManager.UnsafeInstance?.isPaused == true);
             settings.Enabled.SettingChanged += TrackingChanged;
         } catch {
-            if (manager) manager!.GamePausedChange -= Pause;
             input?.Dispose();
             Object.Destroy(canvas.gameObject);
             throw;
@@ -130,27 +128,19 @@ internal sealed partial class PracticeJournal : IDisposable {
         }
     }
 
-    /// <summary>
-    /// Reconnects the launcher to the current game manager after a scene change.
-    /// </summary>
-    internal void BindPauseMenu() {
-        var source = GameManager.UnsafeInstance;
-        if (manager != source) {
-            if (manager) manager!.GamePausedChange -= Pause;
-            manager = source;
-            if (manager) manager!.GamePausedChange += Pause;
-        }
-        Pause(source && source.isPaused);
-    }
-
-    private void Pause(bool paused) {
+    internal void Pause(bool paused) {
         GamePaused = paused;
         launcher.SetVisible(!IsOpen && paused);
-        if (!paused || IsOpen) return;
+        if (IsOpen) return;
+        if (paused) RefreshLauncherGlyph();
+        else device.Dispose();
+    }
+
+    private void RefreshLauncherGlyph() {
         var ui = UIManager._instance;
         var actions = InputHandler.SilentInstance?.inputActions;
-        var skin = actions != null && JournalKeys.UsingController && ui && ui.uiButtonSkins
-            ? ui.uiButtonSkins.GetButtonSkinFor(actions.MenuExtra) : null;
+        var skin = actions != null && PromptDevice.UsingController && ui && ui.uiButtonSkins
+            ? ui.uiButtonSkins.GetControllerButtonSkinFor(actions.MenuExtra) : null;
         launcherGlyph.Bind(skin?.sprite);
         launcherGlyph.SetVisible(launcherGlyph.sprite);
         launcherCaption.rectTransform.Fill(launcherGlyph.sprite ? 40 : 8, 0, 8);
@@ -159,7 +149,7 @@ internal sealed partial class PracticeJournal : IDisposable {
     private void RefreshMenuGlyphs() {
         var ui = UIManager._instance;
         var skins = ui ? ui.uiButtonSkins : null;
-        bool controller = JournalKeys.UsingController;
+        bool controller = PromptDevice.UsingController;
         if (controller) SetGlyph(backGlyph, JournalKeys.Back);
         else {
             backGlyph.Bind(skins ? skins!.rectangleKey : null);
@@ -171,7 +161,7 @@ internal sealed partial class PracticeJournal : IDisposable {
         SetGlyph(nextChapter, JournalKeys.NextChapter);
 
         void SetGlyph(GlyphImage glyph, InControl.PlayerAction? action) {
-            glyph.Bind(controller && skins && action != null ? skins!.GetButtonSkinFor(action)?.sprite : null);
+            glyph.Bind(controller && skins && action != null ? skins!.GetControllerButtonSkinFor(action)?.sprite : null);
             glyph.enabled = glyph.sprite;
             glyph.SetVisible(glyph.sprite);
         }
@@ -205,6 +195,7 @@ internal sealed partial class PracticeJournal : IDisposable {
             backdrop.Capture();
             Resize();
             RefreshTracking();
+            RefreshMenuGlyphs();
             Select(current ?? chapters[0]);
             controls.Art.Icons.Request(browser.RefreshArt);
         } catch {
@@ -227,12 +218,13 @@ internal sealed partial class PracticeJournal : IDisposable {
         IsOpen = false;
         try {
             backdrop.Clear();
-            shortcuts.Cancel();
-            Remember();
             device.Dispose();
             focused = null;
+            if (!overlay) return;
+            shortcuts.Cancel();
+            Remember();
             overlay.SetVisible(false);
-            Pause(manager && manager!.isPaused);
+            Pause(GamePaused);
         } finally {
             input.Close();
             visibilityChanged(false);
@@ -246,7 +238,6 @@ internal sealed partial class PracticeJournal : IDisposable {
             Close();
         } finally {
             settings.Enabled.SettingChanged -= TrackingChanged;
-            if (manager) manager!.GamePausedChange -= Pause;
             input.Dispose();
             device.Dispose();
             if (canvas) Object.Destroy(canvas.gameObject);

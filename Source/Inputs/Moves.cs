@@ -12,6 +12,7 @@ namespace SpeedrunGym.Inputs;
 /// Variants refine those moves without opening another subscription.
 /// </summary>
 internal static class Moves {
+    internal static readonly InputTiming SlashTiming = new(Control.Attack, input => input.Hero.CanAttack());
     internal static readonly InputTiming SkillTiming = new(Control.Skill, input => input.CanCastSpear);
 
     internal static readonly Hook<Landing> Landing = new(new Prompt(null, "land"));
@@ -26,13 +27,12 @@ internal static class Moves {
         ApproachWall, new Prompt(null, "cling"), Control.Jump.Press);
     internal static readonly Hook<GameEvent> WallJumpAttempt = new(WallJumpHook.ObserveAttempts,
         prompts: [ApproachWall, Control.Jump.Buffer.WithContext("before contact")]);
-    internal static readonly Move<JumpDip> JumpDip = new(StepHook.DipStarted());
-    internal static readonly Move<JumpDipEnd> JumpDipEnd = new(StepHook.DipEnded());
     internal static readonly Move<Apex> Apex = new(ApexHook.Observe(Control.Jump.Released.Events));
-    internal static readonly Move<Vault> Vault = new(HeroEvents.Vaulted(),
+    internal static readonly Move<Vault> Vault = new(VaultHook.DashVaults(),
         new Prompt(null, "approach low ledge"), Control.Sprint.Press);
 
     internal static readonly Hook<Dash> Dash = Timed<Dash>(Control.Sprint.Timing);
+    internal static readonly Hook<DownDashEnd> DownDashEnd = new();
     internal static readonly Hook<Sprint> Sprint = Timed<Sprint>(Control.Sprint.Timing, hold: true);
     internal static readonly Hook<Clawline> Clawline = new(Control.Clawline.Press);
     private static readonly Prompt Hit = new(null, "Hit") { EffectFrame = "impact_slashes_050000" };
@@ -40,7 +40,7 @@ internal static class Moves {
     internal static readonly Hook<Float> Float = new(Control.Jump.Hold);
     internal static readonly Hook<Bind> Bind = new(Control.Bind.Hold);
 
-    internal static readonly Hook<Slash> Slash = Timed<Slash>(new(Control.Attack, input => input.Hero.CanAttack()));
+    internal static readonly Hook<Slash> Slash = Timed<Slash>(SlashTiming);
     internal static readonly Hook<SprintAttack> SprintAttack = new([.. Sprint.Prompts, .. Slash.Prompts]);
     internal static readonly Hook<Cast> Casts = new(Control.Skill.Press);
     internal static readonly Move<SpearWindup> SpearWindup = Timed(SkillTiming, SpearHook.Started());
@@ -79,6 +79,10 @@ internal static class Moves {
     internal static readonly Pattern<Slash> Pogo = Downward(Slash, slash => slash.Direction);
     internal static readonly Hook<PogoHit> PogoHit = new(
         [.. Jump.Prompts, .. Pogo.Prompts, Hit]);
+    // A single downward strike can trigger both an object bounce and the attack's own recoil.
+    internal static readonly Hook<PogoHit> PogoContact = new(
+        objects => PogoHit.Events.Merge(objects).DistinctUntilChangedBy(hit => hit.Frame),
+        prompts: [.. PogoHit.Prompts]);
     internal static readonly Pattern<Slash> Dive = Pogo.Where(slash => slash.Downspike);
 
     internal static Pattern<Cast> Cast(Skill skill) => Casts.Where(cast => cast.Skill == skill);

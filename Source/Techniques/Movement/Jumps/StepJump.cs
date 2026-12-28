@@ -9,11 +9,8 @@ using static SpeedrunGym.Techniques.Resource;
 namespace SpeedrunGym.Techniques.Movement;
 
 internal static class StepJump {
-    internal readonly record struct Opening(Game.Dash Dash, Game.ButtonChange SprintRelease,
-        Game.ButtonChange Buffer, Game.JumpDip Dip);
-
-    internal readonly record struct Match(Opening Start, Game.ButtonChange Release,
-        Game.ButtonChange Repress, Game.Jump Launch, Game.Apex Peak);
+    internal readonly record struct Match(Game.Jump Launch, Game.ButtonChange Release,
+        Game.ButtonChange Repress, Game.Apex Peak);
 
     private static readonly TimeSpan BufferWindow = TimeSpan.FromMilliseconds(400);
     internal static readonly TimeSpan RiseWindow = TimeSpan.FromMilliseconds(1500);
@@ -23,51 +20,39 @@ internal static class StepJump {
     private static readonly Pattern<Game.ButtonChange> BufferJump =
         Control.Jump.Pressed.Where(edge => edge.GroundDashing) with { Prompts = [Control.Jump.Buffer] };
 
-    internal static readonly Pattern<Opening> BufferedDip = EnterDip(
+    internal static readonly Pattern<Game.Jump> Buffered = Takeoff(
         from release in ReleaseSprint
         from buffer in BufferJump.Before(Control.Sprint.Pressed)
         select (release, buffer));
 
-    internal static readonly Pattern<Opening> ReleaseDip = EnterDip(ReleaseSprint + BufferJump);
+    internal static readonly Pattern<Game.Jump> Simultaneous = Takeoff(ReleaseSprint + BufferJump);
 
-    private static Pattern<Opening> EnterDip(Pattern<(Game.ButtonChange Release, Game.ButtonChange Buffer)> inputs) =>
+    // After Sprint is released the game can launch from a skid without entering
+    // the sprint jump animation. Measure from the first jump even if a repress starts another.
+    private static Pattern<Game.Jump> Takeoff(Pattern<(Game.ButtonChange Release, Game.ButtonChange Buffer)> inputs) =>
         from dash in ForwardDash
         where !dash.Airborne
         from press in inputs
-        from dip in JumpDip.Before(Control.Jump.Released, Control.Sprint.Pressed)
-        where dip.Within(BufferWindow, after: press.Release)
-        select new Opening(dash, press.Release, press.Buffer, dip);
+        from launch in Jump.Before(Control.Jump.Released, Control.Sprint.Pressed, Landing, DoubleJump, WallJump)
+            with { Prompts = [] }
+        where !launch.UsedLedgeGrace && launch.Within(BufferWindow, after: press.Release)
+        select launch;
 
-    internal static readonly Pattern<Game.Jump> Takeoff =
-        SprintJump.Launch.Before(JumpDipEnd.Where(end => !end.Launching), Landing, DoubleJump, WallJump)
-            with { Prompts = [] };
+    internal static readonly Pattern<Match> Sequence = Finish(Buffered);
+    internal static readonly Pattern<Match> OnSprintRelease = Finish(Simultaneous);
 
-    // The input update can occur on either side of the launch callback.
-    private static readonly Pattern<(Game.ButtonChange Press, Game.Jump Launch)> Lift = (
-        from press in Control.Jump.Pressed with { Prompts = [Control.Jump.Hold] }
-        from launch in Takeoff
-        select (press, launch)
-    ) | (
-        from launch in Takeoff
+    private static Pattern<Match> Finish(Pattern<Game.Jump> opening) => (
+        from launch in opening
+        from release in Control.Jump.Released.Before(Apex, Landing, Dash, DoubleJump, WallJump) with {
+            Prompts = [Control.Jump.Release.WithContext("during peck")]
+        }
         from press in Control.Jump.Pressed.Before(Apex, Landing, Dash, DoubleJump, WallJump) with {
+            Prompts = [Control.Jump.Hold],
             Missing = new Correction("No Jump press after releasing during the dip.",
                 "Press Jump again on the next input frame and hold it.")
         }
-        select (press, launch)
-    );
-
-    internal static readonly Pattern<Match> Sequence = Finish(BufferedDip);
-    internal static readonly Pattern<Match> OnSprintRelease = Finish(ReleaseDip);
-
-    private static Pattern<Match> Finish(Pattern<Opening> opening) => (
-        from start in opening
-        from release in Control.Jump.Released.Before(JumpDipEnd) with {
-            Prompts = [Control.Jump.Release.WithContext("during peck")]
-        }
-        from lift in Lift
-        where lift.Press.InputTick != release.InputTick && lift.Press.Within(RiseWindow, after: release)
         from peak in SprintJump.Peak
-        select new Match(start, release, lift.Press, lift.Launch, peak)
+        select new Match(launch, release, press, peak)
     ) with {
         Timeout = RiseWindow,
         Margin = JumpRepress.DefaultMargin,
@@ -83,6 +68,9 @@ internal static class StepJump {
         if (rise <= SprintJump.FullHeightMaximum)
             return [.. timing, gain, new Correction(
                 "No extra height.", "Try releasing Jump at a different point in the dip.")];
+        if (rise <= SprintJump.FullHeightMaximum + move.Launch.RisePerTick)
+            return [.. timing, gain, new Correction(
+                "Lazyman height.", "Adjust the release during the dip to gain another step.")];
         return [.. timing, gain];
     }
 

@@ -28,11 +28,12 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
     private PracticeHud? hud;
     private PracticeJournal? journal;
     private IDisposable? saves;
+    private GameManager? manager;
     private bool active;
     private bool editing, changed, autosave, trackingChanged;
     private int menuFrame = -1;
 
-    private bool Paused => journal is { BlocksGameInput: true } or { GamePaused: true };
+    private bool Paused => journal is { BlocksGameInput: true } || manager && manager!.isPaused;
 
     private void Awake() {
         Log.Source = Logger;
@@ -63,6 +64,7 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
 
     private void Start() {
         if (!active) return;
+        BindPause();
         saves = SaveStates.Listen(() => ResetRoom(false));
         if (art == null) return;
         try {
@@ -89,8 +91,8 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
             Config.SaveOnConfigSet = false;
             return;
         }
-        // Keep pending inputs visible while paused. Menu frames must not count toward a delay.
-        training.Reset();
+        // Pending inputs stay visible while inspecting the journal.
+        if (active && !(manager && manager!.isPaused)) ResumePractice();
         Config.SaveOnConfigSet = autosave;
         if (!changed) return;
         changed = false;
@@ -165,19 +167,55 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         catch (Exception error) { Log.Error("Could not reset practice on room exit", error); }
     }
 
+    private void BindPause() {
+        var current = GameManager.UnsafeInstance;
+        if (manager == current) return;
+        if (manager) manager!.GamePausedChange -= OnPause;
+        manager = current;
+        if (manager) manager!.GamePausedChange += OnPause;
+    }
+
+    private void OnPause(bool paused) {
+        if (!paused && !editing) ResumePractice();
+        try { journal?.Pause(paused); }
+        catch (Exception error) { DisableJournal(error); }
+    }
+
     private void SceneChanged(Scene previous, Scene current) {
+        BindPause();
         try {
             art?.Refresh();
-            journal?.BindPauseMenu();
+            journal?.Pause(manager && manager!.isPaused);
         }
         catch (Exception error) { DisableJournal(error); }
     }
 
+    // Neither a pause nor a same-room restore necessarily recreates the player or
+    // the input devices. Clear pending measurements together with their recognizers.
+    private static void ResetInputs() {
+        InputEvents.Reset();
+        WallJumpHook.Reset();
+        JumpHook.Reset();
+        LandingHook.Reset();
+        SpearHook.CancelSelection();
+        CircletHook.Reset();
+    }
+
+    private void ResumePractice() {
+        training.Reset();
+        height.ResetInputs();
+        ResetInputs();
+    }
+
     private void ResetRoom(bool changingRoom) {
-        training.Reset(changingRoom);
+        // Real doorways can finish a technique. A savestate replaces the timeline,
+        // so reconnect the streams that remember a previous cast, lift or contact.
+        if (changingRoom) training.Reset(changingRoom: true);
+        else training.Configure();
         height.Reset();
+        ResetInputs();
         hud?.Clear();
-        tools.Leave();
+        tools.Leave(changingRoom);
     }
 
     // Unity can destroy the journal canvas before the plugin during shutdown.
@@ -195,6 +233,7 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         Config.SettingChanged -= SettingChanged;
         GameManager.SceneTransitionBegan -= LeavingRoom;
         SceneManager.activeSceneChanged -= SceneChanged;
+        if (manager) manager!.GamePausedChange -= OnPause;
         Cleanup(() => saves?.Dispose());
         Cleanup(CircletHook.Reset);
         Cleanup(() => hooks.UnpatchSelf());

@@ -19,7 +19,7 @@ internal static class AirDashSlash {
     private static Feedback[] Describe(Game.Dash dash, Game.Slash slash) {
         var interval = Delay(dash, slash, "Final slash delay", "Slash sooner after the air dash.", "Air dash to swing");
         return slash.CooldownSkipped > TimeSpan.Zero
-            ? [interval, new Duration("Attack cooldown skipped by the swing", slash.CooldownSkipped)]
+            ? [interval, new Duration("Attack cooldown skipped", slash.CooldownSkipped)]
             : [interval];
     }
 

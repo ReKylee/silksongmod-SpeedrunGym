@@ -1,4 +1,5 @@
 using System;
+using R3;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Sequences;
 using static SpeedrunGym.Sequences.Feedback;
@@ -11,40 +12,64 @@ internal static class SawtoothRetrigger {
 
     private static readonly TimeSpan Window = TimeSpan.FromMilliseconds(1200);
 
+    // The slash that finishes one pair can already have a release for the next.
+    // Keep the activation identity so two callbacks in the same frame stay distinct.
+    private sealed record Ending(Game.CircletEnd Slash, Game.ButtonChange? Release) : Game.GameEvent(Slash.Time);
+
+    private static readonly Move<Ending> End = new(CircletEnd.Events.WithLatestFrom(
+        Control.Jump.Released.Events.WithLatestFrom(Circlet.Events, (release, start) => (start, release))
+            .Prepend(value: default),
+        (slash, input) => new Ending(slash, ReferenceEquals(input.start, slash.Start) ? input.release : null))
+        .Share(), [.. CircletEnd.Prompts]);
+
+    // One end can confirm a successful reopen and the cooldown rejection of its successor.
+    private static readonly Move<Ending> Retry = new(End.Events.Where(end => end.Slash.BlockedRetry != null));
+
     private static readonly Pattern<Game.CircletEnd> Reopen =
         from next in Circlet
-        from hit in SawtoothFloat.Activation with { Prompts = [] }
-        where ReferenceEquals(next, hit.Start)
-        select hit;
+        from hit in End with { Prompts = [] }
+        where !next.DoubleJump && ReferenceEquals(next, hit.Slash.Start)
+        select hit.Slash;
 
-    private static readonly Pattern<(Game.CircletEnd Previous, Game.CircletEnd Hit)> AfterEnd =
-        from previous in CircletEnd
-        from hit in Reopen
-        where hit.Start.Within(Window, after: previous)
+    private static readonly Pattern<(Ending Previous, Game.CircletEnd Hit)> AfterEnd =
+        from previous in End.Where(end => end.Release != null)
+        from hit in Reopen | Retry.Select(end => end.Slash.BlockedRetry!)
+        where ReferenceEquals(hit, previous.Slash.BlockedRetry) || hit.Start.Within(Window, after: previous.Slash)
         select (previous, hit);
 
     // The game names the blocking slash. Waiting for it to end gives the actual negative gap.
-    private static readonly Pattern<(Game.CircletEnd Previous, Game.CircletEnd Hit)> BeforeEnd =
+    private static readonly Pattern<(Ending Previous, Game.CircletEnd Hit)> BeforeEnd =
         from retry in Circlet
-        from previous in CircletEnd
-        where ReferenceEquals(retry, previous.BlockedRetry?.Start)
-        select (previous, previous.BlockedRetry!);
+        from previous in Retry
+        where ReferenceEquals(retry, previous.Slash.BlockedRetry?.Start)
+        select (previous, previous.Slash.BlockedRetry!);
 
-    internal static readonly Pattern<Match> ReleaseDuringSlash = (
+    // Show each opening input on the pin. Later pairs can reuse the release
+    // that arrived while the previous pair was still waiting for damage.
+    private static readonly Pattern<Match> FirstPair =
         from start in Circlet
-        from release in Control.Jump.Released.Before(CircletEnd)
-        from pair in (BeforeEnd | AfterEnd) with { Prompts = AfterEnd.Prompts }
-        where ReferenceEquals(start, pair.Previous.Start)
-        select new Match(pair.Previous, release, pair.Hit)
-    ) with { Feedback = Describe };
+        from release in Control.Jump.Released.Before(End)
+        from pair in AfterEnd | BeforeEnd
+        where ReferenceEquals(start, pair.Previous.Slash.Start)
+        select new Match(pair.Previous.Slash, release, pair.Hit);
+
+    private static readonly Pattern<Match> NextPair =
+        from pair in AfterEnd
+        select new Match(pair.Previous.Slash, pair.Previous.Release!, pair.Hit);
+
+    internal static readonly Pattern<Match> ReleaseDuringSlash = (FirstPair | NextPair).RepeatFrom(End) with {
+        Feedback = Describe
+    };
 
     internal static readonly Pattern<Match> ReleaseAfterSlash = (
-        from end in CircletEnd with { Prompts = [.. Circlet.Prompts, .. CircletEnd.Prompts] }
+        from end in End.Where(end => end.Release == null || end.Slash.BlockedRetry != null) with {
+            Prompts = [.. Circlet.Prompts, .. CircletEnd.Prompts]
+        }
         from release in Control.Jump.Released.Before(Circlet)
         from hit in Reopen
-        where hit.Start.Within(Window, after: end)
-        select new Match(end, release, hit)
-    ) with { Feedback = Describe };
+        where hit.Start.Within(Window, after: end.Slash)
+        select new Match(end.Slash, release, hit)
+    ).RepeatFrom(End) with { Feedback = Describe };
 
     private static Feedback[] Describe(Match move) {
         var gap = new Duration("Gap between slashes", move.Previous, move.Hit.Start);

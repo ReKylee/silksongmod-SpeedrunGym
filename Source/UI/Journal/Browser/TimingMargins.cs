@@ -23,11 +23,12 @@ internal sealed class TimingMargins {
         root.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>().padding = new UnityEngine.RectOffset(84, 84, 4, 4);
         var fields = Column(root, "Timing", 4);
         fields.Size(0, grow: 1);
-        input = new NumberField(fields, controls, "Input margin", 0, 250, " ms", value => {
+        var range = TechniqueSettings.MarginRange;
+        input = new NumberField(fields, controls, "Input margin", range.MinValue, range.MaxValue, " ms", value => {
             current.MarginMs!.Value = value;
             changed();
         }, compact: true);
-        landing = new NumberField(fields, controls, "Landing margin", 0, 250, " ms", value => {
+        landing = new NumberField(fields, controls, "Landing margin", range.MinValue, range.MaxValue, " ms", value => {
             current.LandingMarginMs!.Value = value;
             changed();
         }, compact: true);

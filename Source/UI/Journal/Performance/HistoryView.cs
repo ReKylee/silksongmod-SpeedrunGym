@@ -73,7 +73,7 @@ internal sealed class HistoryView {
         }
 
         summary.Update(attempts, detail, preferences.MarginMs?.Value, preferences.LandingMarginMs?.Value);
-        outcomes.Outcomes(attempts, summary.Count);
+        outcomes.Outcomes(attempts, summary);
         var result = attempts[^1];
         string title = ResultText.Title("Last attempt", result.Sequence);
         latest.Show(result.Outcome, title, ResultText.Message(result),
@@ -89,7 +89,7 @@ internal sealed class HistoryView {
     /// and last attempt still show the results recorded during play.
     /// </summary>
     internal void UpdateMargins(AttemptHistory attempts, TechniqueSettings preferences, bool detail) {
-        if (attempts.Count == 0 || summary.TimedAttempts == 0) return;
+        if (attempts.Count == 0 || (!detail && summary.TimedAttempts == 0)) return;
         var previousScale = summary.TimeScale;
         int previousCount = summary.WithinMargin;
         summary.UpdateMargins(attempts, preferences.MarginMs?.Value, preferences.LandingMarginMs?.Value);

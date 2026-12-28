@@ -31,6 +31,14 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
 
         internal virtual int? Remaining { get; } = remaining;
         internal TimeSpan ActionTimeout { get; } = timeout;
+
+        // A group can share one deadline while a shorter local timeout still applies.
+        // Only the first wait sets it. Later waits keep the same clock, even on a branch.
+        internal Window? Limit { get; set; }
+        internal double Deadline(double now) {
+            double local = ActionTimeout.DeadlineAfter(now);
+            return Limit == null ? local : Math.Min(local, Limit.Deadline(this, now));
+        }
         internal Dictionary<object, Transition> Outgoing { get; } = new();
         internal virtual Feedback.Correction? Missing => missing;
 
@@ -56,6 +64,16 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
         }
     }
 
+    internal sealed class Window(Node first, TimeSpan duration, Window? outer) {
+        private double due;
+
+        internal double Deadline(Node wait, double now) {
+            if (wait == first)
+                due = Math.Min(duration.DeadlineAfter(now), outer?.Deadline(wait, now) ?? double.PositiveInfinity);
+            return due;
+        }
+    }
+
     internal readonly record struct Transition(Node Target, Func<GameEvent, bool> TryAccept,
         InputTiming? Timing, int Slot = 0);
 
@@ -65,6 +83,7 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
     private readonly Dictionary<object, Subscribe> sources = [];
     private readonly Node start = new(length);
     private readonly Node finish = new(0);
+    private object? repeatSource;
     private Node Current { get => field ?? start; set; }
     internal int? Remaining => Current == start ? null : Current.Remaining;
     private List<Action<List<Feedback>>>? assessments;
@@ -133,6 +152,20 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
         if (from != start) boundary(this, from, start, timeout, _ => true);
     }
 
+    internal void Limit(Node from, TimeSpan duration) {
+        if (from == start || from is ActionGroup || from.Outgoing.Count != 0)
+            throw new InvalidOperationException("Set FinishWithin on the whole follow-up after its opening action.");
+        from.Limit = new Window(from, duration, from.Limit);
+    }
+
+    internal void RepeatFrom(Node from, Node to, object source) {
+        // A nested pattern runs once inside its parent.
+        if (from != start || to != finish) return;
+        if (!start.Outgoing.TryGetValue(source, out var first) || first.Target == finish || first.Target is ActionGroup)
+            throw new InvalidOperationException("The shared action must open a multi-action sequence.");
+        repeatSource = source;
+    }
+
     /// <summary>
     /// Subscribe once to each distinct source. Expiry and input both run on the game thread.
     /// </summary>
@@ -145,6 +178,7 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
 
         return Observable.Create<Progress<T>>(observer => {
             GameEvent? last = null;
+            GameEvent? nextStart = null;
             int done = 0;
             double due = 0;
             Action? expire = null;
@@ -159,7 +193,7 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
                 }
                 last = action;
                 if (action == null) return;
-                due = Current.ActionTimeout.DeadlineAfter(action.Time);
+                due = Current.Deadline(action.Time);
                 waiting.Add((due, id), expire ??= Expire);
             }
 
@@ -167,6 +201,7 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
                 MoveTo(start);
                 done = 0;
                 result = default;
+                nextStart = null;
                 rejection = null;
                 Cleared?.Invoke();
             }
@@ -202,6 +237,27 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
                 catch (Exception error) { Recover(error); }
             }
 
+            void CompleteMatch() {
+                var report = Evaluate();
+                var progress = new Progress<T>(done, done, result) {
+                    Outcome = feedback ? Feedback.Grade(report) : null,
+                    Feedback = report
+                };
+                var opener = nextStart;
+                Clear();
+
+                // Keep the completed pin visible until the next input. Apply the opening
+                // guard again, since a valid finish need not be a valid start.
+                if (opener != null && repeatSource != null) {
+                    var first = start.Outgoing[repeatSource];
+                    if (first.TryAccept(opener)) {
+                        done = 1;
+                        MoveTo(first.Target, opener);
+                    }
+                }
+                observer.OnNext(progress);
+            }
+
             void Advance(object source, GameEvent action) {
                 if (last != null && (action.Time > due || action.Time < last.Time || ChordEnded(Current, last, action)))
                     Interrupt();
@@ -215,12 +271,13 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
                     if (observer.IsDisposed) return;
                 }
 
+                // A boundary on one member stops applying as soon as that member arrives.
+                if (Current is ActionGroup group && group.HasCaptured(edge.Slot)) return;
                 if (edge.Target == start) {
                     if (edge.TryAccept(action)) Interrupt();
                     return;
                 }
 
-                if (Current is ActionGroup group && group.HasCaptured(edge.Slot)) return;
                 if (!TimingFits(Current, last, action) || !edge.TryAccept(action)) {
                     // A rejected action still happened. It cannot justify a missing-input hint.
                     Interrupt(missingInput: false);
@@ -228,19 +285,16 @@ internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMa
                 }
 
                 done++;
-                var next = edge.Target is ActionGroup { IsComplete: true } completed ? completed.End : edge.Target;
-                if (next == finish) {
-                    var report = Evaluate();
-                    var progress = new Progress<T>(done, done, result) {
-                        Outcome = feedback ? Feedback.Grade(report) : null,
-                        Feedback = report
-                    };
-                    Clear();
-                    observer.OnNext(progress);
+                var target = edge.Target;
+                if (source == repeatSource && ((target as ActionGroup)?.End ?? target) == finish)
+                    nextStart = action;
+                if (target is ActionGroup { IsComplete: true } completed) target = completed.End;
+                if (target == finish) {
+                    CompleteMatch();
                     return;
                 }
 
-                MoveTo(next, action);
+                MoveTo(target, action);
                 observer.OnNext(new Progress<T>(done, done + Remaining));
             }
 

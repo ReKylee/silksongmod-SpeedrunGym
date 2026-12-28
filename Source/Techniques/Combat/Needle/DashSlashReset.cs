@@ -18,8 +18,8 @@ internal static class DashSlashReset {
     internal static readonly Technique Definition = new(
         "dash-slash-reset", "Dash slash into slash", Category.Combat, "Needle", "prompt_nail_art",
         [new(Sequence)],
-        "Cancel a sprint attack with a ground dash, then swing sideways. Swing early to stay in place or wait a beat to lunge forward.",
-        "Time the second swing for the distance you need.") {
+        "Cancel a sprint attack with a forward dash, then swing sideways. Dash before the sprint attack connects to stay in place or dash afterwards to lunge forward.",
+        "Time the dash for the distance you need.") {
         Aliases = "Dash attack reset",
         DefaultMarginMs = 60f,
         Resources = [Video(27, 32)]

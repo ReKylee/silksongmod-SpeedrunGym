@@ -1,4 +1,3 @@
-using System.Reflection;
 using HarmonyLib;
 using SpeedrunGym.Game;
 using UnityEngine;
@@ -7,40 +6,42 @@ namespace SpeedrunGym.Tools;
 
 [HarmonyPatch(typeof(HeroController), nameof(HeroController.TakeDamage))]
 internal static class TargetContact {
-    // Keep the normal flinch and invulnerability frames for an effects-only hit.
+    // Older versions lack this field. Skip the field binding and leave dummy contacts off there.
+    internal static bool SupportsHitEffects { get; } =
+        AccessTools.DeclaredField(typeof(HeroController), "blockDamage") is { IsStatic: false } field &&
+        field.FieldType == typeof(bool);
+
+    [HarmonyPrepare]
+    private static bool Prepare() => SupportsHitEffects;
+
+    // takeNoDamage only protects health. blockDamage also skips delivery and rosary loss
+    // while preserving the game's recoil and invulnerability frames.
     [HarmonyPrefix]
-    private static void Before(GameObject go, ref bool ___takeNoDamage, out bool? __state) {
+    private static void Before(GameObject go, ref bool ___blockDamage, out bool? __state) {
         __state = null;
         if (PracticeTools.Active?.Contact != DummyContactDamage.EffectOnly
             || !go || !go.GetComponentInParent<ReedTarget>()) return;
 
-        __state = ___takeNoDamage;
-        ___takeNoDamage = true;
+        __state = ___blockDamage;
+        ___blockDamage = true;
     }
 
     // Harmonize 1.0.6 doesn't recognize Harmony finalizers.
 #pragma warning disable HARMONIZE004
     [HarmonyFinalizer]
-    private static void Restore(ref bool ___takeNoDamage, bool? __state) {
-        if (__state is { } original) ___takeNoDamage = original;
+    private static void Restore(ref bool ___blockDamage, bool? __state) {
+        if (__state is { } original) ___blockDamage = original;
     }
 #pragma warning restore HARMONIZE004
 }
 
-// Some game versions re-enable contact damage after a hit.
-[HarmonyPatch]
+// Clawline and ResetRecordedDamagers both restore contacts. Let the game finish
+// its bookkeeping, then keep the dummy disabled regardless of which path ran.
+[HarmonyPatch(typeof(DamageHero), "OnEnable")]
 internal static class TargetContactToggle {
-    private static readonly MethodInfo? toggle = AccessTools.DeclaredMethod(
-        typeof(DamageHero), "ToggleDamaged", [typeof(DamageHero), typeof(bool)]);
-
-    [HarmonyPrepare]
-    private static bool Available() => toggle != null;
-
-    [HarmonyTargetMethod]
-    private static MethodBase Target() => toggle!;
-
-    [HarmonyPrefix]
-    private static bool Allow(DamageHero damageHero, bool enabled) =>
-        !enabled || PracticeTools.Active?.Contact != DummyContactDamage.Off ||
-        !damageHero || !damageHero.GetComponentInParent<ReedTarget>();
+    [HarmonyPostfix]
+    private static void Enabled(DamageHero __instance) {
+        if (PracticeTools.Active?.Contact == DummyContactDamage.Off && __instance.GetComponentInParent<ReedTarget>())
+            __instance.enabled = false;
+    }
 }

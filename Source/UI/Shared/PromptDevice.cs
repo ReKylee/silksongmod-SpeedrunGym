@@ -13,6 +13,9 @@ internal sealed class PromptDevice : IDisposable {
     private HeroActions? actions;
     private bool dirty = true;
 
+    // InControl still updates the action set while the journal blocks InputHandler.Update.
+    internal static bool UsingController => IsPad(InputHandler.SilentInstance?.inputActions?.LastInputType ?? default);
+
     /// <summary>
     /// Returns true once on opening and after a binding or controller changes.
     /// A new save can replace the input handler or its action set.
@@ -26,6 +29,7 @@ internal sealed class PromptDevice : IDisposable {
             actions = current;
             if (input) input.RefreshActiveControllerEvent += Invalidate;
             if (actions != null) {
+                actions.OnLastInputTypeChanged += DeviceChanged;
                 foreach (var action in actions.Actions) action.OnBindingsChanged += Invalidate;
             }
         }
@@ -35,10 +39,12 @@ internal sealed class PromptDevice : IDisposable {
     }
 
     private void Invalidate() => dirty = true;
+    private void DeviceChanged(BindingSourceType _) => Invalidate();
 
     public void Dispose() {
         if (handler != null) handler.RefreshActiveControllerEvent -= Invalidate;
         if (actions != null) {
+            actions.OnLastInputTypeChanged -= DeviceChanged;
             foreach (var action in actions.Actions) action.OnBindingsChanged -= Invalidate;
         }
         handler = null;
@@ -54,18 +60,19 @@ internal sealed class PromptDevice : IDisposable {
         var action = key.Resolve(input.inputActions);
         var ui = UIManager._instance;
         var skins = ui ? ui.uiButtonSkins : null;
-        var skin = skins ? skins!.GetButtonSkinFor(action) : null;
+        bool controller = IsPad(input.inputActions.LastInputType);
+        var skin = !skins ? null : controller ? skins!.GetControllerButtonSkinFor(action) : skins!.GetKeyboardSkinFor(action);
         string text = skin?.symbol ?? "";
-        if (skin != null && skin.sprite) return new(skin.sprite, text);
-        if (text.Length == 0) {
-            bool controller = IsPad(input.lastActiveController);
+        // The game returns a blank key for unmapped controller buttons and unsupported icons.
+        if (skin != null && skin.sprite && skin.sprite != skins!.blankKey) return new(skin.sprite, text);
+        if (text is "" or nameof(Key.None)) {
+            text = "Unbound";
             foreach (var item in action.Bindings) {
-                if (controller != IsPad(item.BindingSourceType)) continue;
+                if (controller != IsPad(item.BindingSourceType) || string.IsNullOrEmpty(item.Name)) continue;
                 text = item.Name;
                 break;
             }
         }
-        if (text.Length == 0) text = "Unbound";
         var sprite = skins ? (text.Length == 1 ? skins!.blankKey : skins!.rectangleKey) : null;
         return new(sprite, text);
     }

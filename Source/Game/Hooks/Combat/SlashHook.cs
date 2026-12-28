@@ -8,6 +8,19 @@ using SpeedrunGym.Inputs;
 
 namespace SpeedrunGym.Game.Hooks;
 
+[HarmonyPatch(typeof(InputHandler), nameof(InputHandler.GetWasButtonPressedQueued))]
+internal static class AirSprintSlashHook {
+    // Sprint only polls the attack queue once its own Attack Ready flag is set.
+    // CanAttack still checks the old swing's cooldown, which Sprint can bypass.
+    [HarmonyPostfix]
+    private static void AfterQueueCheck(HeroActionButton heroAction, bool consume, bool __result, bool __runOriginal) {
+        if (!__runOriginal || heroAction != HeroActionButton.ATTACK || !consume || !Moves.SlashTiming.Active) return;
+        if (FsmExecutionStack.ExecutingFsm is { ActiveStateName: "Air Sprint L" or "Air Sprint R" or "Air Sprint Loop" } fsm
+            && fsm == HeroController.UnsafeInstance?.sprintFSM?.Fsm)
+            Moves.SlashTiming.QueueChecked(Time.timeAsDouble, __result);
+    }
+}
+
 [HarmonyPatch(typeof(HeroController), "Attack", typeof(AttackDirection))]
 internal static class SlashHook {
     private readonly record struct SwingStart(bool Airborne, TimeSpan CooldownSkipped, bool Queued);
@@ -45,6 +58,7 @@ internal static class SlashHook {
             AttackDirection.downward => Direction.Down,
             _ => facing
         };
+        Moves.SkillTiming.Reset();
         Moves.Slash.Raise(new Slash(Time.timeAsDouble, InputManager.CurrentTick, direction,
             start.Airborne, state.attackCount, start.CooldownSkipped, state.downSpikeAntic) {
             Facing = facing,

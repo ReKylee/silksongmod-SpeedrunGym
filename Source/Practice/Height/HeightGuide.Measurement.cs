@@ -18,6 +18,8 @@ internal sealed partial class HeightGuide {
     private double launchedAt;
     private float? groundPeak, sprintPeak, wallPeak, pogoHeight;
 
+    private bool RiseExpired(double now) => now > StepJump.RiseWindow.DeadlineAfter(launchedAt);
+
     private void Begin(HeroController hero, double time, float height) {
         Interrupt();
         ClearFlight();
@@ -37,7 +39,8 @@ internal sealed partial class HeightGuide {
             Takeoff = flight == Flight.Pogo ? floor!.Value.Y : hero.Bounds.min.y,
             Target = target,
             Previous = settings.ShowPrevious.Value ? previous : null,
-            ShowMeter = flight == Flight.Wall && settings.WallHeight.Value != WallHeightMode.LinesOnly,
+            ShowMeter = flight == Flight.Wall &&
+                settings.WallHeight.Value is WallHeightMode.WithTiming or WallHeightMode.EveryWallJump,
             Pogo = flight == Flight.Pogo
         };
     }
@@ -45,6 +48,10 @@ internal sealed partial class HeightGuide {
     private void Takeoff(Jump launch) {
         var hero = HeroController.UnsafeInstance;
         if (!hero || hero!.cState.wallJumping || hero.cState.doubleJumping) return;
+        // A Stepjump repress can trigger HeroJump twice in one ascent.
+        // Keep the original takeoff until the apex, a landing or an interruption.
+        if (flight is Flight.Ground or Flight.Sprint && !launch.UsedLedgeGrace && !RiseExpired(launch.Time)) return;
+
         Begin(hero, launch.Time, launch.Height);
         if (launch.Sprinting) {
             if (launch.UsedLedgeGrace) return;
@@ -146,7 +153,7 @@ internal sealed partial class HeightGuide {
     private void AtPeak(Apex peak) {
         if (flight is Flight.None or Flight.Pogo) return;
         var hero = HeroController.UnsafeInstance;
-        if (!hero || peak.Time > StepJump.RiseWindow.DeadlineAfter(launchedAt) || !Valid(hero!)) {
+        if (!hero || RiseExpired(peak.Time) || !Valid(hero!)) {
             Finish(null);
             return;
         }
@@ -166,7 +173,8 @@ internal sealed partial class HeightGuide {
     private void Interrupt() {
         if (flight == Flight.Wall) {
             var hero = HeroController.UnsafeInstance;
-            Finish(hero && physics == JumpPhysics.Read(hero!) ? ((Component)hero!).transform.position.y - startY : null);
+            Finish(hero && !RiseExpired(Time.timeAsDouble) && physics == JumpPhysics.Read(hero!)
+                ? ((Component)hero!).transform.position.y - startY : null);
         }
         else flight = Flight.None;
     }
@@ -182,7 +190,10 @@ internal sealed partial class HeightGuide {
                 case Flight.Wall: wallPeak = rise; break;
             }
         }
-        else height = null;
+        else {
+            height = null;
+            ruler = ruler with { ShowMeter = false };
+        }
         if (wallLaunch != null) {
             wallLaunch = null;
             var report = afterRise;

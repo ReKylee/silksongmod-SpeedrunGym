@@ -11,7 +11,7 @@ internal static class SprintJump {
     internal const float FullHeightMaximum = FullHeight + Tolerance;
 
     internal static readonly Pattern<Game.Jump> Launch = SprintLaunch.Where(jump => !jump.UsedLedgeGrace);
-    internal static readonly Pattern<Game.Apex> Peak = Apex.Before(Landing, Dash, DoubleJump, WallJump);
+    internal static readonly Pattern<Game.Apex> Peak = Apex.Before(Landing, Dash, DoubleJump, WallJump, Dive);
 
     internal static readonly Pattern<(Game.Jump Launch, Game.Apex Peak)> Sequence = (
         from launch in Launch with { Prompts = [.. Sprint.Prompts, Control.Jump.Hold] }

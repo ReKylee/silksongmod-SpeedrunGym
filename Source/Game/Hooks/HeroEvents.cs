@@ -26,26 +26,6 @@ internal static class HeroEvents {
     internal static Observable<FsmState> SprintStates { get; } =
         ForHero(hero => States(hero, h => h.sprintFSM));
 
-    internal static Observable<Vault> Vaulted() => SprintStates
-        .Select(VaultOutcome).WhereNotNull().Share();
-
-    private static Vault? VaultOutcome(FsmState state) {
-        var previous = state.Fsm.PreviousActiveState?.Name;
-        if (state.Name == "Vault!") return new Vault(Time.timeAsDouble, previous == "Dash To Vault");
-
-        // A clamber region can also cancel the lift after the dash has ended.
-        if (previous == "Dash To Vault" && state.Name == "No Sprint" && NoClamberRegion.IsClamberBlocked)
-            return new Vault(Time.timeAsDouble, FromDash: true, ClamberBlocked: true);
-
-        // Read the game's last bump test only when the dash ends without a vault.
-        if (previous != "Dashed" || state.Name is not ("Try" or "No Sprint")) return null;
-        var flags = state.Fsm.Variables;
-        if (flags.FindFsmBool("Hit Wall")?.Value != true) return null;
-        bool blocked = flags.FindFsmBool("Is Clamber Blocked")?.Value == true;
-        bool conveyor = flags.FindFsmBool("On Conveyor")?.Value == true;
-        return blocked || conveyor ? new Vault(Time.timeAsDouble, true, blocked, conveyor) : null;
-    }
-
     internal static Observable<T> ForHero<T>(Func<HeroController, Observable<T>> observe) =>
         Observable.Defer(() => HeroController.UnsafeInstance is { } hero ? heroChanged.Prepend(hero) : heroChanged)
             .Select(observe)

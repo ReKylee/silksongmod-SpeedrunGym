@@ -40,12 +40,21 @@ internal sealed class AttemptHistory {
         ? entries[(start + index) % Capacity]
         : throw new ArgumentOutOfRangeException(nameof(index));
 
-    internal void Append(Result result) {
+    internal int Append(Result result) {
         // Browsing a technique opens its history before it has any results.
         if (entries.Length == 0) entries = new Result[Capacity];
-        entries[(start + Count) % Capacity] = result;
+        int slot = (start + Count) % Capacity;
+        entries[slot] = result;
         if (Count < Capacity) Count++;
         else start = (start + 1) % Capacity;
+        return slot;
+    }
+
+    // Clear or eviction may have replaced this attempt with an identical result.
+    internal bool TryReplace(int slot, Result original, Result updated) {
+        if (!ReferenceEquals(entries[slot], original)) return false;
+        entries[slot] = updated;
+        return true;
     }
 
     internal void Clear() {

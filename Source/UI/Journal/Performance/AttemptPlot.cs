@@ -13,14 +13,18 @@ namespace SpeedrunGym.Journal;
 /// The charts use solid colors and leave a gap for each unmeasured attempt.
 /// </summary>
 internal sealed class AttemptPlot : UI.MaskableGraphic {
+    internal const float ChartInset = 16;
+    internal const float AxisWidth = 90;
     private const float BarWidth = 106;
-    private const float BarGap = 14;
+    private const float DistributionWidth = BarWidth + 14;
+    private const float MinimumPlotWidth = DistributionWidth + 6;
     private const int Levels = 11;
 
     private AttemptHistory? history;
     private JournalArt? art;
     private MetricStats? data;
     private int count;
+    private bool alignWithCharts;
     private double min, range;
 
     public override Texture mainTexture => art == null ? base.mainTexture : art[Motif.Checked].texture;
@@ -33,9 +37,10 @@ internal sealed class AttemptPlot : UI.MaskableGraphic {
         return plot;
     }
 
-    internal void Outcomes(AttemptHistory attempts, int visible) {
+    internal void Outcomes(AttemptHistory attempts, PerformanceSummary summary) {
         history = attempts;
-        count = visible;
+        count = summary.Count;
+        alignWithCharts = summary.Charts.Count > 0;
         SetVerticesDirty();
     }
 
@@ -56,7 +61,7 @@ internal sealed class AttemptPlot : UI.MaskableGraphic {
             return;
         }
 
-        if (data == null || range <= 0 || area.width < BarWidth + BarGap + 6 || area.height < 16) return;
+        if (data == null || range <= 0 || area.width < MinimumPlotWidth || area.height < 16) return;
         Rectangle(mesh, area, new Color(.06f, .08f, .12f));
         area.yMin += 6;
         area.yMax -= 6;
@@ -73,6 +78,11 @@ internal sealed class AttemptPlot : UI.MaskableGraphic {
     private void DrawOutcomes(UI.VertexHelper mesh, Rect area, AttemptHistory attempts, JournalArt icons) {
         int length = Math.Min(count, attempts.Count);
         if (length == 0) return;
+        // Place each grade over its sample column, leaving the axis and histogram empty.
+        if (alignWithCharts && area.width >= 2 * ChartInset + AxisWidth + MinimumPlotWidth) {
+            area.xMin += ChartInset + AxisWidth;
+            area.xMax -= ChartInset + DistributionWidth;
+        }
         float step = area.width / length;
         float half = Mathf.Min(area.height, step) / 2;
         for (int i = 0; i < length; i++) {
@@ -95,7 +105,7 @@ internal sealed class AttemptPlot : UI.MaskableGraphic {
         Span<Bin> bins = stackalloc Bin[Levels];
         bins.Clear();
         int largest = 0;
-        float spacing = (area.width - BarWidth - BarGap) / count;
+        float spacing = (area.width - DistributionWidth) / count;
         float radius = Mathf.Min(spacing * .38f, 4);
         var x = radius * Vector2.right;
         var y = radius * Vector2.up;

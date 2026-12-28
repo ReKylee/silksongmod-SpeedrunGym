@@ -22,17 +22,19 @@ internal sealed class InputTiming(Control.Key button, Func<InputUpdate, bool> re
     private int waiters;
     private InputSample? readyAt;
     private InputSample? pressedAt;
+    private bool queueOpened;
 
     internal Control.Key Button => button;
     internal bool Active => waiters != 0;
+    internal bool WaitingForQueue => Active && !queueOpened;
     internal static bool AnyActive => active.Count != 0;
 
     // Measure before multicasting so every technique receives the same confirmed event.
     internal Observable<T> Bind<T>(Observable<T> events) where T : InputEvent {
         T Measure(T action) {
             if (!Active) return action;
-            // A native queued launch already carries zero delay, even if the game bypassed its readiness check.
-            if (action.InputDelay is null && readyAt is { } ready && pressedAt is { } press)
+            // A queued action costs zero unless we saw the game accept that input earlier.
+            if ((action.InputDelay is null || queueOpened) && readyAt is { } ready && pressedAt is { } press)
                 action = action with {
                     InputDelay = GameTime.FromSeconds(Math.Max(0, press.Time - ready.Time)),
                     InputDelayFrames = Math.Max(0, press.Frame - ready.Frame)
@@ -63,16 +65,30 @@ internal sealed class InputTiming(Control.Key button, Func<InputUpdate, bool> re
             control.IsPressed && (canHold?.Invoke(update) ?? true), control.WasPressed);
     }
 
+    // A PlayMaker action can accept a queued press before ordinary control returns.
+    // Preserve that first opportunity even if the player waits for ordinary input.
+    internal void QueueChecked(double now, bool accepted) {
+        if (!Active) return;
+        if (!queueOpened) {
+            readyAt = new InputSample(now);
+            queueOpened = true;
+        }
+        if (accepted) pressedAt ??= new InputSample(now);
+    }
+
     internal void Sample(double now, bool ready, bool held, bool pressed) {
         if (!Active) return;
-        if (!ready) readyAt = null;
-        else readyAt ??= new InputSample(now);
+        if (ready) readyAt ??= new InputSample(now);
+        else if (!queueOpened) readyAt = null;
         if (pressed) pressedAt = new InputSample(now);
         else if (!held) pressedAt = null;
         else pressedAt ??= new InputSample(now);
     }
 
-    internal void Reset() => readyAt = pressedAt = null;
+    internal void Reset() {
+        readyAt = pressedAt = null;
+        queueOpened = false;
+    }
 
     internal static void ResetActive() {
         foreach (var input in active) input.Reset();
@@ -81,13 +97,12 @@ internal sealed class InputTiming(Control.Key button, Func<InputUpdate, bool> re
 
 internal readonly record struct InputUpdate(HeroController Hero, double Time, bool AcceptsInput,
     bool DashQueued, double CanThrowTime) {
-    internal bool CanCastSpear {
-        get {
-            // The parameterless overload selects a tool and can play failure effects.
-            if (Time < CanThrowTime || !Hero.CanThrowTool(false) ||
-                Hero.playerData.silk < Hero.playerData.SilkSkillCost) return false;
-            var cooldown = Hero.silkSpecialFSM?.FsmVariables.FindFsmFloat("Needle Throw Cooldown");
-            return cooldown is not null && UnityEngine.Time.time >= cooldown.Value;
-        }
+    // The parameterless overload selects a tool and can play failure effects.
+    internal bool CanCastSpear => Hero.CanThrowTool(false) && SpearReady(Hero, Time, CanThrowTime);
+
+    internal static bool SpearReady(HeroController hero, double now, double canThrowTime) {
+        if (now < canThrowTime || hero.playerData.silk < hero.playerData.SilkSkillCost) return false;
+        var cooldown = hero.silkSpecialFSM?.FsmVariables.FindFsmFloat("Needle Throw Cooldown");
+        return cooldown is not null && UnityEngine.Time.time >= cooldown.Value;
     }
 }

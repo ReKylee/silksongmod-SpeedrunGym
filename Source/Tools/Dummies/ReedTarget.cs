@@ -17,13 +17,21 @@ internal sealed class ReedTarget : MonoBehaviour {
 
     internal void Prepare(Vector2 floor) {
         gameObject.name = "Training Dummy";
+        // Awake subscribes to saves even when the component is disabled. Remove the cloned
+        // items before they can write the original reed's state, including on inactive children.
+        var manager = GameManager.UnsafeInstance;
+        foreach (var item in GetComponentsInChildren<PersistentBoolItem>(true)) {
+            item.enabled = false;
+            if (manager) manager.SavePersistentObjects -= item.SaveState;
+            Destroy(item);
+        }
+
         if (TryGetComponent<ConstrainPosition>(out var constraint)) constraint.enabled = false;
         foreach (var fsm in GetComponents<PlayMakerFSM>()) {
             if (fsm.Fsm.Name == "Control") fsm.SetState("Idle");
             fsm.enabled = false;
         }
         if (TryGetComponent<tk2dSpriteAnimator>(out var animator)) animator.enabled = false;
-        foreach (var item in GetComponentsInChildren<PersistentBoolItem>(true)) item.enabled = false;
 
         recoil = GetComponent<Recoil>();
         normalSpeed = recoil.RecoilSpeedBase;
@@ -42,8 +50,9 @@ internal sealed class ReedTarget : MonoBehaviour {
         return transform.position.y - rest.TransformPoint(foot).y;
     }
 
-    internal void Apply(DummyContactDamage damage, bool knockback) {
-        recoil.SetRecoilSpeed(knockback ? normalSpeed : 0);
+    internal void SetKnockback(bool knockback) => recoil.SetRecoilSpeed(knockback ? normalSpeed : 0);
+
+    internal void SetContact(DummyContactDamage damage) {
         foreach (var contact in contacts)
             if (contact) contact.enabled = damage != DummyContactDamage.Off;
     }

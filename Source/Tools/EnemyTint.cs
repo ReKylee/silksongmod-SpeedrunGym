@@ -123,7 +123,9 @@ internal sealed class EnemyTint(Settings settings) {
         private bool Hittable(HealthManager health, int attackLayer) {
             if (health.IsInvincible && health.InvincibleFromDirection == 0) return false;
             foreach (var collider in colliders) {
-                if (!collider || !collider.enabled || !collider.gameObject.activeInHierarchy) continue;
+                if (!collider || !collider.isActiveAndEnabled) continue;
+                var body = collider.attachedRigidbody;
+                if (body && !body.simulated) continue;
                 if (!Physics2D.GetIgnoreLayerCollision(collider.gameObject.layer, attackLayer)) return true;
             }
             return false;

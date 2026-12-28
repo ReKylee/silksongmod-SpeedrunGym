@@ -9,6 +9,7 @@ namespace SpeedrunGym.Game;
 /// </summary>
 internal sealed class TechniqueSettings {
     internal const string SectionPrefix = "Technique - ";
+    internal static readonly AcceptableValueRange<float> MarginRange = new(0, 250);
     internal ConfigEntry<bool> Enabled { get; }
     internal ConfigEntry<float>? MarginMs { get; }
     internal ConfigEntry<float>? LandingMarginMs { get; }
@@ -21,7 +22,7 @@ internal sealed class TechniqueSettings {
 
         ConfigEntry<float>? Margin(string name, float? ms) => ms is { } value
             ? file.Bind(section, name, value,
-                new ConfigDescription("Allowed timing error in milliseconds.", new AcceptableValueRange<float>(0, 250)))
+                new ConfigDescription("Allowed timing error in milliseconds.", MarginRange))
             : null;
     }
 }

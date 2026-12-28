@@ -5,10 +5,10 @@ using static SpeedrunGym.Inputs.Moves;
 namespace SpeedrunGym.Techniques.Combat;
 
 internal static class SawtoothFloat {
-    internal static readonly Pattern<Game.CircletEnd> Activation = CircletEnd.Where(slash => !slash.Start.DoubleJump);
-    internal static readonly Pattern<Game.CircletEnd> Sequence = SawtoothCirclet.Contact(Activation) with {
-        Prompts = [Control.Jump.Hold.WithContext("to open cloak")]
-    };
+    internal static readonly Pattern<Game.CircletEnd> Sequence =
+        SawtoothCirclet.Contact(CircletEnd.Where(slash => !slash.Start.DoubleJump)) with {
+            Prompts = [Control.Jump.Hold.WithContext("to open cloak")]
+        };
 
     internal static readonly Technique Definition = new(
         "sawtooth-float", "Float circlet", Category.Combat, "Sawtooth Circlet", "Brolly Spike",

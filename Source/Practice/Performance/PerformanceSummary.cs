@@ -25,7 +25,7 @@ internal sealed class MetricStats(string name, Feedback measurement) {
     internal double Median { get; private set; }
 
     internal void Add(int slot, Feedback item, double value) {
-        // Both queued and contact wall jumps report a delay. Only the queued jump has a target.
+        // Only samples with a target contribute to the margin count.
         bool graded = item is Duration { Target: not null };
         if (graded) {
             if (GradedCount == 0) Measurement = item;
@@ -77,6 +77,7 @@ internal sealed class PerformanceSummary {
     internal int this[Outcome grade] => totals[(int)grade];
     internal int Count { get; private set; }
     internal double TimeScale { get; private set; }
+    internal bool SignedTime { get; private set; }
     internal int TimedAttempts { get; private set; }
     internal int WithinMargin { get; private set; }
     internal double MedianErrorMs { get; private set; }
@@ -95,7 +96,7 @@ internal sealed class PerformanceSummary {
         for (int i = detail ? 0 : offset; i < history.Count; i++) {
             var result = history[i];
             totals[(int)result.Outcome]++;
-            if (i >= offset) Include(i - offset, result.Feedback, detail);
+            if (i >= offset) Include(i - offset, result, detail);
         }
 
         TimedAttempts = values.Count;
@@ -117,7 +118,9 @@ internal sealed class PerformanceSummary {
         // A single late input puts the whole attempt outside the margin.
         WithinMargin = TimedAttempts;
         for (int i = history.Count - Count; i < history.Count; i++) {
-            var report = history[i].Feedback;
+            var result = history[i];
+            if (result.Outcome == Outcome.Missed) continue;
+            var report = result.Feedback;
             for (int j = 0; j < report.Count; j++) {
                 if (report[j] is not Duration { Target: { } target } delay) continue;
                 if (Math.Abs(delay.Value.TotalMilliseconds) <= Limit(delay, target)) continue;
@@ -128,8 +131,10 @@ internal sealed class PerformanceSummary {
 
         // Use one time scale so a glance down the same column compares the inputs of one combo.
         double extent = 50;
+        SignedTime = false;
         foreach (var chart in Charts) {
             if (chart.Measurement is not Duration duration) continue;
+            SignedTime |= duration.Landing || chart.Min < 0;
             if (duration.Target is { } target) chart.SetMargin(Limit(duration, target));
             extent = Math.Max(extent, chart.MarginMs ?? 0);
             extent = Math.Max(extent, Math.Max(Math.Abs(chart.Min), Math.Abs(chart.Max)));
@@ -137,14 +142,18 @@ internal sealed class PerformanceSummary {
         TimeScale = Math.Ceiling(extent / 25) * 25;
     }
 
-    private void Include(int slot, IReadOnlyList<Feedback> report, bool detail) {
+    private void Include(int slot, Result result, bool detail) {
+        // A missed follow-up can still have useful earlier measurements in the per-input charts.
+        bool complete = result.Outcome != Outcome.Missed;
+        if (!complete && !detail) return;
+        var report = result.Feedback;
         double? maxError = null;
         for (int i = 0; i < report.Count; i++) {
             var item = report[i];
             switch (item) {
                 case Duration duration:
                     double ms = duration.Value.TotalMilliseconds;
-                    if (duration.Target.HasValue) maxError = Math.Max(maxError ?? 0, Math.Abs(ms));
+                    if (complete && duration.Target.HasValue) maxError = Math.Max(maxError ?? 0, Math.Abs(ms));
                     if (detail) Plot(duration.Name, item, ms);
                     break;
                 case Height height when detail && float.IsFinite(height.Value):
