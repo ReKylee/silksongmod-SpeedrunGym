@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
-using SpeedrunGym.Configuration;
 using UnityEngine;
 
 namespace SpeedrunGym.Tools;
@@ -9,11 +8,11 @@ namespace SpeedrunGym.Tools;
 /// <summary>
 /// Tints enemies whose colliders cannot receive an attack. Pool callbacks keep the active set current.
 /// </summary>
-internal sealed class EnemyTint(Settings settings) {
+internal sealed class EnemyTint : IDisposable {
     private readonly int attackLayer = LayerMask.NameToLayer("Attack");
     private readonly Dictionary<HealthManager, Enemy> enemies = [];
     private readonly List<IHitResponder> responders = [];
-    private bool tracking;
+    private Mix? tint;
 
     [HarmonyPatch]
     private static class PoolCallbacks {
@@ -35,36 +34,44 @@ internal sealed class EnemyTint(Settings settings) {
     }
 
     /// <summary>
-    /// Samples current invulnerability and collider state after the game's animation updates.
+    /// Start with enemies already in the room. Changing the color keeps the same subscriptions.
     /// </summary>
-    internal void Update() {
-        var color = settings.TintColor.Value;
-        if (!settings.TintEnabled.Value || color.a <= 0 || attackLayer < 0) {
+    internal void Configure(bool enabled, Color color) {
+        bool wasActive = tint.HasValue;
+        tint = enabled && color.a > 0 && attackLayer >= 0
+            ? new Mix(new Color(color.r, color.g, color.b), Mathf.Clamp01(color.a))
+            : null;
+        if (wasActive == tint.HasValue) return;
+
+        if (!tint.HasValue) {
+            PoolCallbacks.Enabled -= Track;
+            PoolCallbacks.Disabled -= Untrack;
             Reset();
+            enemies.Clear();
             return;
         }
+        PoolCallbacks.Enabled += Track;
+        PoolCallbacks.Disabled += Untrack;
+        foreach (var health in HealthManager.EnumerateActiveEnemies()) Track(health);
+    }
 
-        if (!tracking) {
-            PoolCallbacks.Enabled += Track;
-            PoolCallbacks.Disabled += Untrack;
-            tracking = true;
-            foreach (var health in HealthManager.EnumerateActiveEnemies()) Track(health);
-        }
-
-        var tint = new Mix(new Color(color.r, color.g, color.b), Mathf.Clamp01(color.a));
+    /// <summary>
+    /// Animations can disable a collider or move it to another layer without a health event.
+    /// Read the attack layer's collision mask once after animation updates.
+    /// </summary>
+    internal void Update() {
+        if (enemies.Count == 0 || tint is not { } mix) return;
+        int layers = Physics2D.GetLayerCollisionMask(attackLayer);
         float now = Time.unscaledTime;
         foreach (var pair in enemies)
-            if (pair.Key) pair.Value.Update(pair.Key, now, attackLayer, tint);
+            if (pair.Key) pair.Value.Update(pair.Key, now, layers, mix);
     }
 
     internal void Reset() {
-        if (!tracking) return;
-        PoolCallbacks.Enabled -= Track;
-        PoolCallbacks.Disabled -= Untrack;
-        tracking = false;
-        foreach (var enemy in enemies.Values) enemy.Restore();
-        enemies.Clear();
+        foreach (var enemy in enemies.Values) enemy.Reset();
     }
+
+    public void Dispose() => Configure(false, default);
 
     private readonly record struct Mix(Color Color, float Amount) {
         internal static Mix Read(SpriteFlash flash) => new(flash.ExtraMixColor, flash.ExtraMixAmount);
@@ -76,25 +83,34 @@ internal sealed class EnemyTint(Settings settings) {
     }
 
     private sealed class Enemy(List<IHitResponder> responders) {
-        private readonly List<Collider2D> colliders = [];
+        private const float RefreshInterval = .5f;
+        private Collider2D? root;
+        private List<Collider2D>? others;
         private SpriteFlash? flash;
         private float nextRefresh;
         private Mix original;
         private Mix? applied;
         private bool yielded;
 
-        internal void Update(HealthManager health, float now, int attackLayer, Mix tint) {
+        internal void Update(HealthManager health, float now, int layers, Mix tint) {
             if (health.isDead) {
                 Restore();
                 return;
             }
-            if (now >= nextRefresh) {
-                nextRefresh = now + .5f;
-                Refresh(health);
+            if (flash == null) {
+                if (now < nextRefresh) return;
+                applied = null;
+                yielded = false;
+                health.TryGetComponent(out flash);
+                if (flash == null) {
+                    nextRefresh = now + RefreshInterval;
+                    return;
+                }
+                health.TryGetComponent(out root);
             }
-            if (flash == null) return;
 
-            if (Hittable(health, attackLayer)) {
+            bool invincible = health.IsInvincible && health.InvincibleFromDirection == 0;
+            if (!invincible && (CanHit(root, layers) || HasOtherHitbox(health, now, layers))) {
                 Restore();
                 return;
             }
@@ -113,16 +129,19 @@ internal sealed class EnemyTint(Settings settings) {
             applied = tint;
         }
 
-        private void Refresh(HealthManager health) {
-            if (flash == null) {
-                applied = null;
-                yielded = false;
-                if (!health.TryGetComponent(out flash)) return;
+        // A second collider can belong to this enemy, block hits or forward them to another enemy.
+        // Only inspect that hierarchy when the root collider cannot settle the question.
+        private bool HasOtherHitbox(HealthManager health, float now, int layers) {
+            if (others == null || now >= nextRefresh) {
+                nextRefresh = now + RefreshInterval;
+                others ??= [];
+                health.GetComponentsInChildren(true, others);
+                for (int i = others.Count - 1; i >= 0; i--)
+                    if (others[i] == root || !Hits(health, others[i].gameObject)) others.RemoveAt(i);
             }
-
-            health.GetComponentsInChildren(true, colliders);
-            for (int i = colliders.Count - 1; i >= 0; i--)
-                if (!Hits(health, colliders[i].gameObject)) colliders.RemoveAt(i);
+            foreach (var collider in others)
+                if (CanHit(collider, layers)) return true;
+            return false;
         }
 
         // Children can block hits travelling up the hierarchy or forward damage to this health pool.
@@ -138,19 +157,20 @@ internal sealed class EnemyTint(Settings settings) {
             finally { responders.Clear(); }
         }
 
-        private bool Hittable(HealthManager health, int attackLayer) {
-            if (health.IsInvincible && health.InvincibleFromDirection == 0) return false;
-            foreach (var collider in colliders) {
-                if (!collider || !collider.isActiveAndEnabled) continue;
-                var body = collider.attachedRigidbody;
-                if (body && !body.simulated) continue;
-                if (!Physics2D.GetIgnoreLayerCollision(collider.gameObject.layer, attackLayer)) return true;
-            }
-            return false;
+        private static bool CanHit(Collider2D? collider, int layers) {
+            if (collider == null || !collider.isActiveAndEnabled || (layers & (1 << collider.gameObject.layer)) == 0)
+                return false;
+            var body = collider.attachedRigidbody;
+            return !body || body.simulated;
+        }
+
+        internal void Reset() {
+            Restore();
+            nextRefresh = 0;
         }
 
         internal void Restore() {
-            if (flash != null && applied is { } tint && Mix.Read(flash) == tint) original.Apply(flash);
+            if (applied is { } tint && flash != null && Mix.Read(flash) == tint) original.Apply(flash);
             applied = null;
             yielded = false;
         }

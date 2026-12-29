@@ -21,17 +21,19 @@ internal sealed class PracticeTools : IDisposable {
     private float horizontalPeak;
     private float totalPeak;
 
-    internal EnemyTint Tint { get; }
+    internal EnemyTint Tint { get; } = new();
     internal PracticeTargets Targets { get; }
 
     internal PracticeTools(MonoBehaviour host, Settings settings) {
         this.settings = settings;
         Targets = new PracticeTargets(host, settings);
-        Tint = new EnemyTint(settings);
         craw = new CrawEncounter(settings);
         CrawEncounter.DiveChoice.Choose = craw.ChooseDive;
         TargetContact.ReadMode = () => Targets.Contact;
+        ConfigureTint();
     }
+
+    private void ConfigureTint() => Tint.Configure(settings.TintEnabled.Value, settings.TintColor.Value);
 
     /// <summary>
     /// Records both peaks on each physics tick so changing the display mode keeps the correct record.
@@ -64,7 +66,7 @@ internal sealed class PracticeTools : IDisposable {
     /// </summary>
     internal void Changed(object entry) {
         if (entry == settings.Craw) craw.Reset();
-        if (entry == settings.TintEnabled) Tint.Reset();
+        if (entry == settings.TintEnabled || entry == settings.TintColor) ConfigureTint();
         Targets.Changed(entry);
     }
 
@@ -81,7 +83,7 @@ internal sealed class PracticeTools : IDisposable {
             CrawEncounter.DiveChoice.Choose = null;
             TargetContact.ReadMode = null;
         }
-        Tint.Reset();
+        Tint.Dispose();
         Targets.Dispose();
     }
 }

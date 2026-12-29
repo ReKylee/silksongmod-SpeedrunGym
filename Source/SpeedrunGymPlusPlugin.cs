@@ -159,7 +159,7 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         try {
             if (!paused && training.Pending) training.Tick(Time.timeAsDouble);
             training.Gains.Flush();
-            if (!paused && settings.TintEnabled.Value) tools.Tint.Update();
+            if (!paused) tools.Tint.Update();
             var ruler = height.Update(hero);
             var speed = paused ? default : tools.Speed(hero);
             hud?.Update(hero, paused, ruler, speed);
