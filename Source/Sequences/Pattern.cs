@@ -33,6 +33,9 @@ internal record Pattern<T> : IPattern<T> {
         Wire = wire;
     }
 
+    /// <summary>
+    /// Number of actions in a match, or <see langword="null"/> when alternatives have different lengths.
+    /// </summary>
     public int? Length { get; }
     public IEnumerable<Prompt> Prompts {
         get;
@@ -40,18 +43,27 @@ internal record Pattern<T> : IPattern<T> {
     } = [];
 
     /// <summary>
-    /// A scored match keeps feedback from completed children even if the final
-    /// projection drops their captures. A copy can replace its own feedback.
+    /// Evaluates this pattern's result when tracking is enabled. Replacing this
+    /// function on a copy leaves feedback from nested patterns intact.
     /// </summary>
     internal Func<T, IReadOnlyList<Feedback>>? Feedback { get; init; }
 
     /// <summary>
-    /// A game event that closes this wait, such as landing before an air dash.
-    /// Only <see cref="Missing"/> determines whether expiry produces a correction.
+    /// Ends the wait for this action or group, for example when Hornet lands
+    /// before an air dash. Use <see cref="Missing"/> to explain the interruption.
     /// </summary>
     internal IPattern<GameEvent>? ExpiresOn { get; init; }
+
+    /// <summary>
+    /// Explains a timeout or an early end to this wait. Leave unset when an
+    /// incomplete sequence is too ambiguous to count as an attempt.
+    /// </summary>
     internal Feedback.Correction? Missing { get; init; }
 
+    /// <summary>
+    /// Timing tolerance for grading. It does not shorten the wait for the next action.
+    /// The player's setting takes precedence on the outermost pattern.
+    /// </summary>
     internal TimeSpan? Margin {
         get;
         init => field = value < TimeSpan.Zero ? throw new ArgumentOutOfRangeException(nameof(value)) : value;
@@ -133,6 +145,10 @@ internal record Pattern<T> : IPattern<T> {
                 : Decision.Reject(explain?.Invoke(value)));
         }) { Prompts = Prompts };
 
+    /// <summary>
+    /// Chooses the value passed to an enclosing pattern. Feedback from the matched
+    /// actions survives even when <paramref name="project"/> omits them.
+    /// </summary>
     internal Pattern<TResult> Select<TResult>(Func<T, TResult> project) =>
         new(Length, (path, accept) => {
             if (path.From is GroupState && this is not IPattern<GameAction>)
@@ -141,9 +157,13 @@ internal record Pattern<T> : IPattern<T> {
         }) { Prompts = Prompts };
 
     /// <summary>
-    /// Each additional <c>from</c> waits for the next action in confirmation order.
-    /// The game can confirm several actions during one input update.
+    /// Each <c>from</c> waits for the next action in confirmation order. The game can
+    /// confirm several actions in one update. Raw button changes in one sample have no order.
     /// </summary>
+    /// <remarks>
+    /// The query calls <paramref name="next"/> once during construction.
+    /// <paramref name="project"/> receives both captured values during play.
+    /// </remarks>
     internal Pattern<TResult> SelectMany<TNext, TResult>(
         Func<Unit, Pattern<TNext>> next, Func<T, TNext, TResult> project) {
         var right = next(Unit.Default);
@@ -194,6 +214,11 @@ internal static class Pattern {
         public static Pattern<GameEvent> operator |(IPattern<GameEvent> left, IPattern<GameEvent> right) => Choice(left, right);
     }
 
+    /// <summary>
+    /// The alternatives in <c>left | right</c> must start on distinct event streams.
+    /// The first matching stream selects its branch, even if a guard then rejects it.
+    /// The journal uses the left branch's prompts unless the author supplies others.
+    /// </summary>
     private static Pattern<T> Choice<T>(IPattern<T> left, IPattern<T> right) =>
         new(left.Length == right.Length ? left.Length : null, (path, accept) => {
             var limit = path.From.Limit;

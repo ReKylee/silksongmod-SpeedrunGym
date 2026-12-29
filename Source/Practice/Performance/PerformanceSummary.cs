@@ -63,8 +63,8 @@ internal sealed class MetricStats(string name, Feedback measurement) {
 }
 
 /// <summary>
-/// Counts original grades across the retained history. The practice strip compares each attempt's
-/// largest timing error against the other attempts. Charts keep each input on its own row.
+/// Counts recorded grades separately from the player's current timing targets.
+/// Each completed attempt contributes its largest timing error to the median.
 /// </summary>
 internal sealed class PerformanceSummary {
     private const int PracticeLimit = 20;
@@ -142,6 +142,10 @@ internal sealed class PerformanceSummary {
         TimeScale = Math.Ceiling(extent / 25) * 25;
     }
 
+    /// <summary>
+    /// Each attempt occupies one column across all charts for this technique.
+    /// Reuse a measurement name across variations only if its meaning and units match.
+    /// </summary>
     private void Include(int slot, Result result, bool detail) {
         // A missed follow-up can still have useful earlier measurements in the per-input charts.
         bool complete = result.Outcome != Outcome.Missed;

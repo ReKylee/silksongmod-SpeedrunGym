@@ -5,7 +5,9 @@ using R3;
 namespace SpeedrunGym.Sequences;
 
 /// <summary>
-/// All listeners see the same progress. A pin can complete without producing a grade.
+/// Read <see cref="Match"/> when <see cref="IsComplete"/> is true. A pin can finish
+/// without a grade, and a missed follow-up can produce an <see cref="Outcome"/>
+/// without a complete match.
 /// </summary>
 internal readonly record struct Progress<T>(int Done, int? Total, T? Match = default) {
     internal bool IsComplete => Done > 0 && Done == Total;

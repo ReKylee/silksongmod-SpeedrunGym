@@ -34,8 +34,8 @@ internal abstract record InputEvent(double Time) : GameEvent(Time) {
     }
 
     /// <summary>
-    /// Counts the observed frames of <see cref="DelayAfter"/> since <paramref name="start"/>.
-    /// A missing readiness sample leaves the frame count unknown.
+    /// Counts the frames in <see cref="DelayAfter"/> since <paramref name="start"/>.
+    /// Returns <see langword="null"/> if the game never reported when the input was available.
     /// </summary>
     internal int? DelayFramesAfter(GameEvent start) {
         if (Time < start.Time || InputDelayFrames is not { } frames) return null;
@@ -44,7 +44,8 @@ internal abstract record InputEvent(double Time) : GameEvent(Time) {
     }
 
     /// <summary>
-    /// Frames between the first available input and the press. A queued action costs zero frames.
+    /// Frames between the first opportunity to act and the press. A press buffered
+    /// before that opportunity costs zero frames, even if the action starts later.
     /// </summary>
     internal int? InputDelayFrames {
         get => field is null && InputDelay == TimeSpan.Zero ? 0 : field;

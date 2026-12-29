@@ -70,11 +70,22 @@ internal static class Moves {
     };
     internal static readonly Pattern<Slash> GroundSlash = Slash.Where(slash => !slash.Airborne);
 
-    // Pogo Spear works even on a miss. Use PogoHit when contact matters.
+    /// <summary>
+    /// A downward swing, even if it misses. A Pogo Spear only needs the swing.
+    /// </summary>
     internal static readonly Pattern<Slash> Pogo = Downward(Slash, slash => slash.Direction);
+
+    /// <summary>
+    /// The game queued a bounce. Use <see cref="PogoContact"/> for techniques
+    /// that also work on scenery without a bounce.
+    /// </summary>
     internal static readonly Move<PogoHit> PogoHit = new(PogoHitHook.Bounced.Events,
         [.. Jump.Prompts, .. Pogo.Prompts, Hit]);
-    // A single downward strike can trigger both an object bounce and the attack's own recoil.
+
+    /// <summary>
+    /// Accepts a bounce or a confirmed hit on scenery or grass. Keeps the first
+    /// contact per frame because a single strike can trigger both callbacks.
+    /// </summary>
     internal static readonly Move<PogoHit> PogoContact = new(
         PogoHit.Events.Merge(ObjectPogoHook.Hit.Events).DistinctUntilChangedBy(hit => hit.Frame).Share(),
         [.. PogoHit.Prompts]);

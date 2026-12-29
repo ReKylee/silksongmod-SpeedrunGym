@@ -1,120 +1,119 @@
 # Speedrun Gym Plus
 
-Speedrun Gym Plus is a practice mod for Hollow Knight: Silksong. Pin a technique to see the inputs while you play.
-After each attempt, a card shows which part of the move to work on.
+Practice *Hollow Knight: Silksong* speedrun techniques and see how early or late your inputs were.
+Press **F8** or choose **Speedrun Gym Plus** in the pause menu to open the journal.
 
-## Install
+## Installation
 
-Disable the original SpeedrunGym in your mod manager, or remove `SpeedrunGym.dll` if you installed it manually.
+Disable the original SpeedrunGym before installing Speedrun Gym Plus in Cogfly or Thunderstore Mod Manager.
+If you installed the original by hand, remove `SpeedrunGym.dll`.
 
-Cogfly and Thunderstore Mod Manager create the mod folder for you. For a manual install, follow these steps.
+### Manual install
 
-1. Install [BepInExPack for Silksong 1.0.3](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/BepInExPack_Silksong/)
-   and [AssetHelper 1.3.2](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/).
-2. Choose a build on [GitHub Releases](https://github.com/ReKylee/silksongmod-SpeedrunGym/releases).
-   Under **Assets**, download the ZIP whose name starts with `ReKylee-SpeedrunGymPlus-`.
-3. Copy the contents of the ZIP's `plugins` folder into `BepInEx/plugins/ReKylee-SpeedrunGymPlus/`.
-   Keep the `lib` folder next to `SpeedrunGymPlus.dll`. When updating, replace the mod folder so old DLLs don't remain.
+1. Install [BepInExPack for Silksong 1.0.3](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/BepInExPack_Silksong/) and
+   [AssetHelper 1.3.2](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/).
+2. Under **Assets** on [GitHub Releases](https://github.com/ReKylee/silksongmod-SpeedrunGym/releases), download the
+   ZIP starting with `ReKylee-SpeedrunGymPlus-`.
+3. Copy the contents of `plugins` into `BepInEx/plugins/ReKylee-SpeedrunGymPlus/`. Keep `lib` beside
+   `SpeedrunGymPlus.dll`. If you're updating, replace the old mod folder.
 
-Load a save and press **F8** or choose **Speedrun Gym Plus** in the pause menu to open the journal.
+## Practicing a technique
 
-## Practice a pogo dash
+Pick a technique in **Movement**, **Combat** or **Input timing**. The **Practice** tab shows the inputs and any
+crest or game version requirements. Some entries also have clips and guides.
 
-You'll need Swift Step and a crest with a downspike. Open **Movement** and click the star beside **Pogo Dashing**.
-The mod tracks this technique by default.
+Click the star to pin the inputs on screen. Each input turns green as you perform it. For moves with several
+variations, like Triple hit, you can star the one you want in **Practice**.
 
-Jump out of a sprint. Release Sprint, press Down + Attack together, then press Sprint again as the pogo ends.
-The pinned inputs turn green as the game registers each step.
+Tick the checkbox beside a technique to get feedback and record attempts. You can track several techniques at once.
+Leave the checkbox empty if you only want the pinned inputs. Click **Tracking on** at the top to pause recording
+and feedback. Your pin stays visible.
 
-If the card says **Pogo delay +200 ms** and **Dash delay 0 ms**, start the pogo sooner. Your dash already came out on the first
-frame the game allowed it. Each action has its own timer.
+Press **P** to filter the current tab to your pin, or **T** to see the techniques you're tracking. If the pin is
+hidden, turn on **Show inputs** under **Feedback**. In **Shortcuts**, you can rebind F8 and set keys for
+**Toggle inputs** and **Next sequence**.
 
-## Choose a technique
+### Pogo Dashing
 
-Browse **Movement**, **Combat** or **Input timing**. Select a technique to see its inputs in **Practice**. Some entries
-also link to clips or guides that open in your browser.
+You'll need Swift Step and a crest with a downspike. Jump out of a sprint, release Sprint and press Down + Attack.
+Press Sprint again as the pogo ends.
 
-| Control | Use it to |
-| --- | --- |
-| Pin | Keep one sequence on screen. To pin a specific sequence, click its star in Practice. Click it again to unpin. |
-| Track | Record attempts for that technique. Leave it off to follow the pinned inputs without recording results. |
-| Pinned (P) | Show the technique with the pinned sequence. |
-| Tracked (T) | Show only the techniques you're tracking in the current tab. |
-| Tracking | Pause recording and feedback for all techniques. Your pinned inputs stay visible. |
+If you see **Pogo delay +200 ms** and **Dash delay 0 ms**, start the pogo sooner. Your dash already came out on the
+first frame it could.
 
-If the pinned inputs don't appear, check **Show inputs** under **Feedback**. In **Shortcuts**, bind **Toggle inputs**
-to hide the strip and **Next sequence** to cycle through enabled sequences. You can also rebind F8 there.
+### Jumps
 
-**Practice** warns you if your crest lacks a downspike or your game version limits queued walljumps or Circlet turnarounds.
+Jump Dash works whether you press Jump and Sprint together or dash just after takeoff.
 
-### Practice tips
+For a Lazyman jump, release Sprint near the end of a ground dash, then press and hold Jump before the dash ends. To
+turn it into a Stepjump, release Jump as Hornet dips, press it again on the next frame and hold through the peak.
 
-- For **Jump Dash**, press Jump and Sprint together or dash just after takeoff.
-- For a **Lazyman jump**, release Sprint near the end of a ground dash, then press and hold Jump before the dash ends.
-  For a **Stepjump**, release Jump as Hornet dips and press it again on the next frame. Hold through the peak.
-- For **Nail dash resets**, air dash between swings. Jump before the first swing or make a short hop just after it.
-- For **Dash slash into slash**, cancel a sprint attack with a forward dash, then swing sideways. Dash before the
-  sprint attack connects to stay in place or afterwards to lunge forward.
-- Start **Triple hit** with the same sprint attack and dash. Tap Jump just before or after the second slash, air dash forward
-  while you're still low and slash sideways again. Compare the middle and final slashes in **Performance**.
-- **Wall cling** times the gap between touching the wall and pressing Jump. The card also shows your Jump repress
-  and height gain when available. Turn on **Jump repress** separately to time other presses, such as opening the cloak.
+Release Jump before you reach a wall so you can press it again on contact. **Wall cling** shows how long you
+spent on the wall. Track **Jump repress** separately to practice opening the cloak.
 
-For a stationary target, open **Practice tools** and choose **Spawn dummy**. **Hit effects** lets you practice
-recoil without losing health, rosaries or a fragile delivery. On older patches that lack this protection, the
-dummy uses **Off** instead. **Normal damage** carries the same risks as an enemy hit. You can also
-[tint enemies while they can't be hit](https://github.com/ReKylee/silksongmod-SpeedrunGym/blob/main/docs/unhittable-tint.png).
+### Needle combos
 
-## Read a result
+To reset your nail cooldown, air dash between swings. Jump before the first swing or hop just after it.
 
-The last three cards appear in the top right. Pause to read them. In **Feedback**, choose **Latest only** for a
-single card or **In world** for a short cue where you performed the move. **Both** shows the cards and the cue.
-You can also show frame counts, move the pinned inputs or turn on the speedometer.
+For **Dash slash into slash**, cancel a sprint attack with a forward dash, then swing sideways. Dash before the sprint
+attack connects to stay in place or afterwards to lunge forward.
+
+**Triple hit** starts with the same sprint attack and dash. Tap Jump as you slash sideways. Either input can come
+first, or you can press both together. Air dash while you're still low and slash sideways again.
+
+## Feedback and timing
+
+Pause to read the last three results in the top right. In **Feedback**, set **Corner history** to
+**Latest only** for a single card. Choose **In world** for a cue where you performed the move or **Both** for
+cards and cues. Hidden results still count in the journal. You can also turn on frame counts and the speedometer.
 
 | Result | Meaning |
 | --- | --- |
 | Good | You met the target. |
-| Almost | The card suggests an adjustment for the next attempt. |
+| Almost | You finished the move. The card tells you what to adjust. |
 | Missed | A required action failed or never happened. |
-| Observed | The mod recorded the move without grading it. |
+| Observed | The move was recorded without a grade. |
 
-**Practice** shows your last 20 attempts. The percentage and median use completed attempts with timing targets.
-For combos, the median uses the largest timing error from each attempt. If you miss a follow-up, earlier
-measurements still appear in **Performance**.
+Most timing targets allow 60 ms. Stepjumps, Jump repress and Wall cling allow 80 ms. For Neutral Pogos, aim to land
+within 40 ms of the end of the thrust. A negative **Landing alignment** means you landed early. Try starting the
+pogo higher. For Landing Spears, start casting up to 60 ms before or after touching down.
 
-Open **Performance** to compare inputs on the same attempt. The newest attempt is on the right. A gap means the mod
-couldn't measure that input. Green marks timings within your margin. Blue marks measurements such as walljump height.
-The charts show up to 40 attempts. The totals cover the last 128 per technique in this session. **Clear** only
-affects the selected technique.
+### Reading the charts
 
-Most inputs allow 60 ms. Stepjumps, Jump repress and Wall cling allow 80 ms. For a neutral pogo, aim to land within
-40 ms of the end of the thrust. A negative **Landing alignment** means you landed early. Try starting the pogo higher.
-For **Landing Spears**, aim to start the cast as you touch down. The default margin is 60 ms on either side of landing.
-Adjust the margins in either tab to see how your past attempts compare. The original grades stay the same.
+**Practice** shows your last 20 attempts. The timing percentage and median use completed attempts with timing
+targets. For combos, the median uses the largest timing error in each attempt.
 
-## Jump height
+In **Performance**, read down a column to compare inputs on the same attempt. The newest attempt is on the right.
+Green means you're within the margin, amber means you're outside it, and blue marks measurements without a timing
+target. Variations share a chart, so a gap can mean you missed an input or used a variation that skips it.
 
-Under **Feedback**, choose a guide in **Jump height**. Keep **Tracking** on. The white line follows Hornet's feet.
-The split lilac line marks the top of her collision box. **Always show lines** keeps both visible between jumps.
+Charts show up to 40 attempts. Totals cover the last 128 for that technique this session. Change a margin in
+either tab to see how often you'd meet a different target. Your original grades stay the same.
+**Clear** affects only the selected technique.
 
-The green band marks the target. **Last attempt** adds a gold line for comparison. With **Cloak repress** on, opening
-the cloak replaces that line with a blue mark at the height where you pressed Jump again.
+## Practice tools
 
-- **Regular jumps** and **Sprint jumps** compare your peak with a full jump. The sprint guide skips coyote jumps.
-- The **Neutral pogos** guide marks where to start the thrust so it ends as you land on level ground. If your crest
-  has a thrusting downspike, turn this guide off to see the **Regular jumps** target.
-- The **Walljumps** meter shows your rise as a percentage of a full jump. Height doesn't affect your Wall cling grade.
-- **Stepjump gain** shows how much higher or lower you jumped than on a regular jump.
+Choose **Spawn dummy** in **Practice tools** to place a target. Set **Contact damage** to **Hit effects** to
+practice recoil without losing health, rosaries or a fragile delivery. Older patches that lack this option use
+**Off** instead. **Normal damage** carries the same risks as an enemy hit. Under **Enemy visibility**, turn on
+**Tint unhittable enemies** to see when to wait before swinging again.
 
-Changing rooms clears the gold mark. Your results stay in the journal.
+### Jump height
+
+With tracking on, open **Feedback** and choose a guide under **Jump height**. The white line follows Hornet's feet.
+The lilac line marks the top of her collision box. **Always show lines** keeps both visible between jumps.
+
+Aim for the green band. **Last attempt** marks your previous jump in gold until you change rooms.
+With **Cloak repress** on, opening the cloak replaces the gold line with a blue mark where you pressed Jump again.
+
+The regular and sprint guides compare your peak with a full jump. The **Neutral pogos** guide shows where to start
+the thrust on level ground. Turn it off to see the regular jump target on a crest with a thrusting downspike.
+
+The walljump meter shows your rise as a percentage of a full jump. Height doesn't affect your Wall cling grade. To
+see **Stepjump gain** on its own, turn on **Show ungraded attempts** in **Feedback**.
 
 ## Building from source
-
-With the .NET 10 SDK installed, run this from the repository root to build the mod without installing or packaging it.
 
 ```sh
 dotnet build SpeedrunGym.csproj -c Release -p:SkipModPackaging=true
 ```
-
-Omit `-p:SkipModPackaging=true` to build the Thunderstore ZIP in `thunderstore/dist`. If you've set
-`SilksongPluginsFolder`, this also copies the mod into your game.

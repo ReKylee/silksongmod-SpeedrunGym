@@ -7,8 +7,8 @@ using Transition = SpeedrunGym.Sequences.State.Transition;
 namespace SpeedrunGym.Sequences;
 
 /// <summary>
-/// One running pattern. Observers share this machine, but two patterns on the same
-/// game stream have separate transition tables, captures, timing and feedback.
+/// Tracks one pattern for all its observers. Patterns share input samples for a
+/// control, but each machine owns its transitions, captures, deadline and feedback.
 /// </summary>
 internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMargin = null, TimeSpan? landingMargin = null) {
     internal State Start { get; } = new(length);

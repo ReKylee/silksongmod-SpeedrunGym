@@ -17,6 +17,10 @@ using static SpeedrunGym.Journal.ShortcutEditor;
 
 namespace SpeedrunGym;
 
+/// <summary>
+/// Connects the game's callbacks to practice and the journal. The plugin owns the
+/// subscriptions and Harmony patches for its lifetime, across room changes.
+/// </summary>
 [BepInAutoPlugin("io.github.rekylee.speedrungymplus")]
 [BepInDependency("org.silksong-modding.assethelper")]
 public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {

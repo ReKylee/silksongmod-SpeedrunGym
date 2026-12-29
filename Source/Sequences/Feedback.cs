@@ -18,6 +18,10 @@ internal enum Outcome {
 internal abstract record Feedback {
     private Feedback() { }
 
+    /// <summary>
+    /// A time shown on the result card. Supply <paramref name="LateAdvice"/> to grade it
+    /// against the margin. A value exactly on the boundary passes.
+    /// </summary>
     internal sealed record Duration(string Name, TimeSpan Value, string? LateAdvice = null) : Feedback {
         internal Duration(string name, GameEvent from, GameEvent to)
             : this(name, to.ElapsedSince(from)) => Frames = to.Frame - from.Frame;

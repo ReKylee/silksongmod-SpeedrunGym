@@ -5,8 +5,8 @@ using SpeedrunGym.Game;
 namespace SpeedrunGym.Sequences;
 
 /// <summary>
-/// An instruction for the journal and pins. A cue without a key describes a game event.
-/// <see cref="Together"/> joins instructions that the player performs at the same time.
+/// An instruction for the journal and pins. <see cref="Together"/> displays a plus
+/// between inputs. A direction can already be held when the player presses Attack.
 /// </summary>
 internal readonly record struct Prompt(Control? Key, string? Caption = null, string Verb = "", bool Together = false) {
     internal string? EffectFrame { get; init; }

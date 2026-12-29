@@ -23,6 +23,11 @@ internal static class JumpDash {
     internal static readonly Pattern<(Game.Jump Launch, Game.ButtonChange SprintPress, Game.Dash Dash)> Sequence =
         CreateSequence();
 
+    /// <summary>
+    /// A simultaneous press reports Sprint before the game confirms takeoff.
+    /// A dash after takeoff reports Sprint after that confirmation. Both paths
+    /// need a confirmed air dash, even when all three events share an input update.
+    /// </summary>
     private static Pattern<(Game.Jump Launch, Game.ButtonChange SprintPress, Game.Dash Dash)> CreateSequence() {
         var afterJump = (
             from press in Control.Sprint.Pressed with { ExpiresOn = Landing }
