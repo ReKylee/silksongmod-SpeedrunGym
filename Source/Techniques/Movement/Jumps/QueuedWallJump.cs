@@ -48,10 +48,12 @@ internal static class QueuedWallJump {
     };
 
     internal static readonly Technique Definition = new(
-        "walljump", "Queued walljump", Category.Movement, "Jumps", "Wall_Jump_Prompt",
+        "walljump", "Queued walljump", TechniqueGroup.Jumps,
         [new(Sequence)],
         "Queue Jump while approaching the wall. Use Wall cling to time a jump from contact.",
         "Jump as soon as the wall comes within reach.") {
+        Icon = "Wall_Jump_Prompt",
+        MeasureWallJumps = WallJumps.Queued,
         DefaultMarginMs = Pattern.DefaultMarginMs,
         AvailabilityWarning = static () => (Game.Availability.HasCloak, Game.Availability.CloaklessQueue) switch {
             (false, false) => "Queued walljumps require Drifter's Cloak on this version.",

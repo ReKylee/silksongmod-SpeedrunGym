@@ -37,10 +37,12 @@ internal static class WallCling {
             : null;
 
     internal static readonly Technique Definition = new(
-        "wall-cling", "Wall cling", Category.InputTiming, "Jump inputs", "Wall_Jump_Prompt",
+        "wall-cling", "Wall cling", TechniqueGroup.JumpInputs,
         [new(Sequence)],
         "Release Jump before you reach the wall so you can press it again on contact.",
         "Press Jump as soon as Hornet clings to the wall.") {
+        Icon = "Wall_Jump_Prompt",
+        MeasureWallJumps = WallJumps.FromSlide,
         DefaultMarginMs = MarginMs
     };
 }

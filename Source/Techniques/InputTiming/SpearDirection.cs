@@ -28,7 +28,7 @@ internal static class SpearDirection {
         : [];
 
     internal static readonly Technique Definition = new(
-        "spear-direction", "Silkspear direction", Category.InputTiming, "Skill inputs", "Silk Spear",
+        "spear-direction", "Silkspear direction", TechniqueGroup.SkillInputs,
         [new(AfterPogo, "After pogo"), new(AfterSprintAttack, "After dash attack")],
         "Holding Up or Down can select a tool and delay Silkspear, even with an empty tool slot.",
         "Cast Silkspear without holding Up or Down.");

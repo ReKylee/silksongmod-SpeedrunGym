@@ -54,7 +54,7 @@ internal static class SawtoothTurnaround {
     }
 
     internal static readonly Technique Definition = new(
-        "sawtooth-turnaround", "Circlet turnaround", Category.Combat, "Sawtooth Circlet", "Brolly Spike",
+        "sawtooth-turnaround", "Circlet turnaround", TechniqueGroup.SawtoothCirclet,
         [new(Sequence)],
         "Hit with both circlet sides and the needle.",
         "Both circlet sides and the needle damage one target.") {

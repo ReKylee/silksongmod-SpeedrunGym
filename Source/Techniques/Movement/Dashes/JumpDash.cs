@@ -71,7 +71,7 @@ internal static class JumpDash {
     }
 
     internal static readonly Technique Definition = new(
-        "jump-dash", "Jump dash", Category.Movement, "Dashes", "prompt_swiftstep",
+        "jump-dash", "Jump dash", TechniqueGroup.Dashes,
         [new(Sequence, followThrough: FollowThrough)],
         "Use a low air dash so landing refreshes the next dash.",
         "Press Jump and Sprint together, or dash as soon as you leave the ground.") {

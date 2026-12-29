@@ -23,12 +23,11 @@ internal sealed class JumpGains(Settings settings) {
     private bool Enabled => settings.Enabled.Value && settings.ShowObserved.Value &&
         settings.StepHeight.Value != StepJumpMode.Off;
 
-    internal bool Watches(Technique technique) => Enabled &&
-        (technique == StepJump.Definition || technique == LazymanJump.Definition);
+    internal bool Watches(Technique technique) => technique.ReportsStepGain && Enabled;
 
     internal void Observe(JumpRise rise, Result? grade, Technique technique) {
         if (!Enabled) return;
-        if (Watches(technique)) pending = rise;
+        if (technique.ReportsStepGain) pending = rise;
         if (grade != null) scores.Add((rise, grade));
     }
 

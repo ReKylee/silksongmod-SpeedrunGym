@@ -31,10 +31,12 @@ internal static class LazymanJump {
     }
 
     internal static readonly Technique Definition = new(
-        "lazyman-jump", "Lazyman jump", Category.Movement, "Jumps", "prompt_swiftstep",
+        "lazyman-jump", "Lazyman jump", TechniqueGroup.Jumps,
         [new(Sequence)],
         "Release Sprint and buffer Jump near the end of the dash. Keep Jump held as Hornet dips. A Lazyman jump adds about 0.3 units of height.",
         "Keep Jump held until the peak.") {
+        Icon = "prompt_swiftstep",
+        ReportsStepGain = true,
         Name = "Lazyman Jumps",
         Resources = [
             MovementGuide("stepjumps--lazyman-jumps"),

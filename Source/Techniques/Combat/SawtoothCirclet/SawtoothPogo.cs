@@ -25,7 +25,7 @@ internal static class SawtoothPogo {
     }
 
     internal static readonly Technique Definition = new(
-        "sawtooth-pogo", "Circlet pogo cancel", Category.Combat, "Sawtooth Circlet", "Brolly Spike",
+        "sawtooth-pogo", "Circlet pogo cancel", TechniqueGroup.SawtoothCirclet,
         [new(Sequence)],
         "Combine a circlet strike and a pogo on the same target.",
         "Damage one target with both hits.");

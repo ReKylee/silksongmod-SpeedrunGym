@@ -9,7 +9,7 @@ internal static class PogoSpear {
         Silkspear.AfterPogo(Silkspear.Aim(rising, release: Control.Down));
 
     internal static readonly Technique Definition = new(
-        "pogo-spear", "Pogo spear", Category.Combat, "Silkspear", "Silk Spear",
+        "pogo-spear", "Pogo spear", TechniqueGroup.Silkspear,
         [new(Cast(rising: false), "Low"), new(Cast(rising: true), "Rising")],
         "Release Up and Down and buffer Silkspear as you pogo. You can still cast if the pogo misses or gets blocked.",
         "Cast on the first available frame after the pogo.") {

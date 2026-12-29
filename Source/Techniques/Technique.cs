@@ -9,6 +9,38 @@ namespace SpeedrunGym.Techniques;
 internal enum Category { Movement, Combat, InputTiming }
 
 /// <summary>
+/// Journal entries share a heading and its artwork. A technique can override its own illustration.
+/// </summary>
+internal sealed record TechniqueGroup(Category Category, string Name, string Icon) {
+    internal static readonly TechniqueGroup Dashes = new(Category.Movement, "Dashes", "prompt_swiftstep");
+    internal static readonly TechniqueGroup Jumps = new(Category.Movement, "Jumps", "Hornet_Double_Jump_Prompt");
+    internal static readonly TechniqueGroup Pogos = new(Category.Movement, "Pogos", "prompt_hornet_umbrella");
+    internal static readonly TechniqueGroup Tools = new(Category.Movement, "Tools", "Flea Brew");
+    internal static readonly TechniqueGroup ClawlineMovement = new(Category.Movement, "Clawline", "prompt_hornet_needle_throw");
+
+    internal static readonly TechniqueGroup ClawlineCombat = new(Category.Combat, "Clawline", "prompt_hornet_needle_throw");
+    internal static readonly TechniqueGroup Needle = new(Category.Combat, "Needle", "prompt_nail_art");
+    internal static readonly TechniqueGroup SawtoothCirclet = new(Category.Combat, "Sawtooth Circlet", "Brolly Spike");
+    internal static readonly TechniqueGroup Silkspear = new(Category.Combat, "Silkspear", "Silk Spear");
+
+    internal static readonly TechniqueGroup JumpInputs = new(Category.InputTiming, "Jump inputs", "Hornet_Double_Jump_Prompt");
+    internal static readonly TechniqueGroup SkillInputs = new(Category.InputTiming, "Skill inputs", "Silk Spear");
+}
+
+/// <summary>
+/// Which launches need a height measurement while a technique is tracked.
+/// Jump repress also covers walljumps that were neither queued nor made from a slide.
+/// </summary>
+[Flags]
+internal enum WallJumps {
+    None = 0,
+    Queued = 1 << 0,
+    FromSlide = 1 << 1,
+    Other = 1 << 2,
+    All = Queued | FromSlide | Other
+}
+
+/// <summary>
 /// Doorway techniques keep their pin visible. Only an attempt that starts before
 /// the exit can carry captures across it.
 /// </summary>
@@ -25,7 +57,7 @@ internal readonly record struct Selection(Technique Technique, Sequence Sequence
 /// One entry in the journal. Tracking applies to the whole technique, while a player pins one
 /// of its <see cref="Sequences"/>. The entry contains no player settings or attempt state.
 /// </summary>
-internal sealed class Technique(string id, string configKey, Category category, string group, string icon,
+internal sealed class Technique(string id, string configKey, TechniqueGroup group,
     IReadOnlyList<Sequence> sequences, string description, string target) {
     /// <summary>
     /// Stable identifier used in saved pins, including pins for the first variation.
@@ -39,17 +71,19 @@ internal sealed class Technique(string id, string configKey, Category category, 
     internal string ConfigKey { get; } = configKey;
     internal string ShortName { get; init; } = configKey;
     internal string Name { get => field ?? ShortName; init; }
-    internal Category Category { get; } = category;
-    internal string Group { get; } = group;
-    internal string Icon { get; } = icon;
+    internal TechniqueGroup Group { get; } = group;
+    internal Category Category => Group.Category;
+    internal string Icon { get => field ?? Group.Icon; init; }
     internal IReadOnlyList<Sequence> Sequences { get; } = sequences;
     internal string Description { get; } = description;
     internal string Target { get; } = target;
     internal string Aliases { get; init; } = "";
-    internal string SearchText => $"{Name} {ShortName} {Aliases} {Group} {Description}";
+    internal string SearchText => $"{Name} {ShortName} {Aliases} {Group.Name} {Description}";
     internal float? DefaultMarginMs { get; init; }
     internal float? DefaultLandingMarginMs { get; init; }
     internal RoomScope Rooms { get; init; }
+    internal bool ReportsStepGain { get; init; }
+    internal WallJumps MeasureWallJumps { get; init; }
 
     /// <summary>
     /// Checks the current equipment and game version when the journal opens this entry.

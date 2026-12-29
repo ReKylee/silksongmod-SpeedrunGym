@@ -17,7 +17,7 @@ internal static class ClawlineCombo {
     };
 
     internal static readonly Technique Definition = new(
-        "clawline-combo", "Clawline combo", Category.Combat, "Clawline", "prompt_hornet_needle_throw",
+        "clawline-combo", "Clawline combo", TechniqueGroup.ClawlineCombat,
         [new(Sequence)],
         "Follow Clawline with a downward dash and needle attack.",
         "Attack as soon as the down dash releases control.") {

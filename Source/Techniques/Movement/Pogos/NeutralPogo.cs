@@ -83,10 +83,11 @@ internal static class NeutralPogo {
     }
 
     internal static readonly Technique Definition = new(
-        "neutral-pogo", "Neutral pogo", Category.Movement, "Pogos", "prompt_nail_art",
+        "neutral-pogo", "Neutral pogo", TechniqueGroup.Pogos,
         [new(Sequence)],
         "Release Left and Right during the pogo. Land neutral, then move again and jump. You can buffer Jump and keep holding Down.",
         "End the pogo on landing and jump again immediately.") {
+        Icon = "prompt_nail_art",
         Name = "Neutral Pogos",
         Aliases = "Pogo NILs Pogo lag canceling",
         AvailabilityWarning = PogoDash.DownspikeWarning,

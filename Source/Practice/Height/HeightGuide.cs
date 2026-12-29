@@ -4,7 +4,6 @@ using SpeedrunGym.Configuration;
 using SpeedrunGym.Game;
 using SpeedrunGym.Game.Hooks;
 using SpeedrunGym.Inputs;
-using SpeedrunGym.Techniques.InputTiming;
 using SpeedrunGym.Techniques.Movement;
 using UnityEngine;
 
@@ -17,42 +16,27 @@ namespace SpeedrunGym.Movement;
 internal sealed class HeightGuide(Settings settings) : IDisposable {
     private enum Flight { None, Ground, Sprint, Wall, Pogo }
 
-    private readonly record struct WallPractice(WallHeightMode Mode, bool Repress, bool Queued, bool Cling) {
-        private bool All => Repress || Mode is WallHeightMode.EveryWallJump or WallHeightMode.LinesOnly;
-        internal bool Enabled => All || Queued || Cling;
-
-        internal bool Includes(WallJump launch) =>
-            All || Queued && (launch.Queued || launch.ContactJump) || Cling && launch.FromSlide;
-    }
-
     private readonly record struct Guides(bool Ground, bool Sprint, bool Pogo, bool Cloak, WallPractice Walls);
     private Guides guides;
     private DisposableBag subscriptions;
     private RulerSnapshot ruler;
     private float? pendingCloak;
-
-    private Action<float?>? afterRise;
     private bool facedRight;
 
     private readonly JumpSurface terrain = new();
+    private readonly float?[] previousPeaks = new float?[Enum.GetValues(typeof(Flight)).Length];
     private JumpSurface.Floor? floor;
     private JumpPhysics? physics;
     private DownspikeProfile? thrust;
     private Flight flight;
-    private WallJump? wallLaunch;
+    private WallRise wall;
     private float startY;
     private double launchedAt;
-    private float? groundPeak, sprintPeak, wallPeak, pogoHeight;
 
     private Guides ReadGuides() {
         if (!settings.Enabled.Value) return default;
-        var walls = new WallPractice(
-            settings.WallHeight.Value,
-            settings[JumpRepress.Definition].Enabled.Value,
-            settings[QueuedWallJump.Definition].Enabled.Value,
-            settings[WallCling.Definition].Enabled.Value);
         return new Guides(settings.GroundGuide.Value, settings.SprintGuide.Value,
-            settings.PogoGuide.Value, settings.ShowCloak.Value, walls);
+            settings.PogoGuide.Value, settings.ShowCloak.Value, WallPractice.Read(settings));
     }
 
     /// <summary>
@@ -71,7 +55,7 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
             Flight.Ground => guides.Ground,
             Flight.Sprint => guides.Sprint,
             Flight.Pogo => guides.Pogo,
-            Flight.Wall when wallLaunch != null => guides.Walls.Includes(wallLaunch),
+            Flight.Wall when wall.Launch is { } launch => guides.Walls.Includes(launch),
             _ => false
         };
         if (!keepFlight) ClearFlight();
@@ -116,25 +100,28 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
 
     private bool RiseExpired(double now) => now > JumpRise.Window.DeadlineAfter(launchedAt);
 
+    private void ResetPeaks(JumpPhysics? current) {
+        Array.Clear(previousPeaks, 0, previousPeaks.Length);
+        physics = current;
+        thrust = null;
+    }
+
     private void Begin(HeroController hero, double time, float height) {
         Interrupt();
         ClearFlight();
         var current = JumpPhysics.Read(hero);
-        if (physics != current) {
-            groundPeak = sprintPeak = wallPeak = pogoHeight = null;
-            physics = current;
-        }
+        if (physics != current) ResetPeaks(current);
         startY = height;
         launchedAt = time;
     }
 
-    private void Show(HeroController hero, HeightReference? target, float? previous = null) {
+    private void Show(HeroController hero, HeightReference? target) {
         facedRight = hero.cState.facingRight;
         ruler = new RulerSnapshot {
             Visible = true,
             Takeoff = flight == Flight.Pogo ? floor!.Value.Y : hero.Bounds.min.y,
             Target = target,
-            Previous = previous,
+            Previous = previousPeaks[(int)flight],
             Pogo = flight == Flight.Pogo
         };
     }
@@ -153,7 +140,7 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
                 terrain.FlatFloor(hero) is { } surface) {
                 floor = surface;
                 flight = Flight.Sprint;
-                Show(hero, HeightReference.Full, sprintPeak);
+                Show(hero, HeightReference.Full);
             }
             else if (guides.Sprint || guides.Ground) Show(hero, null);
             return;
@@ -164,25 +151,24 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
         if (supported && guides.Pogo && BeginPogo(hero)) return;
         if (supported && guides.Ground) {
             flight = Flight.Ground;
-            Show(hero, HeightReference.Full, groundPeak);
+            Show(hero, HeightReference.Full);
         }
         else Show(hero, null);
     }
 
     /// <summary>
-    /// Queue and cling timing can share a launch. Both get the same rise, or null if the
-    /// measurement ends early. A different launch must never inherit these callbacks.
+    /// Queue and cling timing can share a launch. An interruption can still provide a partial
+    /// rise. Both reports receive null if the height could not be measured.
     /// </summary>
     internal void AfterRise(WallJump launch, Action<float?> report) {
         // A pin can connect the shared wall stream before the ruler subscribes.
         // Both listeners receive the same instance, whichever runs first.
         if (guides.Walls.Includes(launch)) Takeoff(launch);
-        if (ReferenceEquals(wallLaunch, launch)) afterRise += report;
-        else report(null);
+        wall.After(launch, report);
     }
 
     private void Takeoff(WallJump launch) {
-        if (ReferenceEquals(wallLaunch, launch)) return;
+        if (ReferenceEquals(wall.Launch, launch)) return;
         var hero = HeroController.UnsafeInstance;
         if (!hero) {
             ClearFlight();
@@ -192,7 +178,7 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
         Begin(hero!, launch.Time, ((Component)hero!).transform.position.y);
         if (guides.Walls.Includes(launch)) {
             flight = Flight.Wall;
-            wallLaunch = launch;
+            wall = new WallRise(launch);
             Show(hero!, null);
             ShowWall(wasVisible);
         }
@@ -205,7 +191,7 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
         ruler = ruler with {
             Visible = visible || keepLines,
             Target = visible ? HeightReference.Wall : null,
-            Previous = visible ? wallPeak : null,
+            Previous = visible ? previousPeaks[(int)Flight.Wall] : null,
             ShowMeter = guides.Walls.Mode is WallHeightMode.WithTiming or WallHeightMode.EveryWallJump
         };
     }
@@ -217,11 +203,11 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
         if (DownspikeProfile.Read(hero) is not { } profile ||
             PogoTarget(profile) is not { } target ||
             terrain.FlatFloor(hero) is not { } surface) return false;
-        if (thrust != profile) pogoHeight = null;
+        if (thrust != profile) previousPeaks[(int)Flight.Pogo] = null;
         thrust = profile;
         floor = surface;
         flight = Flight.Pogo;
-        Show(hero, target, pogoHeight);
+        Show(hero, target);
         return true;
     }
 
@@ -229,7 +215,9 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
         if (slash.Downspike && ruler.Visible) {
             // A downspike can start on the descent after we displayed the jump peak.
             if (flight == Flight.Pogo && !ruler.Pogo && thrust is { } profile)
-                ruler = ruler with { Pogo = true, Target = PogoTarget(profile), Peak = null, Previous = pogoHeight };
+                ruler = ruler with {
+                    Pogo = true, Target = PogoTarget(profile), Peak = null, Previous = previousPeaks[(int)Flight.Pogo]
+                };
             ruler = ruler with { Pinned = true };
             if (flight == Flight.Pogo && !ruler.Peak.HasValue) return;
         }
@@ -249,7 +237,7 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
         var hero = HeroController.UnsafeInstance;
         if (flight == Flight.Pogo && ruler.Pogo && ruler.Peak.HasValue && floor is { } surface && hero &&
             Valid(hero!) && thrust == DownspikeProfile.Read(hero!) && terrain.SameFloor(hero!, surface, .3f))
-            pogoHeight = ruler.Peak;
+            previousPeaks[(int)Flight.Pogo] = ruler.Peak;
         Interrupt();
         ClearFlight();
     }
@@ -270,8 +258,10 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
         if (flight == Flight.Pogo) {
             // Both guides are enabled. Until a downspike starts, this is a normal jump.
             if (rise > 0 && float.IsFinite(rise)) {
-                ruler = ruler with { Pogo = false, Target = HeightReference.Full, Peak = rise, Previous = groundPeak };
-                groundPeak = rise;
+                ruler = ruler with {
+                    Pogo = false, Target = HeightReference.Full, Peak = rise, Previous = previousPeaks[(int)Flight.Ground]
+                };
+                previousPeaks[(int)Flight.Ground] = rise;
             }
             return;
         }
@@ -298,30 +288,20 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
     }
 
     private void Finish(float? height) {
-        var measured = flight;
-        flight = Flight.None;
         if (height is { } rise && rise > 0 && float.IsFinite(rise)) {
             if (ruler.Target.HasValue) ruler = ruler with { Peak = rise };
-            switch (measured) {
-                case Flight.Ground: groundPeak = rise; break;
-                case Flight.Sprint: sprintPeak = rise; break;
-                case Flight.Wall: wallPeak = rise; break;
-            }
+            previousPeaks[(int)flight] = rise;
         }
         else {
             height = null;
             ruler = ruler with { ShowMeter = false };
         }
-        if (wallLaunch != null) {
-            wallLaunch = null;
-            var report = afterRise;
-            afterRise = null;
-            report?.Invoke(height);
-        }
+        flight = Flight.None;
+        wall.Finish(height);
     }
 
     private void ClearFlight() {
-        if (wallLaunch != null) Finish(null);
+        if (wall.Launch != null) Finish(null);
         flight = Flight.None;
         ruler = default;
         floor = null;
@@ -346,7 +326,7 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
     /// </summary>
     internal RulerSnapshot Update(HeroController? hero) {
         // Clinging to the next wall can postpone FallCheck indefinitely.
-        if (wallLaunch != null && RiseExpired(Time.timeAsDouble)) Finish(null);
+        if (wall.Launch != null && RiseExpired(Time.timeAsDouble)) Finish(null);
         if (!hero || !settings.Enabled.Value) return default;
         if (!ruler.Visible) return settings.AlwaysShowLines.Value
             ? new RulerSnapshot { Visible = true, Right = Right(hero!.cState.facingRight) }
@@ -368,15 +348,13 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
             guides = default;
         }
         // The launch is already in history. Never show an old card in the restored room.
-        afterRise = null;
+        wall = default;
         ClearFlight();
-        physics = null;
-        thrust = null;
-        groundPeak = sprintPeak = wallPeak = pogoHeight = null;
+        ResetPeaks(null);
     }
 
     public void Dispose() {
-        afterRise = null;
+        wall = default;
         subscriptions.Dispose();
     }
 }

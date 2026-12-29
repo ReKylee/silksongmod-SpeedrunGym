@@ -23,7 +23,7 @@ internal static class Catalog {
             .Where(field => field.IsInitOnly && field.FieldType == typeof(Technique))
             .Select(field => (Technique)field.GetValue(null)!)
             .OrderBy(entry => entry.Category)
-            .ThenBy(entry => entry.Group, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Group.Name, StringComparer.Ordinal)
             .ThenBy(entry => entry.Name, StringComparer.Ordinal)
             .ToArray();
 

@@ -12,7 +12,7 @@ internal static class SawtoothFloat {
         };
 
     internal static readonly Technique Definition = new(
-        "sawtooth-float", "Float circlet", Category.Combat, "Sawtooth Circlet", "Brolly Spike",
+        "sawtooth-float", "Float circlet", TechniqueGroup.SawtoothCirclet,
         [new(Sequence)],
         "Open the cloak with Circlet equipped. An available double jump may trigger first.",
         "Hit the target with the cloak slash.");

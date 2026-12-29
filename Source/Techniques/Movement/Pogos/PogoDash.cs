@@ -49,10 +49,11 @@ internal static class PogoDash {
         };
 
         Definition = new(
-            "pogo-dash", "Pogo dash", Category.Movement, "Pogos", "prompt_nail_art",
+            "pogo-dash", "Pogo dash", TechniqueGroup.Pogos,
             [new(Sequence)],
             "Buffer each transition. Release Sprint only for the pogo.",
             "Start the pogo and next dash as soon as each becomes available.") {
+            Icon = "prompt_nail_art",
             Name = "Pogo Dashing",
             Aliases = "Dive dashing Wave dashing",
             AvailabilityWarning = DownspikeWarning,

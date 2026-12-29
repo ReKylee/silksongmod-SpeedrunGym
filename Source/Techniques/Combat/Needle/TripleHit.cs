@@ -59,7 +59,7 @@ internal static class TripleHit {
     }
 
     internal static readonly Technique Definition = new(
-        "triple-hit", "Triple hit", Category.Combat, "Needle", "prompt_nail_art",
+        "triple-hit", "Triple hit", TechniqueGroup.Needle,
         [new(GroundStrike, "Slash first"), new(AirStrike, "Jump first")],
         "Cancel a sprint attack with a forward dash. Tap Jump as you slash sideways, then air dash low and slash sideways again.",
         "Jump and the middle slash can come in either order or together. Swing as soon as each dash allows.") {

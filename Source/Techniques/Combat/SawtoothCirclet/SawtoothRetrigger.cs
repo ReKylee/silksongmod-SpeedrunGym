@@ -94,7 +94,7 @@ internal static class SawtoothRetrigger {
     }
 
     internal static readonly Technique Definition = new(
-        "sawtooth-retrigger", "Circlet retrigger", Category.Combat, "Sawtooth Circlet", "Brolly Spike",
+        "sawtooth-retrigger", "Circlet retrigger", TechniqueGroup.SawtoothCirclet,
         [new(ReleaseDuringSlash, "Release during slash"), new(ReleaseAfterSlash, "Release after slash")],
         "Open the cloak again once the previous slash has ended.",
         "Hit with the second cloak slash.");

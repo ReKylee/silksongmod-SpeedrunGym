@@ -30,7 +30,7 @@ internal static class WallSpear {
     };
 
     internal static readonly Technique Definition = new(
-        "wall-spear", "Wall-cancel spear", Category.Combat, "Silkspear", "Silk Spear",
+        "wall-spear", "Wall-cancel spear", TechniqueGroup.Silkspear,
         [new(Sequence)],
         "Aim through the enemy into a nearby wall to bring the spear back sooner.",
         "Damage the target and shorten the spear's return against the wall.") {

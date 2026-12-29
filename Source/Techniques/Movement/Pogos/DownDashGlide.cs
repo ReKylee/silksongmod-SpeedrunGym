@@ -19,7 +19,7 @@ internal static class DownDashGlide {
     };
 
     internal static readonly Technique Definition = new(
-        "down-dash-glide", "Down dash glide", Category.Movement, "Pogos", "prompt_hornet_umbrella",
+        "down-dash-glide", "Down dash glide", TechniqueGroup.Pogos,
         [new(Sequence)],
         "Dash down after a pogo hit for a brief burst of speed along the floor.",
         "Pogo an enemy or a background object, then dash downward before landing.") {

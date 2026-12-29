@@ -23,7 +23,7 @@ internal static class TransitionDash {
     };
 
     internal static readonly Technique Definition = new(
-        "transition-dash", "Transition dash", Category.Movement, "Dashes", "prompt_swiftstep",
+        "transition-dash", "Transition dash", TechniqueGroup.Dashes,
         [new(Sequence)],
         "Release Sprint as you leave through the side of a room. Press it again as the next room opens.",
         "Dash as soon as control returns.") {

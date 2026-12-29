@@ -41,7 +41,7 @@ internal static class LandingSpear {
     }
 
     internal static readonly Technique Definition = new(
-        "landing-spear", "Landing spear", Category.Combat, "Silkspear", "Silk Spear",
+        "landing-spear", "Landing spear", TechniqueGroup.Silkspear,
         [new(AfterLanding, "After landing"), new(BeforeLanding, "Before landing")],
         "Cast on landing to shorten the spear and needle animations.",
         "Start the cast on landing.") {

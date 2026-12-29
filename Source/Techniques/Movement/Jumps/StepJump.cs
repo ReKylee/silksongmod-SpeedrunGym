@@ -86,10 +86,12 @@ internal static class StepJump {
     }
 
     internal static readonly Technique Definition = new(
-        "stepjump", "Stepjump", Category.Movement, "Jumps", "prompt_swiftstep",
+        "stepjump", "Stepjump", TechniqueGroup.Jumps,
         [new(Sequence)],
         "Release Sprint and buffer Jump near the end of the dash. As Hornet dips, release Jump, then press and hold it again. A good Stepjump adds about 0.6 units of height.",
         "Press Jump again on the next input frame.") {
+        Icon = "prompt_swiftstep",
+        ReportsStepGain = true,
         Name = "Stepjumps",
         DefaultMarginMs = (float)JumpRepress.DefaultMargin.TotalMilliseconds,
         Resources = [

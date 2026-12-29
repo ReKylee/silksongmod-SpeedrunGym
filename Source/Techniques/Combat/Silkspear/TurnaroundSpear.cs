@@ -16,7 +16,7 @@ internal static class TurnaroundSpear {
         };
 
     internal static readonly Technique Definition = new(
-        "turnaround-spear", "Turnaround spear", Category.Combat, "Silkspear", "Silk Spear",
+        "turnaround-spear", "Turnaround spear", TechniqueGroup.Silkspear,
         [new(Sequence)],
         "Face away from the enemy, then turn toward it and cast Silkspear.",
         "Cast while Hornet turns.") {

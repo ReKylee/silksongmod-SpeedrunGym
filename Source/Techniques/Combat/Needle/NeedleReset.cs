@@ -62,7 +62,7 @@ internal static class NeedleReset {
     }
 
     internal static readonly Technique Definition = new(
-        "needle-reset", "Needle dash reset", Category.Combat, "Needle", "prompt_nail_art",
+        "needle-reset", "Needle dash reset", TechniqueGroup.Needle,
         [new(Air, "Air"), new(LowJump, "Low jump")],
         "Air dash to cancel the first swing. A short jump lets you land sooner and dash again.",
         "Swing on the first frame the dash allows.") {

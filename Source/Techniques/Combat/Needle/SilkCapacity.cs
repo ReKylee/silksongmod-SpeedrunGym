@@ -25,8 +25,10 @@ internal static class SilkCapacity {
             : null;
 
     internal static readonly Technique Definition = new(
-        "silk-capacity", "Silk capacity", Category.Combat, "Needle", "prompt_silkheart",
+        "silk-capacity", "Silk capacity", TechniqueGroup.Needle,
         [new(Sequence)],
         "When the spool is full, hits give no silk. Cast a Silk Skill before your next hit to make room.",
-        "Spend silk before the next hit at full capacity.");
+        "Spend silk before the next hit at full capacity.") {
+        Icon = "prompt_silkheart"
+    };
 }

@@ -14,7 +14,7 @@ internal static class DashSlashReset {
     };
 
     internal static readonly Technique Definition = new(
-        "dash-slash-reset", "Dash slash into slash", Category.Combat, "Needle", "prompt_nail_art",
+        "dash-slash-reset", "Dash slash into slash", TechniqueGroup.Needle,
         [new(Sequence)],
         "Cancel a sprint attack with a forward dash, then swing sideways. Dash before the sprint attack connects to stay in place or dash afterwards to lunge forward.",
         "Time the dash for the distance you need.") {

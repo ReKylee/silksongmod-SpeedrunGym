@@ -10,7 +10,7 @@ internal static class SawtoothDoubleJump {
         };
 
     internal static readonly Technique Definition = new(
-        "sawtooth-double-jump", "Double jump circlet", Category.Combat, "Sawtooth Circlet", "Brolly Spike",
+        "sawtooth-double-jump", "Double jump circlet", TechniqueGroup.SawtoothCirclet,
         [new(Sequence)],
         "Trigger Circlet with a double jump near the target.",
         "Deal damage with the double jump.");

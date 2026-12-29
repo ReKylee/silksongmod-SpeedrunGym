@@ -23,7 +23,7 @@ internal static class PogoDashSlash {
         (hit.Slash.Direction.IsHorizontal ? hit.Slash.Direction : hit.Slash.Facing) == hit.Dash.Direction;
 
     internal static readonly Technique Definition = new(
-        "pogo-dash-slash", "Pogo dash slash", Category.Combat, "Needle", "prompt_nail_art",
+        "pogo-dash-slash", "Pogo dash slash", TechniqueGroup.Needle,
         [new(Turnaround, "Turnaround"), new(Forward, "Forward")],
         "Turn back after passing through the target, or slash forward to chase it.",
         "Slash horizontally as soon as the dash allows.") {

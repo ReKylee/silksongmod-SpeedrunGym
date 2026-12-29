@@ -34,7 +34,7 @@ internal static class DashNailDash {
             .Where(move => move.Cancel.RespondedWithin(AfterCancel, after: move.Attack));
 
     internal static readonly Technique Definition = new(
-        "dash-attack-dash", "Dash attack dashing", Category.Movement, "Dashes", "prompt_swiftstep",
+        "dash-attack-dash", "Dash attack dashing", TechniqueGroup.Dashes,
         [new(Sequence)],
         "Release Sprint during the attack so you can dash again as it ends.",
         "Dash as soon as the attack ends.") {

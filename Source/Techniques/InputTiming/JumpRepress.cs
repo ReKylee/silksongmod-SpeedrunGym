@@ -34,10 +34,11 @@ internal static class JumpRepress {
     }
 
     internal static readonly Technique Definition = new(
-        "jump-repress", "Jump repress", Category.InputTiming, "Jump inputs", "Hornet_Double_Jump_Prompt",
+        "jump-repress", "Jump repress", TechniqueGroup.JumpInputs,
         [new(Sequence)],
         "Time your next Jump press for the cloak, wings or a walljump.",
         "Press again on the next input frame.") {
+        MeasureWallJumps = WallJumps.All,
         DefaultMarginMs = (float)DefaultMargin.TotalMilliseconds
     };
 }

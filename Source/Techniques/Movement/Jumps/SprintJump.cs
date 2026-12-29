@@ -38,8 +38,10 @@ internal static class SprintJump {
     }
 
     internal static readonly Technique Definition = new(
-        "sprint-height", "Sprint jump height", Category.InputTiming, "Jump inputs", "prompt_swiftstep",
+        "sprint-height", "Sprint jump height", TechniqueGroup.JumpInputs,
         [new(Sequence)],
         "Hold Jump until Hornet stops gaining height.",
-        "Match the height of a full sprint jump.");
+        "Match the height of a full sprint jump.") {
+        Icon = "prompt_swiftstep"
+    };
 }

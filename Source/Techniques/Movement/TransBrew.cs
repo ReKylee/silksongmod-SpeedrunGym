@@ -34,7 +34,7 @@ internal static class TransBrew {
     };
 
     internal static readonly Technique Definition = new(
-        "brew-movement", "Brew movement", Category.Movement, "Tools", "Flea Brew",
+        "brew-movement", "Brew movement", TechniqueGroup.Tools,
         [new(Sequence, followThrough: Dash)],
         "Sprint and jump toward the exit. Start drinking Flea Brew just before you lose control, then press Sprint again.",
         "Time the drink so the animation overlaps the room transition.") {

@@ -37,10 +37,11 @@ internal static class PogoDashThrough {
         };
 
     internal static readonly Technique Definition = new(
-        "pogo-dash-through", "Pogo dash through", Category.Movement, "Pogos", "prompt_hornet_needle_throw",
+        "pogo-dash-through", "Pogo dash through", TechniqueGroup.Pogos,
         [new(Pogo, "Pogo"), new(Clawline, "Clawline")],
         "Dash through the enemy during the brief protection after a hit.",
         "Dash horizontally as soon as the pogo or Clawline connects.") {
+        Icon = "prompt_hornet_needle_throw",
         Name = "Pogo / Clawline Dashing through enemies",
         Aliases = "Dash throughs Harpoon",
         Resources = [

@@ -18,7 +18,7 @@ internal static class ClawlineDash {
         select (launch, dash);
 
     internal static readonly Technique Definition = new(
-        "clawline-dash", "Clawline dash", Category.Movement, "Clawline", "prompt_hornet_needle_throw",
+        "clawline-dash", "Clawline dash", TechniqueGroup.ClawlineMovement,
         [new(Sequence, followThrough: PogoDash.Sequence)],
         "Cross flat ground faster by weaving Clawline into your pogo dashes.",
         "Dash as soon as Clawline releases control.") {

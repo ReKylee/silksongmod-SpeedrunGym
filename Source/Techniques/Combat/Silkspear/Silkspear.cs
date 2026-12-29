@@ -64,7 +64,7 @@ internal static class Silkspear {
     }
 
     internal static readonly Technique Definition = new(
-        "spear-cancel", "Silkspear execution", Category.Combat, "Silkspear", "Silk Spear",
+        "spear-cancel", "Silkspear execution", TechniqueGroup.Silkspear,
         [new(Sequence)],
         "Let the spear leave Hornet's hand before cancelling the cast.",
         "Finish the throw without interruption.") {

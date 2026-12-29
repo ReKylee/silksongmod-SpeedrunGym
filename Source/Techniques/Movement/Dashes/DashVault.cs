@@ -31,7 +31,7 @@ internal static class DashVault {
     }
 
     internal static readonly Technique Definition = new(
-        "vault", "Mantle skip", Category.Movement, "Dashes", "prompt_swiftstep",
+        "vault", "Mantle skip", TechniqueGroup.Dashes,
         [new(Sequence)],
         "Dash into a low ledge to clear it without jumping.",
         "Clear the ledge with both feet.") {

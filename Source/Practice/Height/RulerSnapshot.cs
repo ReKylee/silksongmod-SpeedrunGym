@@ -15,7 +15,8 @@ internal readonly record struct HeightReference(float Center, float Tolerance) {
 }
 
 /// <summary>
-/// <see cref="Takeoff"/> is the world Y of the floor. Every marker is a height above that point.
+/// <see cref="Takeoff"/> is the world Y of Hornet's feet at launch, or the floor for a pogo.
+/// Every marker is a height above that point.
 /// Without a takeoff, the head and feet lines follow Hornet.
 /// </summary>
 internal readonly record struct RulerSnapshot {

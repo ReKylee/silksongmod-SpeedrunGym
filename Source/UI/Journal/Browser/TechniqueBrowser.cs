@@ -96,15 +96,15 @@ internal sealed class TechniqueBrowser {
             var chapter = new Page();
             pages.Add(category.Key, chapter);
             foreach (var group in category.GroupBy(item => item.Group)) {
-                var body = Column(list.Content, group.Key, 0);
+                var body = Column(list.Content, group.Key.Name, 0);
                 var header = Row(body, "Group", 14, alignment: TextAnchor.MiddleLeft);
                 var icon = controls.Art.Illustration(header, "Icon", 96, 48);
-                var title = controls.Heading(header, group.Key, 25, TextAnchor.MiddleLeft);
+                var title = controls.Heading(header, group.Key.Name, 25, TextAnchor.MiddleLeft);
                 title.color = Gold;
                 title.Size(height: 54);
                 JournalControls.Rule(header).Size(0, DividerHeight, 1);
 
-                var section = new Section(body, icon, group.First().Icon, []);
+                var section = new Section(body, icon, group.Key.Icon, []);
                 chapter.Sections.Add(section);
                 foreach (var item in group)
                     section.Items.Add(new TechniqueRow(body, controls, item, Select, TogglePin, ToggleTracking));

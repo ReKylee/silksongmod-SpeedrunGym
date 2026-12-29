@@ -8,7 +8,7 @@ internal static class DashAttackSpear {
         Silkspear.AfterSprintAttack(Silkspear.Aim(rising));
 
     internal static readonly Technique Definition = new(
-        "dash-attack-spear", "Dash attack spear", Category.Combat, "Silkspear", "Silk Spear",
+        "dash-attack-spear", "Dash attack spear", TechniqueGroup.Silkspear,
         [new(Cast(rising: false), "Low"), new(Cast(rising: true), "Rising")],
         "Space the dash attack so it connects without lifting you too high. Release Up and Down to avoid using a tool.",
         "Buffer Silkspear during the dash attack.") {

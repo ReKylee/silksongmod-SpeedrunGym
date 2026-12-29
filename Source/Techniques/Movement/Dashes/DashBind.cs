@@ -17,10 +17,11 @@ internal static class DashBind {
     };
 
     internal static readonly Technique Definition = new(
-        "dash-bind", "Dash bind", Category.Movement, "Dashes", "prompt_silkheart",
+        "dash-bind", "Dash bind", TechniqueGroup.Dashes,
         [new(Sequence)],
         "Bind just after an air dash to keep moving forward without losing height.",
         "Start binding after the dash while still airborne.") {
+        Icon = "prompt_silkheart",
         Name = "Dash Bind Stalling",
         Resources = [
             MovementGuide("dash-bind-stalling"),
