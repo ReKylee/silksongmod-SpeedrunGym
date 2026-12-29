@@ -9,7 +9,6 @@ using SpeedrunGym.Game.Hooks;
 using SpeedrunGym.Journal;
 using SpeedrunGym.Movement;
 using SpeedrunGym.Practice;
-using SpeedrunGym.Sequences;
 using SpeedrunGym.Tools;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -115,7 +114,7 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
     private void SettingChanged(object sender, SettingChangedEventArgs args) {
         var entry = args.ChangedSetting;
         tools.Changed(entry);
-        practiceChanged |= settings.AffectsPractice(entry);
+        practiceChanged |= Settings.AffectsPractice(entry);
         if (editing) changed = true;
         else if (practiceChanged) Configure();
     }
@@ -158,7 +157,7 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         var hero = HeroController.UnsafeInstance;
         bool paused = Paused || hero && hero.cState is { isPaused: true };
         try {
-            if (!paused && StateMachine.Pending) StateMachine.Tick(Time.timeAsDouble);
+            if (!paused && training.Pending) training.Tick(Time.timeAsDouble);
             training.Gains.Flush();
             if (!paused && settings.TintEnabled.Value) tools.Tint.Update();
             var ruler = height.Update(hero);
@@ -197,21 +196,10 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         catch (Exception error) { DisableJournal(error); }
     }
 
-    // Neither a pause nor a same-room restore necessarily recreates the player or
-    // the input devices. Clear pending measurements together with their recognizers.
-    private static void ResetInputs() {
-        InputEvents.Reset();
-        WallJumpHook.Reset();
-        JumpHook.Reset();
-        LandingHook.Reset();
-        SpearHook.CancelSelection();
-        CircletHook.Reset();
-    }
-
     private void ResumePractice() {
         training.Reset();
         height.ResetInputs();
-        ResetInputs();
+        GameHooks.ResetInputs();
     }
 
     private void ResetRoom(bool changingRoom) {
@@ -223,7 +211,7 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
             training.Configure(reconnect: true);
             height.Configure();
         }
-        ResetInputs();
+        GameHooks.ResetInputs();
         hud?.Clear();
         tools.Leave(changingRoom);
     }
@@ -245,7 +233,7 @@ public partial class SpeedrunGymPlusPlugin : BaseUnityPlugin {
         SceneManager.activeSceneChanged -= SceneChanged;
         if (manager) manager!.GamePausedChange -= OnPause;
         Cleanup(() => saves?.Dispose());
-        Cleanup(CircletHook.Reset);
+        Cleanup(GameHooks.ResetInputs);
         Cleanup(() => hooks.UnpatchSelf());
         Cleanup(() => journal?.Dispose());
         Cleanup(() => Editing(false));

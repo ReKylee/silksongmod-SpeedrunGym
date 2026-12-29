@@ -192,7 +192,8 @@ internal record Pattern<T> : IPattern<T> {
         return machine.Run(() => result);
     }
 
-    internal Observable<Progress<T>> Compile(bool feedback = true) => Compile(new StateMachine(Length, feedback));
+    internal Observable<Progress<T>> Compile(DeadlineQueue deadlines, bool feedback = true) =>
+        Compile(new StateMachine(deadlines, Length, feedback));
 
     IDisposable IPattern.Subscribe(StateMachine machine, IProgressListener listener) =>
         listener.Listen(Compile(machine));

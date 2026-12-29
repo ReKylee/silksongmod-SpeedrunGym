@@ -16,7 +16,11 @@ namespace SpeedrunGym.Practice;
 /// </summary>
 internal sealed class Training(Settings settings, HeightGuide height) : IDisposable {
     private readonly Dictionary<Selection, Active> active = [];
+    private readonly DeadlineQueue deadlines = new();
     private Selection? pinned;
+
+    internal bool Pending => deadlines.Pending;
+    internal void Tick(double now) => deadlines.Tick(now);
 
     internal History History { get; } = new();
     internal JumpGains Gains { get; } = new(settings);
@@ -89,7 +93,7 @@ internal sealed class Training(Settings settings, HeightGuide height) : IDisposa
                 if (entry == pinned) PinProgress?.Invoke(0, false);
             }
             if (needed) active.Add(entry, new Active(this, entry,
-                new StateMachine(entry.Sequence.Length, graded, margin, landing)));
+                new StateMachine(deadlines, entry.Sequence.Length, graded, margin, landing)));
         }
     }
 
@@ -98,7 +102,6 @@ internal sealed class Training(Settings settings, HeightGuide height) : IDisposa
             if (!changingRoom || entry.Technique.Rooms != RoomScope.AcrossExit) run.Machine.Reset();
         if (!changingRoom || pinned?.Technique.Rooms != RoomScope.AcrossExit) PinProgress?.Invoke(0, false);
         Gains.Reset();
-        InputTiming.ResetActive();
     }
 
     public void Dispose() => Disconnect();

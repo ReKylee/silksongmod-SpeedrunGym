@@ -5,7 +5,7 @@ namespace SpeedrunGym.Configuration;
 
 /// <summary>
 /// Variations share their technique's switches and timing margins.
-/// A missing margin means that the technique does not grade that interval.
+/// The journal offers a slider only when the technique supplies a default.
 /// </summary>
 internal sealed class TechniqueSettings {
     internal static readonly AcceptableValueRange<float> MarginRange = new(0, 250);
@@ -15,16 +15,13 @@ internal sealed class TechniqueSettings {
 
     internal TechniqueSettings(ConfigFile file, Technique entry) {
         string section = "Technique - " + entry.ConfigKey;
-        Enabled = file.Bind(section, "Enabled", entry == Catalog.Default.Technique, entry.Description);
+        Enabled = file.Bind(section, "Enabled", entry == Catalog.Default.Technique, Settings.Practice(entry.Description));
         MarginMs = Margin("Input margin in ms", entry.DefaultMarginMs);
         LandingMarginMs = Margin("Landing margin in ms", entry.DefaultLandingMarginMs);
 
         ConfigEntry<float>? Margin(string name, float? ms) => ms is { } value
             ? file.Bind(section, name, value,
-                new ConfigDescription("Allowed timing error in milliseconds.", MarginRange))
+                Settings.Practice("Allowed timing error in milliseconds.", MarginRange))
             : null;
     }
-
-    internal bool Contains(ConfigEntryBase entry) =>
-        entry == Enabled || entry == MarginMs || entry == LandingMarginMs;
 }

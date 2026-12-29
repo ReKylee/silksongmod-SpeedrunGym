@@ -10,14 +10,13 @@ namespace SpeedrunGym.Sequences;
 /// Tracks one pattern for all its observers. Patterns share input samples for a
 /// control, but each machine owns its transitions, captures, deadline and feedback.
 /// </summary>
-internal sealed class StateMachine(int? length, bool feedback, TimeSpan? inputMargin = null, TimeSpan? landingMargin = null) {
+internal sealed class StateMachine(DeadlineQueue deadlines, int? length, bool feedback,
+    TimeSpan? inputMargin = null, TimeSpan? landingMargin = null) {
     internal State Start { get; } = new(length);
     internal State End { get; } = new(0);
     private State Current { get => field ?? Start; set; }
 
-    private readonly Deadline deadline = new();
-    internal static bool Pending => Deadline.Pending;
-    internal static void Tick(double now) => Deadline.Tick(now);
+    private readonly DeadlineQueue.Deadline deadline = new(deadlines);
     private Action? expire;
     private GameEvent? last;
     private int done;

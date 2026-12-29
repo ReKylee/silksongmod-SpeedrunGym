@@ -13,49 +13,71 @@ internal static class WallJumpHook {
 
     private const double MissWindow = .2;
     private const double ContactWindow = .15;
-    private static InputSample? reached, slideStarted, queuedAt;
-    private static double? leftReach;
+
     private static bool facingRight;
-    private static WallJumpBlocked? early;
-    private static ButtonChange? release, repress;
-    private static ulong? directPress, lastBlockedPress;
+    private static WallApproach approach;
+    private static JumpInput jump;
+    private static InputSample? slideStarted;
+
+    /// <summary>
+    /// Turning starts a new approach. Losing eligibility clears reach times but leaves
+    /// an early press pending until Hornet reaches the wall or the miss window closes.
+    /// </summary>
+    private struct WallApproach {
+        internal InputSample? Reached;
+        internal double? LeftReach;
+        internal WallJumpBlocked? EarlyPress;
+    }
+
+    /// <summary>
+    /// Once the game queues a jump, later button changes must leave its repress timing
+    /// intact until <c>DoWallJump</c> consumes the queued press.
+    /// </summary>
+    private struct JumpInput {
+        internal InputSample? QueuedAt;
+        internal ulong? DirectTick, LastBlockedTick;
+        internal ButtonChange? Repress;
+        private ButtonChange? release;
+
+        internal void Read(ButtonChange edge) {
+            if (QueuedAt.HasValue) return;
+            Repress = null;
+            if (edge.CanMeasureJumpRepress) {
+                if (!edge.Pressed) {
+                    release = edge;
+                    return;
+                }
+                if (release is { } prior && edge.Time >= prior.Time &&
+                    edge.Time <= ButtonChange.JumpRepressWindow.DeadlineAfter(prior.Time))
+                    Repress = edge;
+            }
+            release = null;
+        }
+    }
 
     /// <summary>
     /// Observe queued presses and contact time only while wall practice is active.
     /// </summary>
     internal static Observable<GameEvent> ObserveAttempts() =>
         Observable.Create<GameEvent>(observer => {
-            void ReadJump(ButtonChange edge) {
-                if (queuedAt.HasValue) return;
-                repress = null;
-                if (edge.CanMeasureJumpRepress) {
-                    if (!edge.Pressed) {
-                        release = edge;
-                        return;
-                    }
-                    if (release is { } prior && edge.Time >= prior.Time &&
-                        edge.Time <= ButtonChange.JumpRepressWindow.DeadlineAfter(prior.Time))
-                        repress = edge;
-                }
-                release = null;
-            }
-
             IDisposable Listen<T>(Observable<T> events, Action<T> handle) =>
                 events.Subscribe(handle, observer.OnErrorResume, observer.OnCompleted);
 
             return Disposable.Combine(
                 Listen(Launched.Events, observer.OnNext),
                 Listen(Blocked.Events, observer.OnNext),
-                Listen(Control.Jump.Events, ReadJump),
+                Listen(Control.Jump.Events, static edge => jump.Read(edge)),
                 Listen(LandingHook.Landed.Events, _ => Reset()));
         }).Share();
 
+    /// <summary>
+    /// Clear the attempt and keep the last facing direction so only a real turn
+    /// can discard an early press before the next reach check.
+    /// </summary>
     internal static void Reset() {
-        reached = queuedAt = slideStarted = null;
-        release = repress = null;
-        early = null;
-        leftReach = null;
-        directPress = lastBlockedPress = null;
+        approach = default;
+        jump = default;
+        slideStarted = null;
     }
 
     // Leave an accepted press intact until DoWallJump consumes it.
@@ -69,34 +91,31 @@ internal static class WallJumpHook {
     // TryQueueWallJumpInterrupt tests reach only on a press. Time the approach using the
     // same distance and wall-height test, without calling a method that could queue a jump.
     internal static void CheckReach(HeroController hero, int chainStepsLeft, double now) {
-        queuedAt = null;
+        jump.QueuedAt = null;
         if (!hero.playerData.hasBrolly && Availability.CloaklessQueue != true) return;
-        // Double jump and cloak also test the queue. Turning away starts a new approach.
         if (facingRight != hero.cState.facingRight) {
             facingRight = hero.cState.facingRight;
-            reached = null;
-            leftReach = null;
-            early = null;
+            approach = default;
         }
 
         bool canChain = hero.wallLocked || chainStepsLeft > 0 || Mathf.Abs(hero.move_input) > Mathf.Epsilon;
         bool eligible = canChain && !hero.dashingDown && !hero.cState.touchingNonSlider;
         if (!eligible) {
-            reached = null;
-            leftReach = null;
+            approach.Reached = null;
+            approach.LeftReach = null;
         } else if (hero.IsFacingNearWall(facingRight, hero.WALLJUMP_BROLLY_RAY_LENGTH, Color.green)) {
-            reached ??= new InputSample(now);
-            leftReach = null;
-        } else if (reached.HasValue) {
-            leftReach = now;
-            reached = null;
+            approach.Reached ??= new InputSample(now);
+            approach.LeftReach = null;
+        } else if (approach.Reached.HasValue) {
+            approach.LeftReach = now;
+            approach.Reached = null;
         }
 
-        if (early is not { } press) return;
+        if (approach.EarlyPress is not { } press) return;
         if (now - press.Time > MissWindow) Blocked.Raise(press);
-        else if (reached.HasValue) Blocked.Raise(press with { OutsideReach = GameTime.FromSeconds(press.Time - now) });
+        else if (approach.Reached.HasValue) Blocked.Raise(press with { OutsideReach = GameTime.FromSeconds(press.Time - now) });
         else return;
-        early = null;
+        approach.EarlyPress = null;
     }
 
     [HarmonyPatch]
@@ -104,7 +123,7 @@ internal static class WallJumpHook {
         // The input handler asks for contact. Queued and forced launches pass false and force contact later.
         [HarmonyPostfix, HarmonyPatch(typeof(HeroController), "CanWallJump", typeof(bool))]
         private static void AfterContactCheck(bool mustBeNearWall, bool __result, bool __runOriginal) =>
-            directPress = __runOriginal && __result && mustBeNearWall && Launched.HasObservers
+            jump.DirectTick = __runOriginal && __result && mustBeNearWall && Launched.HasObservers
                 ? InputManager.CurrentTick : null;
 
         // Both callers have already found a wall. The same press can check contact and then the queue.
@@ -117,8 +136,8 @@ internal static class WallJumpHook {
         private static void ReportBlocked(HeroController hero, InputHandler input) {
             if (!Blocked.HasObservers || !hero.acceptingInput || hero.cState.onGround) return;
             var actions = input?.inputActions;
-            if (actions is null || !Control.Jump.Resolve(actions).WasPressed || lastBlockedPress == actions.UpdateTick) return;
-            lastBlockedPress = actions.UpdateTick;
+            if (actions is null || !Control.Jump.Resolve(actions).WasPressed || jump.LastBlockedTick == actions.UpdateTick) return;
+            jump.LastBlockedTick = actions.UpdateTick;
             Blocked.Raise(new WallJumpBlocked(Time.timeAsDouble, hero.dashingDown, Control.Move.IsHeld(actions)) {
                 NonSlider = hero.cState.touchingNonSlider
             });
@@ -146,9 +165,9 @@ internal static class WallJumpHook {
             bool __state, bool ___queuedWallJumpInterrupt, bool __result, bool __runOriginal) {
             if (!__runOriginal || !Blocked.HasObservers) return;
             if (__state && ___queuedWallJumpInterrupt) {
-                queuedAt = new InputSample(Time.timeAsDouble);
-                early = null;
-                if (repress?.InputTick != InputManager.CurrentTick) repress = null;
+                jump.QueuedAt = new InputSample(Time.timeAsDouble);
+                approach.EarlyPress = null;
+                if (jump.Repress?.InputTick != InputManager.CurrentTick) jump.Repress = null;
             }
 
             // A non-slider can reject the queue before the chain check. A failed ray alone is ambiguous.
@@ -161,11 +180,11 @@ internal static class WallJumpHook {
         private static void CheckDistance(HeroController hero, InputHandler input) {
             var actions = input?.inputActions;
             if (hero.cState.onGround || actions == null || !Control.Jump.Resolve(actions).WasPressed ||
-                lastBlockedPress == actions.UpdateTick || !hero.playerData.hasBrolly && Availability.CloaklessQueue != true)
+                jump.LastBlockedTick == actions.UpdateTick || !hero.playerData.hasBrolly && Availability.CloaklessQueue != true)
                 return;
-            lastBlockedPress = actions.UpdateTick;
+            jump.LastBlockedTick = actions.UpdateTick;
             var press = new WallJumpBlocked(Time.timeAsDouble, hero.dashingDown, Control.Move.IsHeld(actions));
-            if (hero.cState.facingRight == facingRight && leftReach is { } closed &&
+            if (hero.cState.facingRight == facingRight && approach.LeftReach is { } closed &&
                 press.Time - closed is >= 0 and <= MissWindow) {
                 Blocked.Raise(press with { OutsideReach = GameTime.FromSeconds(press.Time - closed) });
                 return;
@@ -179,7 +198,7 @@ internal static class WallJumpHook {
                 if (hit.distance <= range) Blocked.Raise(press with { NonSlider = true });
             } else if (hit.distance <= range) Blocked.Raise(press with { TooShort = true });
             else if (hero.IsFacingNearWall(hero.cState.facingRight, range + 3, Color.green))
-                early = press with { Distance = hit.distance - range };
+                approach.EarlyPress = press with { Distance = hit.distance - range };
         }
 
         // DoWallJump clears the queue and cancels the slide before launching Hornet.
@@ -192,17 +211,17 @@ internal static class WallJumpHook {
             bool sliding = __instance.cState.wallSliding;
             bool queued = ___queuedWallJumpInterrupt;
             var tick = InputManager.CurrentTick;
-            bool direct = !queued && directPress == tick;
-            var accepted = queued ? queuedAt : null;
+            bool direct = !queued && jump.DirectTick == tick;
+            var accepted = queued ? jump.QueuedAt : null;
             var press = accepted ?? new InputSample(now);
-            var ready = (direct || accepted.HasValue) && reached?.Time <= press.Time ? reached : null;
+            var ready = (direct || accepted.HasValue) && approach.Reached?.Time <= press.Time ? approach.Reached : null;
             var slide = (direct || accepted.HasValue) && sliding && slideStarted?.Time <= press.Time ? slideStarted : null;
-            directPress = null;
+            jump.DirectTick = null;
             __state = new WallJump(now, tick, queued, sliding) {
                 ContactJump = direct && (!sliding || press.Time - ready?.Time < ContactWindow),
                 QueuedAt = accepted,
                 SlideStarted = slide,
-                Repress = accepted.HasValue || direct && repress?.InputTick == tick ? repress : null,
+                Repress = accepted.HasValue || direct && jump.Repress?.InputTick == tick ? jump.Repress : null,
                 InputDelay = ready is { } start ? GameTime.FromSeconds(press.Time - start.Time) : null,
                 InputDelayFrames = press.Frame - ready?.Frame
             };
