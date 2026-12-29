@@ -75,26 +75,26 @@
         </PropertyGroup>
 
         <ItemGroup>
-            <ModFiles Include="$(TargetPath)"/>
             <!-- Silksong supplies Unsafe and ValueTask. A separate Tasks.Extensions DLL
                  would give Mono a second, incompatible ValueTask type. -->
-            <ModFiles Include="@(RuntimeCopyLocalItems->WithMetadataValue('NuGetPackageId', 'R3'))"/>
-            <ModFiles Include="@(RuntimeCopyLocalItems->WithMetadataValue('NuGetPackageId', 'Microsoft.Bcl.TimeProvider'))"/>
-            <ModFiles Include="@(RuntimeCopyLocalItems->WithMetadataValue('NuGetPackageId', 'Microsoft.Bcl.AsyncInterfaces'))"/>
-            <ModFiles Include="@(RuntimeCopyLocalItems->WithMetadataValue('NuGetPackageId', 'System.ComponentModel.Annotations'))"/>
-            <ModFiles Include="@(RuntimeCopyLocalItems->WithMetadataValue('NuGetPackageId', 'System.Threading.Channels'))"/>
-            <ModFiles Include="$(ThunderstoreDir)/Dependencies.LICENSE.txt"/>
+            <ModLibrary Include="@(RuntimeCopyLocalItems->WithMetadataValue('NuGetPackageId', 'R3'))"/>
+            <ModLibrary Include="@(RuntimeCopyLocalItems->WithMetadataValue('NuGetPackageId', 'Microsoft.Bcl.TimeProvider'))"/>
+            <ModLibrary Include="@(RuntimeCopyLocalItems->WithMetadataValue('NuGetPackageId', 'Microsoft.Bcl.AsyncInterfaces'))"/>
+            <ModLibrary Include="@(RuntimeCopyLocalItems->WithMetadataValue('NuGetPackageId', 'System.ComponentModel.Annotations'))"/>
+            <ModLibrary Include="@(RuntimeCopyLocalItems->WithMetadataValue('NuGetPackageId', 'System.Threading.Channels'))"/>
+
+            <ModFiles Include="$(TargetPath);$(ThunderstoreDir)/Dependencies.LICENSE.txt"/>
+            <ModFiles Include="@(ModLibrary)" Subfolder="lib"/>
         </ItemGroup>
 
         <Copy
                 SourceFiles="@(ModFiles)"
-                DestinationFolder="$(SilksongPluginsFolder)/ReKylee-$(AssemblyName)"
+                DestinationFolder="$(SilksongPluginsFolder)/ReKylee-$(AssemblyName)/%(ModFiles.Subfolder)"
                 Condition="'$(SilksongPluginsFolder)' != '' And Exists('$(SilksongPluginsFolder)')"
         />
 
         <RemoveDir Directories="$(ThunderstoreDir)/temp;$(ThunderstoreDir)/dist"/>
-        <MakeDir Directories="$(ThunderstoreDir)/temp"/>
-        <Copy SourceFiles="@(ModFiles)" DestinationFolder="$(ThunderstoreDir)/temp"/>
+        <Copy SourceFiles="@(ModFiles)" DestinationFolder="$(ThunderstoreDir)/temp/%(ModFiles.Subfolder)"/>
         <PropertyGroup>
             <ThunderstorePkgVersion>$([System.String]::Copy($(Version)).Split('-')[0])</ThunderstorePkgVersion>
         </PropertyGroup>

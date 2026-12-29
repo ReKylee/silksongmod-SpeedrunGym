@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.16.2
+
+- Fast combos now count actions the game confirms in the same input update. This includes jumping and slashing
+  together in **Triple hit** and **Nail dash resets**.
+- For manual installs, keep the `lib` folder beside `SpeedrunGymPlus.dll`. Replace the old mod folder when updating.
+- **Jump Dash** accepts both inputs together or a dash just after takeoff. You can release Sprint and buffer Jump
+  on the same frame for **Stepjumps** and **Lazyman jumps**.
+- **Down Dash Glide** recognizes downward hits on breakable scenery and grass. Look for a burst of forward speed
+  along the floor to confirm the glide.
+- **Landing Spears** shows how early or late you cast. You can adjust the landing margin in **Practice**.
+- Most drills now wait half a second for the next input. A pogo no longer counts as a short sprint jump,
+  and a **Pogo Spear** no longer leaves a missed **Neutral Pogo** in your results.
+- **Training dummy** hit effects now protect fragile deliveries and rosaries. On game versions that lack this
+  protection, contact stays off unless you choose **Normal damage**.
+- Pinning a technique no longer changes slash timing or hides your walljump height when you start tracking.
+  Walljumps stay in takeoff order, and clearing the journal mid-jump keeps it clear.
+- Late follow-ups in **Neutral pogo**, **Pogo Dashing**, **Jump dash** and **Triple hit** now show what you missed.
+  Triple hit also catches extra swings. **Circlet retrigger** counts consecutive pairs.
+- Sprint casts now measure how long you waited after the game first allowed the throw.
+  Resuming play or loading a savestate clears unfinished inputs.
+- Fixed controller focus, pin cycling, direction highlights and frame counts with milliseconds hidden.
+  **Shortcuts** tells you when a key combination is already in use.
+
 ## 0.16.1
 
 - **Triple hit** now registers when you tap Jump just before the second slash. The journal and pinned inputs show the

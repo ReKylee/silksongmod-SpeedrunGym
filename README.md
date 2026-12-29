@@ -7,12 +7,14 @@ After each attempt, a card shows which part of the move to work on.
 
 Disable the original SpeedrunGym in your mod manager, or remove `SpeedrunGym.dll` if you installed it manually.
 
+Cogfly and Thunderstore Mod Manager create the mod folder for you. For a manual install, follow these steps.
+
 1. Install [BepInExPack for Silksong 1.0.3](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/BepInExPack_Silksong/)
    and [AssetHelper 1.3.2](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/).
 2. Choose a build on [GitHub Releases](https://github.com/ReKylee/silksongmod-SpeedrunGym/releases).
    Under **Assets**, download the ZIP whose name starts with `ReKylee-SpeedrunGymPlus-`.
-3. Extract all the DLLs from the ZIP into the same folder under `BepInEx/plugins`.
-   If you're updating, replace the existing DLLs in that folder.
+3. Copy the contents of the ZIP's `plugins` folder into `BepInEx/plugins/ReKylee-SpeedrunGymPlus/`.
+   Keep the `lib` folder next to `SpeedrunGymPlus.dll`. When updating, replace the mod folder so old DLLs don't remain.
 
 Load a save and press **F8** or choose **Speedrun Gym Plus** in the pause menu to open the journal.
 
@@ -47,6 +49,9 @@ to hide the strip and **Next sequence** to cycle through enabled sequences. You 
 
 ### Practice tips
 
+- For **Jump Dash**, press Jump and Sprint together or dash just after takeoff.
+- For a **Lazyman jump**, release Sprint near the end of a ground dash, then press and hold Jump before the dash ends.
+  For a **Stepjump**, release Jump as Hornet dips and press it again on the next frame. Hold through the peak.
 - For **Nail dash resets**, air dash between swings. Jump before the first swing or make a short hop just after it.
 - For **Dash slash into slash**, cancel a sprint attack with a forward dash, then swing sideways. Dash before the
   sprint attack connects to stay in place or afterwards to lunge forward.
@@ -55,7 +60,9 @@ to hide the strip and **Next sequence** to cycle through enabled sequences. You 
 - **Wall cling** times the gap between touching the wall and pressing Jump. The card also shows your Jump repress
   and height gain when available. Turn on **Jump repress** separately to time other presses, such as opening the cloak.
 
-For a stationary target, open **Practice tools** and choose **Spawn dummy**. You can also
+For a stationary target, open **Practice tools** and choose **Spawn dummy**. **Hit effects** lets you practice
+recoil without losing health, rosaries or a fragile delivery. On older patches that lack this protection, the
+dummy uses **Off** instead. **Normal damage** carries the same risks as an enemy hit. You can also
 [tint enemies while they can't be hit](https://github.com/ReKylee/silksongmod-SpeedrunGym/blob/main/docs/unhittable-tint.png).
 
 ## Read a result
@@ -82,6 +89,7 @@ affects the selected technique.
 
 Most inputs allow 60 ms. Stepjumps, Jump repress and Wall cling allow 80 ms. For a neutral pogo, aim to land within
 40 ms of the end of the thrust. A negative **Landing alignment** means you landed early. Try starting the pogo higher.
+For **Landing Spears**, aim to start the cast as you touch down. The default margin is 60 ms on either side of landing.
 Adjust the margins in either tab to see how your past attempts compare. The original grades stay the same.
 
 ## Jump height
