@@ -39,4 +39,4 @@ repository = "https://thunderstore.io"
 communities = ["hollow-knight-silksong"]
 
 [publish.categories]
-hollow-knight-silksong = ["mods", "utility"]
+hollow-knight-silksong = ["mods", "utility", "ai-generated"]
