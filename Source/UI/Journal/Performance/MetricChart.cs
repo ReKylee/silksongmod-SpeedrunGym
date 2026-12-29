@@ -68,19 +68,15 @@ internal sealed class MetricChart {
             Damage => Math.Max(1, extent),
             _ => Math.Max(.1, Math.Ceiling(extent * 10) / 10)
         };
-        string unit = series.Measurement switch {
-            Duration => " ms",
-            Height => " units",
-            _ => ""
-        };
-        SetScale(series, summary, max, unit);
+        SetScale(series, summary, max);
     }
 
     internal void UpdateTiming(MetricStats series, PerformanceSummary summary) {
-        if (series.Measurement is Duration) SetScale(series, summary, summary.TimeScale, " ms");
+        if (series.Measurement is Duration) SetScale(series, summary, summary.TimeScale);
     }
 
-    private void SetScale(MetricStats series, PerformanceSummary summary, double max, string unit) {
+    private void SetScale(MetricStats series, PerformanceSummary summary, double max) {
+        string unit = series.Measurement.Unit;
         bool signed = series.Measurement is Duration ? summary.SignedTime : series.Min < 0;
         double min = signed ? -max : 0;
         high.text = $"{max:0.#}{unit}";

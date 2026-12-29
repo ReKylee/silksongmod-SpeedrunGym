@@ -18,11 +18,22 @@ internal enum Outcome {
 internal abstract record Feedback {
     private Feedback() { }
 
+    internal virtual string? Message => null;
+
+    /// <summary>
+    /// The result card and chart use the same reading. A missing sample leaves a gap in the chart.
+    /// </summary>
+    internal abstract record Measurement(string Name) : Feedback {
+        internal abstract double? Sample { get; }
+        internal virtual string Unit => "";
+        internal abstract string? Detail(bool timing, bool frames);
+    }
+
     /// <summary>
     /// A time shown on the result card. Supply <paramref name="LateAdvice"/> to grade it
     /// against the margin. A value exactly on the boundary passes.
     /// </summary>
-    internal sealed record Duration(string Name, TimeSpan Value, string? LateAdvice = null) : Feedback {
+    internal sealed record Duration(string Name, TimeSpan Value, string? LateAdvice = null) : Measurement(Name) {
         internal Duration(string name, GameEvent from, GameEvent to)
             : this(name, to.ElapsedSince(from)) => Frames = to.Frame - from.Frame;
 
@@ -30,6 +41,30 @@ internal abstract record Feedback {
         internal TimeSpan? Target { get; init; }
         internal bool Landing { get; init; }
         internal string? Problem { get; init; }
+
+        internal override double? Sample => Value.TotalMilliseconds;
+        internal override string Unit => " ms";
+
+        internal override string? Detail(bool timing, bool frames) {
+            string? count = frames && Frames is { } n ? $"{n} {(n is 1 or -1 ? "frame" : "frames")}" : null;
+            if (!timing) return count == null ? null : $"{Name}  {count}";
+            var time = FormatTime();
+            return count == null ? $"{Name}  {time}" : $"{Name}  {time} ({count})";
+        }
+
+        private string FormatTime() {
+            double ms = Value.TotalMilliseconds;
+            return ms switch {
+                0 when Target.HasValue && !Landing => "0 ms  First opportunity",
+                // Rounding 60.4 ms to 60 ms would hide a miss against a 60 ms target.
+                _ when Target is { } target && Math.Abs(Math.Abs(ms) - target.TotalMilliseconds) < .5 =>
+                    $"{ms:+0.####;-0.####;0}{Unit}",
+                > 0 and < .5 => "<1 ms",
+                < 0 and > -.5 => "<1 ms early",
+                _ when Landing || Target.HasValue => $"{ms:+0;-0;0}{Unit}",
+                _ => $"{ms:0}{Unit}"
+            };
+        }
     }
 
     /// <summary>
@@ -41,12 +76,34 @@ internal abstract record Feedback {
             ? new Duration(name, delay, advice) { Frames = action.DelayFramesAfter(from) }
             : new Duration(interval, from, to);
 
-    internal sealed record ButtonState(string Name, bool Held) : Feedback;
-    internal sealed record Height(string Name, float Value) : Feedback;
-    internal sealed record Damage(string Name, int Value) : Feedback;
-    internal sealed record Observation(string Description) : Feedback;
-    internal sealed record Blocked(string Reason) : Feedback;
-    internal sealed record Correction(string Problem, string Advice) : Feedback;
+    internal sealed record ButtonState(string Name, bool Held) : Measurement(Name) {
+        internal override double? Sample => Held ? 1 : 0;
+        internal override string Detail(bool timing, bool frames) => $"{Name}  {(Held ? "Held" : "Neutral")}";
+    }
+
+    internal sealed record Height(string Name, float Value) : Measurement(Name) {
+        internal override double? Sample => float.IsFinite(Value) ? Value : null;
+        internal override string Unit => " units";
+        internal override string? Detail(bool timing, bool frames) =>
+            Sample.HasValue ? $"{Name}  {Value:0.###}{Unit}" : null;
+    }
+
+    internal sealed record Damage(string Name, int Value) : Measurement(Name) {
+        internal override double? Sample => Value;
+        internal override string Detail(bool timing, bool frames) => $"{Name}  {Value}";
+    }
+
+    internal sealed record Observation(string Description) : Feedback {
+        internal override string Message => Description;
+    }
+
+    internal sealed record Blocked(string Reason) : Feedback {
+        internal override string Message => Reason;
+    }
+
+    internal sealed record Correction(string Problem, string Advice) : Feedback {
+        internal override string Message => $"{Problem} {Advice}";
+    }
 
     internal static Outcome Grade(IReadOnlyList<Feedback> report, Feedback? interruption = null) {
         if (interruption is Blocked) return Outcome.Observed;

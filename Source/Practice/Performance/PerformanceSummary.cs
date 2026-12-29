@@ -9,11 +9,11 @@ namespace SpeedrunGym.Practice;
 /// <summary>
 /// One chart for a named measurement. The slot follows the attempt, so missing samples leave gaps.
 /// </summary>
-internal sealed class MetricStats(string name, Feedback measurement) {
+internal sealed class MetricStats(Measurement measurement) {
     internal readonly record struct Sample(int Slot, double Value, bool Graded, bool Within = false);
 
-    internal string Name { get; } = name;
-    internal Feedback Measurement { get; private set; } = measurement;
+    internal string Name => Measurement.Name;
+    internal Measurement Measurement { get; private set; } = measurement;
     internal double? MarginMs { get; private set; }
     internal List<Sample> Samples { get; } = [];
     internal int Count => Samples.Count;
@@ -24,7 +24,7 @@ internal sealed class MetricStats(string name, Feedback measurement) {
     internal double Max { get; private set; }
     internal double Median { get; private set; }
 
-    internal void Add(int slot, Feedback item, double value) {
+    internal void Add(int slot, Measurement item, double value) {
         // Only samples with a target contribute to the margin count.
         bool graded = item is Duration { Target: not null };
         if (graded) {
@@ -64,7 +64,7 @@ internal sealed class MetricStats(string name, Feedback measurement) {
 
 /// <summary>
 /// Counts recorded grades separately from the player's current timing targets.
-/// Each completed attempt contributes its largest timing error to the median.
+/// Each completed attempt with a timing target contributes its largest error to the median.
 /// </summary>
 internal sealed class PerformanceSummary {
     private const int PracticeLimit = 20;
@@ -153,32 +153,16 @@ internal sealed class PerformanceSummary {
         var report = result.Feedback;
         double? maxError = null;
         for (int i = 0; i < report.Count; i++) {
-            var item = report[i];
-            switch (item) {
-                case Duration duration:
-                    double ms = duration.Value.TotalMilliseconds;
-                    if (complete && duration.Target.HasValue) maxError = Math.Max(maxError ?? 0, Math.Abs(ms));
-                    if (detail) Plot(duration.Name, item, ms);
-                    break;
-                case Height height when detail && float.IsFinite(height.Value):
-                    Plot(height.Name, height, height.Value);
-                    break;
-                case Damage damage when detail:
-                    Plot(damage.Name, damage, damage.Value);
-                    break;
-                case ButtonState button when detail:
-                    Plot(button.Name, button, button.Held ? 1 : 0);
-                    break;
-            }
-        }
-        if (maxError.HasValue) values.Add(maxError.Value);
-
-        void Plot(string name, Feedback measurement, double value) {
-            if (!metrics.TryGetValue(name, out var chart)) {
-                chart = new MetricStats(name, measurement);
-                metrics.Add(name, chart);
+            if (report[i] is not Measurement { Sample: { } value } measurement) continue;
+            if (complete && measurement is Duration { Target: not null })
+                maxError = Math.Max(maxError ?? 0, Math.Abs(value));
+            if (!detail) continue;
+            if (!metrics.TryGetValue(measurement.Name, out var chart)) {
+                chart = new MetricStats(measurement);
+                metrics.Add(measurement.Name, chart);
             }
             chart.Add(slot, measurement, value);
         }
+        if (maxError.HasValue) values.Add(maxError.Value);
     }
 }
