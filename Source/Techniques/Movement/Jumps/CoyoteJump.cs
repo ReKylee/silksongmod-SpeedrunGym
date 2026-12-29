@@ -16,7 +16,7 @@ internal static class CoyoteJump {
     internal static readonly Technique Definition = new(
         "coyote-jump", "Coyote jump", Category.Movement, "Jumps", "Hornet_Double_Jump_Prompt",
         [new(Sequence)],
-        "Buffer Jump near the edge to take off farther across the gap.",
+        "Walk off the ledge and jump immediately, or buffer Jump as your dash reaches the edge.",
         "Leave the ledge before the ground jump starts.") {
         Name = "Coyote Jumps",
         Resources = [

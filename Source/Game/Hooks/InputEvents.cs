@@ -92,6 +92,7 @@ internal static class InputEvents {
                 // During a Stepjump the floor can still touch Hornet as she rises.
                 observer.OnNext(new ButtonChange(now, tick, pressed,
                     state.onGround && !state.jumping, state.dashing || state.airDashing) {
+                    SprintHeld = Control.Sprint.IsHeld(actions),
                     InputDelay = ready is { } start ? GameTime.FromSeconds(now - start.Time) : null,
                     InputDelayFrames = Time.frameCount - ready?.Frame
                 });

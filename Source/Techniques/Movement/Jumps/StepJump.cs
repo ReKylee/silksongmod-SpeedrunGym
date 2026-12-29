@@ -10,50 +10,60 @@ using Control = SpeedrunGym.Game.Control;
 namespace SpeedrunGym.Techniques.Movement;
 
 internal static class StepJump {
-    private static readonly TimeSpan BufferWindow = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan QueuedPress = TimeSpan.FromMilliseconds(100);
+    internal static readonly TimeSpan BufferWindow = TimeSpan.FromMilliseconds(400);
 
-    private static readonly Pattern<Game.ButtonChange> ReleaseSprint =
-        Control.Sprint.Released.Where(edge => edge.GroundDashing);
-    private static readonly Pattern<Game.ButtonChange> BufferJump =
-        Control.Jump.Pressed.Where(edge => edge.GroundDashing) with { Prompts = [Control.Jump.Buffer] };
-
-    internal static readonly Pattern<Game.Jump> Buffered = Takeoff(
-        from release in ReleaseSprint
-        from buffer in BufferJump
-        select (release, buffer));
-
-    internal static readonly Pattern<Game.Jump> Simultaneous = Takeoff(ReleaseSprint + BufferJump);
-
-    // After Sprint is released the game can launch from a skid without entering
-    // the sprint jump animation. Measure from the first jump even if a repress starts another.
-    private static Pattern<Game.Jump> Takeoff(Pattern<(Game.ButtonChange Release, Game.ButtonChange Buffer)> inputs) =>
+    // InControl commits both buttons before notifying listeners. Read Sprint at
+    // the Jump press so a release on the same tick works in either callback order.
+    internal static readonly Pattern<Game.ButtonChange> Buffer =
         from dash in ForwardDash
         where !dash.Airborne
-        from press in inputs
-        from launch in Jump with { Prompts = [], ExpiresOn = Control.Jump.Released }
-        where !launch.UsedLedgeGrace && launch.Within(BufferWindow, after: press.Release)
-        select launch;
+        from press in Control.Jump.Pressed with {
+            ExpiresOn = Landing,
+            Prompts = [Control.Sprint.Release, Control.Jump.Buffer]
+        }
+        where press.GroundDashing && !press.SprintHeld
+        select press;
 
-    internal static readonly Pattern<JumpRise> Sequence = Finish(Buffered);
-    internal static readonly Pattern<JumpRise> OnSprintRelease = Finish(Simultaneous);
+    // The skid can launch without a sprint jump animation.
+    internal static readonly Pattern<Game.Jump> Launch = Jump.Where(jump => !jump.UsedLedgeGrace) with {
+        Prompts = []
+    };
 
-    private static Pattern<JumpRise> Finish(Pattern<Game.Jump> opening) {
+    internal static readonly Pattern<JumpRise> Sequence = Build();
+
+    private static Pattern<JumpRise> Build() {
+        var release = Control.Jump.Released with {
+            Prompts = [Control.Jump.Release.WithContext("during peck")]
+        };
+        // A short hop into a slash can share the buffer. Its release belongs
+        // to the attack and shouldn't prompt the player to repress Jump.
+        var afterLaunch =
+            from launch in Launch
+            from edge in release with { ExpiresOn = Apex | SprintJump.EndJump | Slash }
+            select (launch, edge);
+
+        // RegainControl can consume the queued press after Jump was released.
+        // A new press before takeoff can no longer confirm the original buffer.
+        var beforeLaunch =
+            from edge in release
+            from launch in Launch with { ExpiresOn = SprintJump.EndRise | Control.Jump.Pressed }
+            select (launch, edge);
+
         var step = (
-            from launch in opening
-            from release in Control.Jump.Released with {
-                ExpiresOn = Apex | Landing,
-                Prompts = [Control.Jump.Release.WithContext("during peck")]
-            }
+            from buffer in Buffer
+            from dip in (afterLaunch | beforeLaunch) with { FinishWithin = BufferWindow }
+            where dip.edge.InputTick > dip.launch.InputTick || dip.launch.Within(QueuedPress, after: buffer)
             from press in Control.Jump.Pressed with {
-                ExpiresOn = Apex | Landing,
+                ExpiresOn = Apex | SprintJump.EndRise,
+                FinishWithin = Game.ButtonChange.JumpRepressWindow,
                 Prompts = [Control.Jump.Hold],
                 Missing = new Correction("No Jump press after releasing during the dip.",
                     "Press Jump again on the next input frame and hold it.")
             }
             from peak in SprintJump.Peak
-            select (jump: new JumpRise(launch, peak), release, press)
+            select (jump: new JumpRise(dip.launch, peak), release: dip.edge, press)
         ) with {
-            Timeout = JumpRise.Window,
             Margin = JumpRepress.DefaultMargin,
             Feedback = move => Describe(move.jump, move.release, move.press)
         };
@@ -77,8 +87,8 @@ internal static class StepJump {
 
     internal static readonly Technique Definition = new(
         "stepjump", "Stepjump", Category.Movement, "Jumps", "prompt_swiftstep",
-        [new(Sequence, "Buffer after release"), new(OnSprintRelease, "Buffer on release")],
-        "Release Jump as Hornet dips, then press and hold it again. A good Stepjump rises about 0.6 units higher than a normal jump.",
+        [new(Sequence)],
+        "Release Sprint and buffer Jump near the end of the dash. As Hornet dips, release Jump, then press and hold it again. A good Stepjump adds about 0.6 units of height.",
         "Press Jump again on the next input frame.") {
         Name = "Stepjumps",
         DefaultMarginMs = (float)JumpRepress.DefaultMargin.TotalMilliseconds,

@@ -8,7 +8,7 @@ namespace SpeedrunGym.Techniques.Combat;
 
 internal static class PogoDashSlash {
     private static Pattern<Strike> Finish(Pattern<Game.Slash> swing) => (
-        from exit in PogoDashThrough.Pogo with { Feedback = null }
+        from exit in PogoDashThrough.Pogo
         from slash in swing
         select (exit.Hit, exit.Dash, Slash: slash)
     ) with {
@@ -27,7 +27,7 @@ internal static class PogoDashSlash {
         [new(Turnaround, "Turnaround"), new(Forward, "Forward")],
         "Turn back after passing through the target, or slash forward to chase it.",
         "Slash horizontally as soon as the dash allows.") {
-        DefaultMarginMs = 60f,
+        DefaultMarginMs = Pattern.DefaultMarginMs,
         Resources = [
             CombatGuide("pogo-dash-slash"),
             CombatClip("Turnaround slash", "pogo-dash-slash.gif"),

@@ -28,9 +28,17 @@ internal static class LandingSpear {
         select new Match(landing, windup, release)
     ) with { Feedback = Describe };
 
-    private static Feedback[] Describe(Match spear) => [
-        new Duration("Cast vs landing", spear.Landing, spear.Windup)
-    ];
+    private static Feedback[] Describe(Match spear) {
+        var offset = spear.Windup.ElapsedSince(spear.Landing);
+        bool early = offset < TimeSpan.Zero;
+        return [
+            new Duration("Cast vs landing", offset, early ? "Cast closer to the ground." : "Cast sooner as you land.") {
+                Landing = true,
+                Frames = spear.Windup.Frame - spear.Landing.Frame,
+                Problem = early ? "Cast too early." : "Cast too late."
+            }
+        ];
+    }
 
     internal static readonly Technique Definition = new(
         "landing-spear", "Landing spear", Category.Combat, "Silkspear", "Silk Spear",
@@ -38,6 +46,7 @@ internal static class LandingSpear {
         "Cast on landing to shorten the spear and needle animations.",
         "Start the cast on landing.") {
         Name = "Landing Spears",
+        DefaultLandingMarginMs = Pattern.DefaultMarginMs,
         Resources = [
             CombatGuide("landing-spears"),
             CombatClip("Bell Beast", "landing-spear.gif"),

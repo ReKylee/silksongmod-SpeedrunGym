@@ -144,7 +144,7 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
         if (!hero || hero!.cState.wallJumping || hero.cState.doubleJumping) return;
         // A Stepjump repress can trigger HeroJump twice in one ascent.
         // Keep the original takeoff until the apex, a landing or an interruption.
-        if (flight is Flight.Ground or Flight.Sprint && !launch.UsedLedgeGrace && !RiseExpired(launch.Time)) return;
+        if (flight is Flight.Ground or Flight.Sprint or Flight.Pogo && !launch.UsedLedgeGrace && !RiseExpired(launch.Time)) return;
 
         Begin(hero, launch.Time, launch.Height);
         if (launch.Sprinting) {
@@ -227,6 +227,9 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
 
     private void Swing(Slash slash) {
         if (slash.Downspike && ruler.Visible) {
+            // A downspike can start on the descent after we displayed the jump peak.
+            if (flight == Flight.Pogo && !ruler.Pogo && thrust is { } profile)
+                ruler = ruler with { Pogo = true, Target = PogoTarget(profile), Peak = null, Previous = pogoHeight };
             ruler = ruler with { Pinned = true };
             if (flight == Flight.Pogo && !ruler.Peak.HasValue) return;
         }
@@ -244,7 +247,7 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
 
     private void Land() {
         var hero = HeroController.UnsafeInstance;
-        if (flight == Flight.Pogo && ruler.Peak.HasValue && floor is { } surface && hero &&
+        if (flight == Flight.Pogo && ruler.Pogo && ruler.Peak.HasValue && floor is { } surface && hero &&
             Valid(hero!) && thrust == DownspikeProfile.Read(hero!) && terrain.SameFloor(hero!, surface, .3f))
             pogoHeight = ruler.Peak;
         Interrupt();
@@ -256,13 +259,23 @@ internal sealed class HeightGuide(Settings settings) : IDisposable {
         JumpPhysics.CanMeasure(hero, flight == Flight.Wall);
 
     private void AtPeak(Apex peak) {
-        if (flight is Flight.None or Flight.Pogo) return;
+        if (flight == Flight.None) return;
+        if (flight == Flight.Pogo && (!guides.Ground || ruler.Pinned || ruler.Peak.HasValue)) return;
         var hero = HeroController.UnsafeInstance;
         if (!hero || RiseExpired(peak.Time) || !Valid(hero!)) {
             Finish(null);
             return;
         }
-        Finish(peak.Height - startY);
+        float rise = peak.Height - startY;
+        if (flight == Flight.Pogo) {
+            // Both guides are enabled. Until a downspike starts, this is a normal jump.
+            if (rise > 0 && float.IsFinite(rise)) {
+                ruler = ruler with { Pogo = false, Target = HeightReference.Full, Peak = rise, Previous = groundPeak };
+                groundPeak = rise;
+            }
+            return;
+        }
+        Finish(rise);
     }
 
     private void Collision(Collision2D collision) {

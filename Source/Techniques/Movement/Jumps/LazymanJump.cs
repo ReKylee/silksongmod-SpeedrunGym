@@ -9,16 +9,16 @@ using Control = SpeedrunGym.Game.Control;
 namespace SpeedrunGym.Techniques.Movement;
 
 internal static class LazymanJump {
-    internal static readonly Pattern<JumpRise> Sequence = Finish(StepJump.Buffered);
-    internal static readonly Pattern<JumpRise> OnSprintRelease = Finish(StepJump.Simultaneous);
-
-    private static Pattern<JumpRise> Finish(Pattern<Game.Jump> opening) => (
-        from launch in opening
-        from peak in Apex with { ExpiresOn = Landing | Control.Jump.Released }
+    internal static readonly Pattern<JumpRise> Sequence = (
+        from buffer in StepJump.Buffer
+        from launch in StepJump.Launch with {
+            FinishWithin = StepJump.BufferWindow,
+            ExpiresOn = Control.Jump.Released | Landing
+        }
+        from peak in SprintJump.Peak with { ExpiresOn = SprintJump.EndRise | Control.Jump.Released }
         select new JumpRise(launch, peak)
     ) with {
-        Timeout = JumpRise.Window,
-        Prompts = opening.Prompts.Select(prompt =>
+        Prompts = StepJump.Buffer.Prompts.Select(prompt =>
             prompt.Key == Control.Jump ? prompt with { Verb = "buffer and hold" } : prompt),
         Feedback = Describe
     };
@@ -32,8 +32,8 @@ internal static class LazymanJump {
 
     internal static readonly Technique Definition = new(
         "lazyman-jump", "Lazyman jump", Category.Movement, "Jumps", "prompt_swiftstep",
-        [new(Sequence, "Buffer after release"), new(OnSprintRelease, "Buffer on release")],
-        "Keep Jump held as Hornet dips. A Lazyman jump rises about 0.3 units higher than a normal jump.",
+        [new(Sequence)],
+        "Release Sprint and buffer Jump near the end of the dash. Keep Jump held as Hornet dips. A Lazyman jump adds about 0.3 units of height.",
         "Keep Jump held until the peak.") {
         Name = "Lazyman Jumps",
         Resources = [

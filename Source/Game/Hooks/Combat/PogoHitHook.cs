@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Reflection;
+using GlobalEnums;
 using HarmonyLib;
 using UnityEngine;
 
@@ -34,9 +35,20 @@ internal static class ObjectPogoHook {
     // HitResponded runs only after the target accepts the strike. A trigger overlap is insufficient.
     [HarmonyPostfix, HarmonyPatch(typeof(HeroDownAttack), "OnHitResponded")]
     private static void Scenery(in DamageEnemies.HitResponse __0, NailAttackBase ___attack, bool __runOriginal) {
-        if (__runOriginal && ___attack.IsDamagerActive &&
+        if (!__runOriginal || !Hit.HasObservers || !___attack.IsDamagerActive) return;
+        if (__0.Responder is BouncePod or BounceBalloon || __0.HealthManager) return;
+
+        // A break can change the object's layer before the response reaches us.
+        if (__0.LayerOnHit is PhysLayers.INTERACTIVE_OBJECT or PhysLayers.GRASS ||
             __0.Responder is IBreakerBreakable or BreakablePole or BreakablePoleSimple)
             Contact(__0.Hit);
+    }
+
+    // GrassCut bypasses DamageEnemies. Self-breaks have no striking collider.
+    [HarmonyPostfix, HarmonyPatch(typeof(GrassCut), "DoCut")]
+    private static void Cut(Collider2D? __0, bool __runOriginal) {
+        if (__runOriginal && Hit.HasObservers && __0 && __0!.TryGetComponent<HeroDownAttack>(out _))
+            Hit.Raise(new PogoHit(Time.timeAsDouble, Protected: false));
     }
 
     [HarmonyPostfix, HarmonyPatch(typeof(BouncePod), "DoBounce")]

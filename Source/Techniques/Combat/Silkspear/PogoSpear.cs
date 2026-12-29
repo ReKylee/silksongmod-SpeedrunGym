@@ -11,11 +11,11 @@ internal static class PogoSpear {
     internal static readonly Technique Definition = new(
         "pogo-spear", "Pogo spear", Category.Combat, "Silkspear", "Silk Spear",
         [new(Cast(rising: false), "Low"), new(Cast(rising: true), "Rising")],
-        "Release directions before casting to stay low. You can still spear if the pogo misses or gets blocked.",
+        "Release Up and Down and buffer Silkspear as you pogo. You can still cast if the pogo misses or gets blocked.",
         "Cast on the first available frame after the pogo.") {
         Name = "Pogo Spears",
         Aliases = "Neutral pogo spear",
-        DefaultMarginMs = 60f,
+        DefaultMarginMs = Pattern.DefaultMarginMs,
         Resources = [
             CombatGuide("pogo-spears"),
             CombatClip("Last Judge", "pogo-spear.gif"),

@@ -1,4 +1,5 @@
 using System;
+using R3;
 using SpeedrunGym.Inputs;
 using SpeedrunGym.Sequences;
 using static SpeedrunGym.Sequences.Feedback;
@@ -19,55 +20,58 @@ internal static class JumpDash {
         Prompts = [.. Landing.Prompts, new(null, "repeat")]
     };
 
-    private static readonly Pattern<(Game.ButtonChange Press, Game.Dash Dash)> AirDashInput = (
-        from press in Control.Sprint.Pressed with { ExpiresOn = Landing }
-        from dash in Finish with {
-            Missing = new Correction("No air dash followed the press.", "Press Jump and Sprint together.")
-        }
-        select (press, dash)
-    ) with { FinishWithin = Window };
+    internal static readonly Pattern<(Game.Jump Launch, Game.ButtonChange SprintPress, Game.Dash Dash)> Sequence =
+        CreateSequence();
 
-    internal static readonly Pattern<(Game.Jump Launch, Game.ButtonChange SprintPress, Game.Dash Dash)> AirInput = (
-        from launch in Takeoff
-        from input in AirDashInput
-        select (launch, input.Press, input.Dash)
-    ) with {
-        Feedback = move => Timing(move.launch, move.Press, move.Dash)
-    };
+    private static Pattern<(Game.Jump Launch, Game.ButtonChange SprintPress, Game.Dash Dash)> CreateSequence() {
+        var afterJump = (
+            from press in Control.Sprint.Pressed with { ExpiresOn = Landing }
+            from dash in Finish with {
+                Missing = new Correction("No air dash followed the press.", "Press Jump and Sprint together.")
+            }
+            select (press, dash)
+        ) with { FinishWithin = Window };
 
-    // The buttons share a tick. HeroJump starts a cooldown, so the dash comes later.
-    private static readonly Pattern<(Game.ButtonChange Jump, Game.ButtonChange Sprint)> Buttons =
-        Control.Jump.Pressed + Control.Sprint.Pressed;
+        var sequential =
+            from launch in Takeoff
+            from input in afterJump
+            select (launch, input.press, input.dash);
 
-    internal static readonly Pattern<(Game.ButtonChange JumpPress, Game.ButtonChange SprintPress,
-        Game.Jump Launch, Game.Dash Dash)> TakeoffInput = (
-        from buttons in Buttons
-        from launch in Takeoff with { Prompts = [] }
-        from dash in Finish with {
-            Missing = new Correction("No air dash followed takeoff.", "Hold Sprint through takeoff.")
-        }
-        select (buttons.Jump, buttons.Sprint, launch, dash)
-    ) with {
-        Timeout = Window,
-        Feedback = move => Timing(move.launch, move.Sprint, move.dash)
-    };
+        // Only a complete chord can start a new attempt. A second Sprint press
+        // by itself must not replace the press already waiting for an air dash.
+        var chord = new Move<Game.ButtonChange>(Control.Jump.Presses
+            .CombineLatest(Control.Sprint.Presses, (jump, sprint) => jump.InputTick == sprint.InputTick ? sprint : null)
+            .WhereNotNull());
+        var together =
+            from press in chord
+            from launch in Takeoff with { ExpiresOn = Control.Jump.Released | Landing }
+            from dash in Finish with {
+                Missing = new Correction("No air dash followed takeoff.", "Hold Sprint through takeoff.")
+            }
+            select (launch, press, dash);
+
+        return (sequential | together) with {
+            Timeout = Window,
+            Feedback = move => Timing(move.launch, move.press, move.dash)
+        };
+    }
 
     private static Feedback[] Timing(Game.Jump jump, Game.ButtonChange press, Game.Dash dash) {
+        if (dash.DelayAfter(jump) is { } delay)
+            return [new Duration("Dash delay", delay, "Dash sooner.") { Frames = dash.DelayFramesAfter(jump) }];
         // A buffered launch can follow the shared button press by several ticks.
-        if (press.InputTick <= jump.InputTick) return [new Duration("Dash delay", TimeSpan.Zero, "Dash sooner.") { Frames = 0 }];
-
-        return dash.DelayAfter(jump) is { } delay
-            ? [new Duration("Dash delay", delay, "Dash sooner.") { Frames = dash.DelayFramesAfter(jump) }]
+        return press.InputTick <= jump.InputTick
+            ? [new Duration("Dash delay", TimeSpan.Zero, "Dash sooner.") { Frames = 0 }]
             : [new Duration("Takeoff to Sprint press", jump, press)];
     }
 
     internal static readonly Technique Definition = new(
         "jump-dash", "Jump dash", Category.Movement, "Dashes", "prompt_swiftstep",
-        [new(AirInput, "Sequential", FollowThrough), new(TakeoffInput, "Together", FollowThrough)],
+        [new(Sequence, followThrough: FollowThrough)],
         "Use a low air dash so landing refreshes the next dash.",
         "Press Jump and Sprint together, or dash as soon as you leave the ground.") {
-        Name = "Jump dashing",
-        DefaultMarginMs = 60f,
+        Name = "Jump Dash",
+        DefaultMarginMs = Pattern.DefaultMarginMs,
         Resources = [
             MovementGuide("jump-dashing"),
             MovementClip("Low air dash", "jump-dashing.gif"),

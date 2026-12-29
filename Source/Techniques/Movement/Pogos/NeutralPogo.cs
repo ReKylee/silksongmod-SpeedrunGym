@@ -17,8 +17,14 @@ internal static class NeutralPogo {
     private const float AlignmentMarginMs = 40;
     private const string BufferJump = "Buffer Jump just before landing.";
 
+    private static readonly TimeSpan FollowUpWindow = TimeSpan.FromMilliseconds(350);
+
+    // A bounce, dash or spear can start on either side of the floor callback.
+    // Each leads into a different technique, even if Hornet briefly touched down.
+    private static readonly Pattern<Game.GameEvent> OtherExit = PogoContact | Dash | SpearWindup;
+
     private static readonly Pattern<IReadOnlyList<Game.GameAction>> FollowUp = AnyOrder(
-        Jump with {
+        (Jump | OtherExit).OfType<Game.Jump>() with {
             Missing = new Correction("No jump followed the landing.", BufferJump)
         },
         Control.Move.Pressed with {
@@ -26,7 +32,7 @@ internal static class NeutralPogo {
         }
     ) with {
         ExpiresOn = Landing,
-        FinishWithin = TimeSpan.FromMilliseconds(350),
+        FinishWithin = FollowUpWindow,
         Prompts = [Control.Move.Resume],
         Missing = new Correction("No jump or new movement input followed the landing.",
             "Buffer Jump just before landing, then move again.")
@@ -37,14 +43,13 @@ internal static class NeutralPogo {
         where !launch.Sprinting
         from dive in PogoDash.DiveFromJump
         from landing in Landing with {
-            ExpiresOn = PogoContact,
+            ExpiresOn = OtherExit,
             Prompts = [Control.Move.Release, Control.Jump.Buffer, .. Landing.Prompts],
             Feedback = Touchdown
         }
         from followUp in FollowUp
         select new Match(launch, dive, landing, followUp)
     ) with {
-        Timeout = TimeSpan.FromMilliseconds(1500),
         Feedback = Describe
     };
 
@@ -80,12 +85,12 @@ internal static class NeutralPogo {
     internal static readonly Technique Definition = new(
         "neutral-pogo", "Neutral pogo", Category.Movement, "Pogos", "prompt_nail_art",
         [new(Sequence)],
-        "Buffer Jump just before landing. Release Left and Right until you touch down to skip the stun. You can keep holding Down.",
+        "Release Left and Right during the pogo. Land neutral, then move again and jump. You can buffer Jump and keep holding Down.",
         "End the pogo on landing and jump again immediately.") {
         Name = "Neutral Pogos",
         Aliases = "Pogo NILs Pogo lag canceling",
         AvailabilityWarning = PogoDash.DownspikeWarning,
-        DefaultMarginMs = 60f,
+        DefaultMarginMs = Pattern.DefaultMarginMs,
         DefaultLandingMarginMs = AlignmentMarginMs,
         Resources = [
             MovementGuide("neutral-pogos--pogo-nils--pogo-lag-canceling"),

@@ -8,14 +8,19 @@ namespace SpeedrunGym.Techniques.Movement;
 
 internal static class SprintJump {
     internal static readonly Pattern<Game.Jump> Launch = SprintLaunch.Where(jump => !jump.UsedLedgeGrace);
-    internal static readonly Pattern<Game.Apex> Peak = Apex with { ExpiresOn = Landing };
+    // A Stepjump's second ordinary jump still belongs to the same ascent.
+    internal static readonly Pattern<Game.GameEvent> EndJump = Landing | DoubleJump | WallJump | Clawline | PogoContact;
+    internal static readonly Pattern<Game.GameEvent> EndRise = EndJump | Dive;
+    internal static readonly Pattern<Game.Apex> Peak = Apex with {
+        ExpiresOn = EndRise,
+        FinishWithin = JumpRise.Window
+    };
 
     internal static readonly Pattern<JumpRise> Sequence = (
         from launch in Launch with { Prompts = [.. Sprint.Prompts, Control.Jump.Hold] }
-        from peak in Peak with { Prompts = [new(null, "reach full height")] }
+        from peak in Peak with { ExpiresOn = EndRise | Dash, Prompts = [new(null, "reach full height")] }
         select new JumpRise(launch, peak)
     ) with {
-        Timeout = JumpRise.Window,
         Feedback = Compare
     };
 
