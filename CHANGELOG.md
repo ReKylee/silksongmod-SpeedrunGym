@@ -4,7 +4,8 @@
 
 - Fast combos now count actions the game confirms in the same input update. This includes jumping and slashing
   together in **Triple hit** and **Nail dash resets**.
-- For manual installs, keep the `lib` folder beside `SpeedrunGymPlus.dll`. Replace the old mod folder when updating.
+- Import the whole ZIP in Cogfly or extract it into `BepInEx/plugins/ReKylee-SpeedrunGymPlus/`.
+  The ZIP now opens directly to `manifest.json`, `SpeedrunGymPlus.dll` and `lib/`.
 - **Jump Dash** accepts both inputs together or a dash just after takeoff. You can release Sprint and buffer Jump
   on the same frame for **Stepjumps** and **Lazyman jumps**.
 - **Down Dash Glide** recognizes downward hits on breakable scenery and grass. Look for a burst of forward speed

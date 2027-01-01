@@ -72,6 +72,8 @@
     <Target Name="CopyAndPackageMod" AfterTargets="PostBuildEvent" Condition="'$(SkipModPackaging)' != 'true'">
         <PropertyGroup>
             <ThunderstoreDir>$(ProjectDir)/thunderstore</ThunderstoreDir>
+            <ThunderstorePkgName>ReKylee-$(AssemblyName)</ThunderstorePkgName>
+            <ThunderstorePkgVersion>$([System.String]::Copy($(Version)).Split('-')[0])</ThunderstorePkgVersion>
         </PropertyGroup>
 
         <ItemGroup>
@@ -87,22 +89,20 @@
             <ModFiles Include="@(ModLibrary)" Subfolder="lib"/>
         </ItemGroup>
 
-        <Copy
-                SourceFiles="@(ModFiles)"
-                DestinationFolder="$(SilksongPluginsFolder)/ReKylee-$(AssemblyName)/%(ModFiles.Subfolder)"
-                Condition="'$(SilksongPluginsFolder)' != '' And Exists('$(SilksongPluginsFolder)')"
-        />
-
         <RemoveDir Directories="$(ThunderstoreDir)/temp;$(ThunderstoreDir)/dist"/>
         <Copy SourceFiles="@(ModFiles)" DestinationFolder="$(ThunderstoreDir)/temp/%(ModFiles.Subfolder)"/>
-        <PropertyGroup>
-            <ThunderstorePkgVersion>$([System.String]::Copy($(Version)).Split('-')[0])</ThunderstorePkgVersion>
-        </PropertyGroup>
         <Exec Command="dotnet tool restore"/>
         <Exec
                 Command="dotnet tcli build --config-path &quot;$(ThunderstoreDir)/thunderstore.toml&quot; --package-version $(ThunderstorePkgVersion)"
                 StandardOutputImportance="High"
                 StandardErrorImportance="High"
+        />
+
+        <!-- Deploy the finished package so local profiles also get the generated manifest. -->
+        <Unzip
+                SourceFiles="$(ThunderstoreDir)/dist/$(ThunderstorePkgName)-$(ThunderstorePkgVersion).zip"
+                DestinationFolder="$(SilksongPluginsFolder)/$(ThunderstorePkgName)"
+                Condition="'$(SilksongPluginsFolder)' != '' And Exists('$(SilksongPluginsFolder)')"
         />
     </Target>
 </Project>

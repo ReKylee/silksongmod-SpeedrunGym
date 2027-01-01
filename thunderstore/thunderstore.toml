@@ -20,7 +20,7 @@ outdir = "./dist"
 
 [[build.copy]]
 source = "./temp"
-target = "/plugins"
+target = "/"
 
 [[build.copy]]
 source = "../LICENSE"

@@ -5,17 +5,19 @@ Press **F8** or choose **Speedrun Gym Plus** in the pause menu to open the journ
 
 ## Installation
 
-Disable the original SpeedrunGym before installing Speedrun Gym Plus in Cogfly or Thunderstore Mod Manager.
+Disable the original SpeedrunGym before installing Speedrun Gym Plus.
 If you installed the original by hand, remove `SpeedrunGym.dll`.
 
-### Manual install
+For a local install, make sure your profile has
+[BepInExPack for Silksong](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/BepInExPack_Silksong/) (1.0.3 or later)
+and [AssetHelper](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/) (1.3.2 or later)
+with its dependencies. Download `ReKylee-SpeedrunGymPlus-<version>.zip` under **Assets** on
+[GitHub Releases](https://github.com/ReKylee/silksongmod-SpeedrunGym/releases).
 
-1. Install [BepInExPack for Silksong 1.0.3](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/BepInExPack_Silksong/) and
-   [AssetHelper 1.3.2](https://thunderstore.io/c/hollow-knight-silksong/p/silksong_modding/AssetHelper/).
-2. Under **Assets** on [GitHub Releases](https://github.com/ReKylee/silksongmod-SpeedrunGym/releases), download the
-   ZIP starting with `ReKylee-SpeedrunGymPlus-`.
-3. Copy the contents of `plugins` into `BepInEx/plugins/ReKylee-SpeedrunGymPlus/`. Keep `lib` beside
-   `SpeedrunGymPlus.dll`. If you're updating, replace the old mod folder.
+- **Cogfly** — Open your profile, choose **Install Manually** and select the whole ZIP.
+- **r2modman or Thunderstore Mod Manager** — Use **Import local mod** and select the whole ZIP.
+- **By hand** — Extract the entire ZIP into `BepInEx/plugins/ReKylee-SpeedrunGymPlus/`. You should see
+  `manifest.json`, `SpeedrunGymPlus.dll` and `lib/` together in that folder. Replace the old mod folder when updating.
 
 ## Practicing a technique
 
@@ -115,5 +117,7 @@ see **Stepjump gain** on its own, turn on **Show ungraded attempts** in **Feedba
 ## Building from source
 
 ```sh
-dotnet build SpeedrunGym.csproj -c Release -p:SkipModPackaging=true
+dotnet build SpeedrunGym.csproj -c Release
 ```
+
+The installable ZIP is in `thunderstore/dist/`. Add `-p:SkipModPackaging=true` for a DLL-only build.
